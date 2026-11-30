@@ -4,6 +4,7 @@ import Nav from "@/components/Nav";
 import { TEAM_NUMBER, LEAGUE_NAME, SEASON_LABEL, LOCATION } from "@/lib/constants";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000"),
   title: {
     default: `Team ${TEAM_NUMBER} · ${SEASON_LABEL}`,
     template: `%s · Team ${TEAM_NUMBER}`,
