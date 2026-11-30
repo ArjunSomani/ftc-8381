@@ -33,8 +33,12 @@ export default function Nav() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
         <Link href="/" className="flex items-center gap-2.5 shrink-0" onClick={() => setOpen(false)}>
           <span
-            className="grid h-8 w-8 place-items-center rounded-md text-sm font-bold"
-            style={{ background: "var(--accent)", color: "#1c1810" }}
+            className="grid h-8 w-8 place-items-center rounded-lg text-sm font-bold shadow-sm"
+            style={{
+              background: "linear-gradient(135deg, var(--accent-bright), var(--accent))",
+              color: "var(--on-accent)",
+              boxShadow: "0 2px 12px var(--glow)",
+            }}
           >
             ⬡
           </span>

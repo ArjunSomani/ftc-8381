@@ -3,52 +3,64 @@
 @tailwind utilities;
 
 :root {
-  /* Light theme (gyms are bright) */
-  --bg: #faf7f0;
+  /* Light theme — cool gray/white (gyms are bright) */
+  --bg: #f4f6fb;
   --bg-elev: #ffffff;
-  --bg-sunken: #f1ece0;
-  --border: #e3dccb;
-  --text: #1c1810;
-  --text-dim: #6b6150;
-  --text-faint: #938a76;
-  --accent: #b86f07;
-  --accent-soft: #fdecc4;
-  --good: #2c7a74;
-  --bad: #c0392b;
-  --warn: #c77d0a;
+  --bg-sunken: #ebeef5;
+  --border: #dbe1ec;
+  --border-strong: #c7d0de;
+  --text: #0e1621;
+  --text-dim: #4f5b70;
+  --text-faint: #8290a6;
+  --accent: #2563eb;
+  --accent-bright: #3b82f6;
+  --accent-soft: #e4edfe;
+  --on-accent: #ffffff;
+  --good: #0d9488;
+  --bad: #dc2626;
+  --warn: #b7791f;
+  --glow: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 :root[data-theme="dark"],
 :root:not([data-theme="light"]) {
   @media (prefers-color-scheme: dark) {
-    --bg: #0d0b07;
-    --bg-elev: #15120b;
-    --bg-sunken: #0a0805;
-    --border: #2b2619;
-    --text: #f3ead8;
-    --text-dim: #a89a7c;
-    --text-faint: #6b5f45;
-    --accent: #f5a623;
-    --accent-soft: #231e14;
-    --good: #4fd1c5;
-    --bad: #e3675a;
-    --warn: #f5a623;
+    --bg: #090b11;
+    --bg-elev: #121724;
+    --bg-sunken: #0c0f18;
+    --border: #1f2635;
+    --border-strong: #2d3850;
+    --text: #e8ecf5;
+    --text-dim: #97a2b8;
+    --text-faint: #58637a;
+    --accent: #5296ff;
+    --accent-bright: #6aa6ff;
+    --accent-soft: #15233f;
+    --on-accent: #06101f;
+    --good: #2dd4bf;
+    --bad: #f26d6d;
+    --warn: #e6a23c;
+    --glow: color-mix(in srgb, var(--accent) 30%, transparent);
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #0d0b07;
-  --bg-elev: #15120b;
-  --bg-sunken: #0a0805;
-  --border: #2b2619;
-  --text: #f3ead8;
-  --text-dim: #a89a7c;
-  --text-faint: #6b5f45;
-  --accent: #f5a623;
-  --accent-soft: #231e14;
-  --good: #4fd1c5;
-  --bad: #e3675a;
-  --warn: #f5a623;
+  --bg: #090b11;
+  --bg-elev: #121724;
+  --bg-sunken: #0c0f18;
+  --border: #1f2635;
+  --border-strong: #2d3850;
+  --text: #e8ecf5;
+  --text-dim: #97a2b8;
+  --text-faint: #58637a;
+  --accent: #5296ff;
+  --accent-bright: #6aa6ff;
+  --accent-soft: #15233f;
+  --on-accent: #06101f;
+  --good: #2dd4bf;
+  --bad: #f26d6d;
+  --warn: #e6a23c;
+  --glow: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 * {
@@ -64,6 +76,7 @@ body {
   color: var(--text);
   font-feature-settings: "tnum" 1, "cv01" 1, "ss01" 1;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 /* Tabular figures everywhere numbers live */
@@ -74,22 +87,51 @@ body {
 
 .stat-figure {
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  font-weight: 650;
+  letter-spacing: -0.025em;
+  font-weight: 680;
 }
 
 a {
   color: inherit;
 }
 
-/* Subtle honeycomb texture for hero areas */
+/* Gradient text for hero numerals */
+.gradient-text {
+  background: linear-gradient(135deg, var(--accent-bright), var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Soft blue glow behind a hero element */
+.accent-glow {
+  text-shadow: 0 0 40px var(--glow);
+}
+
+/* Faint grid / circuit texture for hero areas */
 .hex-bg {
   background-image: radial-gradient(
     circle at 1px 1px,
-    color-mix(in srgb, var(--accent) 12%, transparent) 1px,
+    color-mix(in srgb, var(--accent) 16%, transparent) 1px,
     transparent 0
   );
   background-size: 22px 22px;
+}
+
+/* Elevated gradient surface for the hero panel */
+.hero-surface {
+  background:
+    radial-gradient(120% 140% at 85% -10%, var(--glow), transparent 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, var(--bg-elev)), var(--bg-elev));
+}
+
+/* Card hover lift */
+.lift {
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.lift:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
 }
 
 @keyframes pulse-dot {
@@ -98,19 +140,25 @@ a {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.3;
   }
 }
 .live-dot {
   animation: pulse-dot 1.8s ease-in-out infinite;
 }
 
-/* Scrollbar niceties in dark */
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--border-strong);
   border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-faint);
 }

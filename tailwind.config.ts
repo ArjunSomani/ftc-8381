@@ -6,33 +6,33 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Deep charcoal base
-        hive: {
-          950: "#0d0b07",
-          900: "#15120b",
-          850: "#1c1810",
-          800: "#231e14",
-          700: "#322a1b",
-          600: "#4a3f28",
-          500: "#6b5c3c",
-          400: "#9a8757",
+        // Deep slate / near-black base
+        slate: {
+          950: "#090b11",
+          900: "#0c0f18",
+          850: "#121724",
+          800: "#161c2b",
+          700: "#1f2635",
+          600: "#2d3850",
+          500: "#58637a",
+          400: "#8290a6",
         },
-        // Amber accent
-        amber: {
-          DEFAULT: "#f5a623",
-          50: "#fef7e8",
-          100: "#fdecc4",
-          200: "#fbd784",
-          300: "#f9c23c",
-          400: "#f5a623",
-          500: "#e08c0a",
-          600: "#b86f07",
-          700: "#8a520a",
+        // Cool blue accent
+        brand: {
+          DEFAULT: "#3b82f6",
+          50: "#eff6ff",
+          100: "#dbe8fe",
+          200: "#bfd7fe",
+          300: "#93b8fd",
+          400: "#6aa6ff",
+          500: "#5296ff",
+          600: "#2563eb",
+          700: "#1d4ed8",
         },
-        // Single secondary accent (honey-tinged teal for contrast / "good" states)
+        // Secondary accent (teal for "good" states)
         accent: {
-          DEFAULT: "#4fd1c5",
-          dim: "#2c7a74",
+          DEFAULT: "#2dd4bf",
+          dim: "#0d9488",
         },
       },
       fontFamily: {

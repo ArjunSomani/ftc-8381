@@ -15,8 +15,10 @@ export default function OgImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          background: "#15120b",
-          color: "#f3ead8",
+          backgroundColor: "#090b11",
+          backgroundImage:
+            "radial-gradient(1000px 500px at 85% -10%, rgba(82,150,255,0.35), transparent)",
+          color: "#e8ecf5",
           padding: 72,
           fontFamily: "sans-serif",
         }}
@@ -27,23 +29,23 @@ export default function OgImage() {
               display: "flex",
               height: 16,
               width: 64,
-              background: "#f5a623",
+              background: "linear-gradient(135deg, #6aa6ff, #2563eb)",
               borderRadius: 8,
             }}
           />
-          <div style={{ fontSize: 30, color: "#a89a7c" }}>FIRST Tech Challenge</div>
+          <div style={{ fontSize: 30, color: "#97a2b8" }}>FIRST Tech Challenge</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ fontSize: 120, fontWeight: 800, letterSpacing: -4 }}>
+          <div style={{ fontSize: 120, fontWeight: 800, letterSpacing: -4, color: "#6aa6ff" }}>
             {`Team ${TEAM_NUMBER}`}
           </div>
-          <div style={{ fontSize: 40, color: "#f5a623", fontWeight: 600 }}>
+          <div style={{ fontSize: 40, color: "#e8ecf5", fontWeight: 600 }}>
             {`Season Tracker · ${SEASON_LABEL}`}
           </div>
         </div>
 
-        <div style={{ fontSize: 30, color: "#a89a7c" }}>{`${LEAGUE_NAME} · San Mateo, CA`}</div>
+        <div style={{ fontSize: 30, color: "#97a2b8" }}>{`${LEAGUE_NAME} · San Mateo, CA`}</div>
       </div>
     ),
     { ...size },

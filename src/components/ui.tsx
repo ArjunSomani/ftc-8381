@@ -160,7 +160,7 @@ export function NavCard({
   return (
     <Link
       href={href}
-      className="group rounded-xl border p-4 transition-colors hover:border-[var(--accent)]"
+      className="group lift rounded-xl border p-4 hover:border-[var(--accent)]"
       style={{ background: "var(--bg-elev)" }}
     >
       <div className="flex items-center justify-between">

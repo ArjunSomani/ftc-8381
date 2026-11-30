@@ -79,7 +79,7 @@ export default async function MatchesPage({
         className="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
         style={
           active
-            ? { background: "var(--accent)", color: "#1c1810", borderColor: "var(--accent)" }
+            ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "var(--accent)" }
             : { background: "var(--bg-elev)", color: "var(--text-dim)" }
         }
       >

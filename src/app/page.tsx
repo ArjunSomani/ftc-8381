@@ -96,16 +96,21 @@ export default async function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Hero / above-the-fold */}
-      <div className="rounded-2xl border hex-bg p-5 sm:p-6" style={{ background: "var(--bg-elev)" }}>
+      <div className="hero-surface hex-bg relative overflow-hidden rounded-2xl border p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Team {TEAM_NUMBER}</h1>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--text-faint)]">
+              FIRST Tech Challenge
+            </div>
+            <div className="mt-0.5 flex items-baseline gap-2.5">
+              <h1 className="stat-figure gradient-text accent-glow text-4xl tracking-tight sm:text-5xl">
+                Team {TEAM_NUMBER}
+              </h1>
               {team?.name && team.name !== "M" && (
-                <span className="text-lg text-[var(--text-dim)]">{team.name}</span>
+                <span className="text-lg font-medium text-[var(--text-dim)]">{team.name}</span>
               )}
             </div>
-            <p className="mt-1 text-sm text-[var(--text-dim)]">
+            <p className="mt-1.5 text-sm text-[var(--text-dim)]">
               {LOCATION} · {LEAGUE_NAME} · {SEASON_PRESENTER}
             </p>
           </div>
