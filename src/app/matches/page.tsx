@@ -1,8 +1,12 @@
 import Link from "next/link";
-import { getOurMatchViews, getOurEvents } from "@/lib/loaders";
-import { PageHeader, Card, Callout } from "@/components/ui";
+import { getOurMatchViews, getOurEvents, getComponentOprLookup, getAllTeamMatches } from "@/lib/loaders";
+import { PageHeader, Card, Callout, SectionTitle } from "@/components/ui";
 import MatchRow from "@/components/MatchRow";
 import Freshness from "@/components/Freshness";
+import { predictMatch, calibrateScale } from "@/lib/predict";
+import { DEFAULT_THRESHOLDS } from "@/lib/scoring";
+import { TEAM_NUMBER } from "@/lib/constants";
+import { pct } from "@/lib/format";
 
 export const revalidate = 60;
 export const metadata = { title: "Matches" };
@@ -29,6 +33,39 @@ export default async function MatchesPage({
   const played = filtered.filter((v) => v.played);
   const wins = played.filter((v) => v.result === "win").length;
   const surrogates = views.filter((v) => v.surrogate).length;
+
+  // Predictions for upcoming scheduled matches.
+  const upcomingViews = views
+    .filter((v) => !v.played)
+    .sort((a, b) => {
+      const ta = a.scheduledStartTime ? Date.parse(a.scheduledStartTime) : Infinity;
+      const tb = b.scheduledStartTime ? Date.parse(b.scheduledStartTime) : Infinity;
+      return ta - tb;
+    })
+    .slice(0, 6);
+  let predictions: {
+    view: (typeof upcomingViews)[number];
+    ourWinProb: number;
+    swarm: number;
+    poll1: number;
+  }[] = [];
+  if (upcomingViews.length > 0) {
+    const [lookup, allMatches] = await Promise.all([
+      getComponentOprLookup(),
+      getAllTeamMatches(),
+    ]);
+    const scale = calibrateScale(allMatches);
+    predictions = upcomingViews.map((v) => {
+      const ourTeams = v.alliance === "Red" ? [TEAM_NUMBER, ...v.partners] : v.opponents;
+      const redTeams = v.alliance === "Red" ? [TEAM_NUMBER, ...v.partners] : v.opponents;
+      const blueTeams = v.alliance === "Blue" ? [TEAM_NUMBER, ...v.partners] : v.opponents;
+      const p = predictMatch(redTeams, blueTeams, lookup, scale, DEFAULT_THRESHOLDS);
+      const ours = v.alliance === "Red" ? p.red : p.blue;
+      const ourWinProb = v.alliance === "Red" ? p.redWinProb : 1 - p.redWinProb;
+      void ourTeams;
+      return { view: v, ourWinProb, swarm: ours.swarmProb, poll1: ours.pollinator1Prob };
+    });
+  }
 
   const chip = (label: string, params: Search, active: boolean) => {
     const q = new URLSearchParams();
@@ -81,6 +118,45 @@ export default async function MatchesPage({
           {chip("Upcoming", { event: sp.event, result: "upcoming" }, sp.result === "upcoming")}
         </div>
       </div>
+
+      {predictions.length > 0 && !sp.result && (
+        <Card>
+          <SectionTitle tip="Win probability from component-OPR score differential; SWARM/POLLINATOR 1 from our alliance's modelled LEAVE+PARK and TIPS. These are estimates — see the model backtest on the Stats page.">
+            Predicted upcoming matches
+          </SectionTitle>
+          <div className="space-y-2">
+            {predictions.map((p) => (
+              <div
+                key={`${p.view.eventCode}-${p.view.matchId}`}
+                className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
+                style={{ background: "var(--bg-sunken)" }}
+              >
+                <div className="min-w-0">
+                  <span className="font-semibold">
+                    {p.view.level} {p.view.matchId}
+                  </span>
+                  <span className="ml-2 text-xs text-[var(--text-faint)]">
+                    vs <span className="tnum">{p.view.opponents.join(", ")}</span>
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-3 text-xs">
+                  <span className="tnum">
+                    Win{" "}
+                    <span
+                      className="font-bold"
+                      style={{ color: p.ourWinProb >= 0.5 ? "var(--good)" : "var(--bad)" }}
+                    >
+                      {pct(p.ourWinProb * 100, 0)}
+                    </span>
+                  </span>
+                  <span className="tnum text-[var(--text-dim)]">SWARM {pct(p.swarm * 100, 0)}</span>
+                  <span className="tnum text-[var(--text-dim)]">POLL 1 {pct(p.poll1 * 100, 0)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {filtered.length > 0 ? (
         <div className="space-y-2">

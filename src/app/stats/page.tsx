@@ -3,13 +3,16 @@ import {
   getOurEvents,
   getAllTeamMatches,
   getOurMatchViews,
+  getComponentOprLookup,
   oprForMatches,
 } from "@/lib/loaders";
 import { TEAM_NUMBER, SEASON } from "@/lib/constants";
 import { PageHeader, Card, Stat, SectionTitle, Callout, Badge } from "@/components/ui";
 import { BarSet, PercentileBar, TrendChart } from "@/components/charts";
-import { fmt, fmtInt, percentile, signed } from "@/lib/format";
+import { fmt, fmtInt, percentile, signed, pct } from "@/lib/format";
 import { consistency, isQual } from "@/lib/matches";
+import { backtest, calibrateScale } from "@/lib/predict";
+import { DEFAULT_THRESHOLDS } from "@/lib/scoring";
 import type { Match } from "@/lib/ftcscout";
 
 export const revalidate = 3600;
@@ -27,12 +30,17 @@ function ourOpr(matches: Match[]) {
 }
 
 export default async function StatsPage() {
-  const [qs, events, allMatches, views] = await Promise.all([
+  const [qs, events, allMatches, views, oprLookup] = await Promise.all([
     getOurQuickStats(),
     getOurEvents(),
     getAllTeamMatches(),
     getOurMatchViews(),
+    getComponentOprLookup(),
   ]);
+
+  // Prediction model backtest on all played matches at our events.
+  const scale = calibrateScale(allMatches);
+  const bt = backtest(allMatches, oprLookup, scale);
 
   // Scopes for our own OPR computation.
   const leagueMatches = allMatches.filter(
@@ -189,6 +197,35 @@ export default async function StatsPage() {
           </div>
         </Card>
       </div>
+
+      {/* Prediction model backtest */}
+      <Card>
+        <SectionTitle tip="Predicted alliance score = sum of the two teams' component OPRs; win probability from a logistic calibrated on actual BIOBUZZ margins. Backtested on completed matches so its credibility is visible, not asserted.">
+          Match prediction model — backtest
+        </SectionTitle>
+        {bt.n > 0 ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <Stat
+              label="Accuracy"
+              value={pct(bt.accuracy * 100, 0)}
+              sub={`${bt.correct}/${bt.n} winners`}
+              tone={bt.accuracy >= 0.7 ? "good" : "default"}
+            />
+            <Stat label="Brier score" value={fmt(bt.brier, 3)} sub="lower is better · 0.25 = coin flip" />
+            <Stat label="Score MAE" value={fmt(bt.scoreMae, 1)} sub="pts per alliance" />
+            <Stat label="Logistic scale" value={fmt(scale, 1)} sub="calibrated from margins" />
+          </div>
+        ) : (
+          <p className="text-sm text-[var(--text-faint)]">
+            Not enough completed matches to backtest yet.
+          </p>
+        )}
+        <p className="mt-3 text-[11px] text-[var(--text-faint)]">
+          With endgame OPR at the {qs ? Math.round(percentile(qs.eg.rank, qs.count)) : "~21"}th
+          percentile, SWARM (combined LEAVE+PARK ≥ {DEFAULT_THRESHOLDS.swarm}) is the obvious ranking
+          lever — worth as much as a win. The model treats it as the actionable output.
+        </p>
+      </Card>
 
       {/* Per-element averages */}
       <Card>
