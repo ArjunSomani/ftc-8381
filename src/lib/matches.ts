@@ -7,6 +7,8 @@
 import type { Match, MatchScore, MatchTeam } from "./ftcscout";
 import type { AllianceObservation } from "./opr";
 
+export type { MatchScore };
+
 export type Alliance = "Red" | "Blue";
 
 export interface TeamMatchView {
@@ -111,6 +113,31 @@ export function toObservations(matches: Match[]): AllianceObservation[] {
         score: score.totalPoints ?? 0,
         opponentScore: opp.totalPoints ?? 0,
       });
+    }
+  }
+  return obs;
+}
+
+/**
+ * Build alliance observations from any per-alliance score picker (for computing
+ * OPR on an arbitrary quantity: penalty points, auto points, TIPS, etc.).
+ * Shares the surrogate/DQ exclusion rules with toObservations.
+ */
+export function observationsFrom(
+  matches: Match[],
+  pick: (s: MatchScore) => number,
+): AllianceObservation[] {
+  const obs: AllianceObservation[] = [];
+  for (const m of matches) {
+    if (!m.hasBeenPlayed || !m.scores) continue;
+    for (const alliance of ["Red", "Blue"] as Alliance[]) {
+      const rows = m.teams.filter((t) => t.alliance === alliance);
+      if (rows.some((r) => r.surrogate || r.dq)) continue;
+      const teams = rows.filter((r) => !r.noShow).map((r) => r.teamNumber);
+      if (teams.length === 0) continue;
+      const score = alliance === "Red" ? m.scores.red : m.scores.blue;
+      const opp = alliance === "Red" ? m.scores.blue : m.scores.red;
+      obs.push({ teams, score: pick(score), opponentScore: pick(opp) });
     }
   }
   return obs;

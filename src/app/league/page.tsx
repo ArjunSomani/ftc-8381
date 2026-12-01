@@ -1,4 +1,5 @@
 import { getLeagueRankings } from "@/lib/first";
+import { getLeagueTeamStats } from "@/lib/loaders";
 import {
   TEAM_NUMBER,
   LEAGUE_NAME,
@@ -9,13 +10,32 @@ import {
 } from "@/lib/constants";
 import { PageHeader, Card, Callout, SectionTitle, Badge } from "@/components/ui";
 import Freshness from "@/components/Freshness";
-import { fmt } from "@/lib/format";
+import { fmt, signed } from "@/lib/format";
 
 export const revalidate = 60;
 export const metadata = { title: "League" };
 
 export default async function LeaguePage() {
-  const rankings = await getLeagueRankings();
+  const [rankings, statsMap] = await Promise.all([getLeagueRankings(), getLeagueTeamStats()]);
+
+  // Team-name lookup from the official rankings (when available).
+  const nameOf = new Map<number, string>();
+  if (rankings.ok) for (const r of rankings.data.rankings) if (r.teamName) nameOf.set(r.teamNumber, r.teamName);
+
+  // Full-league analytics rows, sorted by total OPR.
+  const analytics = Array.from(statsMap.values())
+    .filter((s) => s.played > 0 || s.opr !== 0)
+    .sort((a, b) => b.opr - a.opr);
+
+  // Penalty watch: most penalty-prone by committed penalty OPR.
+  const penaltyRanked = analytics
+    .slice()
+    .sort((a, b) => b.penaltyCommitted - a.penaltyCommitted);
+  const anyPenalties = penaltyRanked.some((s) => Math.abs(s.penaltyCommitted) > 0.05);
+  const leagueAvgPenalty =
+    analytics.length > 0
+      ? analytics.reduce((a, s) => a + s.penaltyCommitted, 0) / analytics.length
+      : 0;
 
   return (
     <div className="space-y-5">
@@ -107,6 +127,137 @@ export default async function LeaguePage() {
         </Callout>
       ) : (
         <Callout tone="warn">Could not load league rankings ({rankings.message ?? rankings.reason}).</Callout>
+      )}
+
+      {/* Full-league analytics: computed OPR components */}
+      {analytics.length > 0 && (
+        <Card>
+          <SectionTitle
+            right={<Badge>computed · least-squares</Badge>}
+            tip="OPR components solved from every league meet match, scoped to league play only. NP-OPR excludes foul points. Sorted by total OPR — a different lens than the RP standings above."
+          >
+            Full-league analytics
+          </SectionTitle>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="text-[10px] uppercase tracking-wide text-[var(--text-faint)]">
+                  <th className="pb-2 text-left font-medium">#</th>
+                  <th className="pb-2 text-left font-medium">Team</th>
+                  <th className="pb-2 text-right font-medium">OPR</th>
+                  <th className="pb-2 text-right font-medium">NP-OPR</th>
+                  <th className="pb-2 text-right font-medium">Auto</th>
+                  <th className="pb-2 text-right font-medium">Teleop</th>
+                  <th className="pb-2 text-right font-medium">Endgame</th>
+                  <th className="pb-2 text-right font-medium">Pen. OPR</th>
+                  <th className="pb-2 text-right font-medium">W–L–T</th>
+                </tr>
+              </thead>
+              <tbody>
+                {analytics.map((s, i) => {
+                  const isUs = s.team === TEAM_NUMBER;
+                  const penTone =
+                    s.penaltyCommitted > leagueAvgPenalty + 1
+                      ? "var(--bad)"
+                      : s.penaltyCommitted < 0.05
+                        ? "var(--text-faint)"
+                        : "var(--text-dim)";
+                  return (
+                    <tr
+                      key={s.team}
+                      className="border-t"
+                      style={isUs ? { background: "var(--accent-soft)" } : undefined}
+                    >
+                      <td className="py-2 text-left tnum text-[var(--text-faint)]">{i + 1}</td>
+                      <td className="py-2 text-left">
+                        <span className={`tnum ${isUs ? "font-bold text-[var(--accent)]" : "font-medium"}`}>
+                          {s.team}
+                        </span>
+                        {nameOf.get(s.team) && (
+                          <span className="ml-2 text-xs text-[var(--text-faint)]">{nameOf.get(s.team)}</span>
+                        )}
+                      </td>
+                      <td className="py-2 text-right tnum font-semibold">{fmt(s.opr)}</td>
+                      <td className="py-2 text-right tnum text-[var(--text-dim)]">{fmt(s.npOpr)}</td>
+                      <td className="py-2 text-right tnum">{fmt(s.auto)}</td>
+                      <td className="py-2 text-right tnum">{fmt(s.teleop)}</td>
+                      <td className="py-2 text-right tnum">{fmt(s.endgame)}</td>
+                      <td className="py-2 text-right tnum" style={{ color: penTone }}>
+                        {s.penaltyCommitted >= 0 ? fmt(s.penaltyCommitted) : signed(s.penaltyCommitted)}
+                      </td>
+                      <td className="py-2 text-right tnum text-[var(--text-dim)]">
+                        {s.wins}–{s.losses}–{s.ties}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[11px] text-[var(--text-faint)]">
+            Computed from {analytics.length} teams across the league meets. OPR = points a team adds
+            to its alliance per match; these are league-scoped and will differ slightly from
+            FTCScout&apos;s season-wide figures.
+          </p>
+        </Card>
+      )}
+
+      {/* Penalty OPR — the specific ask */}
+      {analytics.length > 0 && (
+        <Card>
+          <SectionTitle
+            right={<Badge tone={anyPenalties ? "warn" : "good"}>{anyPenalties ? "experimental" : "clean league"}</Badge>}
+            tip="Penalty OPR solves the same least-squares system on penalty points committed, attributing each alliance's fouls to its teams. Penalties are rare, so with few matches these values are noisy and low-confidence — read them as a flag, not a verdict."
+          >
+            Penalty OPR — who costs their alliance points
+          </SectionTitle>
+          {anyPenalties ? (
+            <>
+              <p className="mb-3 text-sm text-[var(--text-dim)]">
+                Least-squares estimate of the penalty points each team causes its alliance to commit
+                (fouls are credited to the opponent, so higher = worse). League average{" "}
+                <span className="tnum font-semibold text-[var(--text)]">{fmt(leagueAvgPenalty)}</span> pts/match.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {penaltyRanked
+                  .filter((s) => Math.abs(s.penaltyCommitted) > 0.05)
+                  .slice(0, 8)
+                  .map((s) => {
+                    const isUs = s.team === TEAM_NUMBER;
+                    const hot = s.penaltyCommitted > leagueAvgPenalty + 1;
+                    return (
+                      <div
+                        key={s.team}
+                        className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm"
+                        style={{ background: "var(--bg-sunken)", borderColor: hot ? "var(--bad)" : "var(--border)" }}
+                      >
+                        <span className={`tnum ${isUs ? "font-bold text-[var(--accent)]" : "font-medium"}`}>
+                          {s.team}
+                          {nameOf.get(s.team) && (
+                            <span className="ml-2 text-xs font-normal text-[var(--text-faint)]">
+                              {nameOf.get(s.team)}
+                            </span>
+                          )}
+                        </span>
+                        <span className="tnum font-semibold" style={{ color: hot ? "var(--bad)" : "var(--text-dim)" }}>
+                          {fmt(s.penaltyCommitted)} pts/match
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-[var(--text-dim)]">
+              No meaningful penalties committed across the league so far — a clean league. Penalty OPR
+              is ~0 for every team. Values will populate here if fouls start appearing.
+            </p>
+          )}
+          <p className="mt-3 text-[11px] text-[var(--text-faint)]">
+            Method: ordinary least squares on per-alliance <code>penaltyPointsCommitted</code>, same
+            solver as OPR. With this few matches, treat small non-zero values as noise.
+          </p>
+        </Card>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
