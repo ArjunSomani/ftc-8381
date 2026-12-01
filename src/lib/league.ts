@@ -3,11 +3,11 @@
  *
  * Two phases:
  *
- *  1. MEET PHASE — average RP is (sum of RP across meet matches) / 10, ALWAYS
+ *  1. MEET PHASE - average RP is (sum of RP across meet matches) / 10, ALWAYS
  *     divided by 10 no matter how many matches were actually played. The
  *     official scoreboard shows this normalized figure, so we match it.
  *
- *  2. LEAGUE TOURNAMENT (final standings) — each team's ranking combines their
+ *  2. LEAGUE TOURNAMENT (final standings) - each team's ranking combines their
  *     BEST 10 meet matches with ALL league-tournament matches. With 5 tournament
  *     matches the divisor becomes 15 (10 best meets + 5 tourney). The divisor
  *     flips from 10 to 15 once the tournament is played.

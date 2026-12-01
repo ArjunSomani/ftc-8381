@@ -21,9 +21,9 @@ export default function AwardsPage() {
         subtitle="Every judged award, its criteria, advancement value, and a prep checklist"
       />
 
-      <Callout title="Advancement value in one line">
-        Inspire is worth <strong className="text-[var(--text)]">60 / 30 / 15</strong> (1st/2nd/3rd) —
-        by far the most valuable thing at any event. Every other eligible Team Judged Award is worth{" "}
+      <Callout title="What the awards are worth">
+        Inspire is the big one: <strong className="text-[var(--text)]">60 / 30 / 15</strong> points for
+        1st, 2nd, 3rd. Nothing else comes close. Every other Team Judged Award is worth{" "}
         <strong className="text-[var(--text)]">12 / 6 / 3</strong>.
       </Callout>
 
@@ -58,14 +58,14 @@ export default function AwardsPage() {
       })}
 
       <Card elevated={false}>
-        <SectionTitle tip="These do NOT contribute team advancement points — important for the simulator math.">
+        <SectionTitle tip="These don't give team advancement points, which matters when you're working out the simulator math.">
           Not Team Judged Awards (no advancement points)
         </SectionTitle>
         <ul className="space-y-2 text-sm">
           {NON_ADVANCEMENT_AWARDS.map((a) => (
             <li key={a.name}>
               <span className="font-semibold text-[var(--text)]">{a.name}</span>
-              <span className="text-[var(--text-dim)]"> — {a.note}</span>
+              <span className="text-[var(--text-dim)]">: {a.note}</span>
             </li>
           ))}
         </ul>

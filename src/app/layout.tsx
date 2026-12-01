@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     default: `Team ${TEAM_NUMBER} · ${SEASON_LABEL}`,
     template: `%s · Team ${TEAM_NUMBER}`,
   },
-  description: `Season tracker for FIRST Tech Challenge team ${TEAM_NUMBER} — ${LEAGUE_NAME}, ${LOCATION}. OPR, matches, advancement, league standings and more.`,
+  description: `Season tracker for FIRST Tech Challenge team ${TEAM_NUMBER} of the ${LEAGUE_NAME}, ${LOCATION}. OPR, matches, advancement, league standings and more.`,
   applicationName: `Team ${TEAM_NUMBER} Tracker`,
   openGraph: {
     title: `Team ${TEAM_NUMBER} · ${SEASON_LABEL}`,
@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 // Set the theme before paint to avoid a flash of the wrong mode.
 const themeInit = `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();`;
 
-// System font stack — no network font fetch, keeps FCP fast on bad pit wifi.
+// System font stack - no network font fetch, keeps FCP fast on bad pit wifi.
 const fontStack =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
@@ -57,7 +57,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               >
                 official FIRST API
               </a>
-              . Not affiliated with FIRST. Stats are unofficial — verify against official results.
+              . Not affiliated with FIRST. These stats are unofficial, so check anything important
+              against the official results.
             </p>
           </div>
         </footer>

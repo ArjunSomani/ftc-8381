@@ -99,10 +99,11 @@ export default async function StatsPage() {
       />
 
       <Callout>
-        <strong className="text-[var(--text)]">What is OPR?</strong> Offensive Power Rating estimates
-        how many points a team adds to its alliance each match, by least-squares fitting every
-        alliance score to its two teams. It is a useful single number but it is easy to over-trust:
-        it assumes contributions simply add up and is noisy with few matches.
+        <strong className="text-[var(--text)]">New to OPR?</strong> It&apos;s an estimate of how many
+        points a team adds to its alliance in a match, worked out by fitting every alliance&apos;s
+        score back to the two teams that scored it. Handy as a single number, but don&apos;t lean on
+        it too hard: it assumes contributions just add up, and it&apos;s jumpy when there aren&apos;t
+        many matches to go on.
       </Callout>
 
       {/* FTCScout's four OPRs */}
@@ -111,7 +112,7 @@ export default async function StatsPage() {
           right={<Badge tone="accent">FTCScout</Badge>}
           tip="FTCScout's season-best OPR, split four ways, with worldwide rank."
         >
-          Season OPR — four components
+          Season OPR
         </SectionTitle>
         {qs ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -143,9 +144,9 @@ export default async function StatsPage() {
       <Card>
         <SectionTitle
           right={<Badge>computed here</Badge>}
-          tip="OPR we compute ourselves by solving the alliance-score least-squares system, so we can scope it. NP-OPR excludes foul points; CCWM is contribution to winning margin; DPR is a (weak, in 2v2) defense proxy."
+          tip="We solve OPR ourselves so we can scope it. NP-OPR drops foul points. CCWM is how much you tip the winning margin. DPR is a rough defense read, which doesn't mean much in a 2v2 game."
         >
-          Our own OPR — by scope
+          Our own OPR, by scope
         </SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[460px] text-sm">
@@ -174,8 +175,8 @@ export default async function StatsPage() {
           </table>
         </div>
         <p className="mt-2 text-[11px] text-[var(--text-faint)]">
-          Our all-matches OPR should track FTCScout&apos;s {qs ? fmt(qs.tot.value) : "—"} closely;
-          small differences come from scope and regularization.
+          Our all-matches number should land close to FTCScout&apos;s {qs ? fmt(qs.tot.value) : "–"}.
+          Small gaps are just scope and a bit of smoothing.
         </p>
       </Card>
 
@@ -186,7 +187,7 @@ export default async function StatsPage() {
           <TrendChart points={trend} />
         </Card>
         <Card>
-          <SectionTitle tip="Floor and ceiling (10th/90th percentile match score) are more useful for strategy than the mean — they bound what to expect.">
+          <SectionTitle tip="Floor and ceiling are the 10th and 90th percentile match scores. For planning they tell you more than the average: they're the bad night and the good night.">
             Consistency
           </SectionTitle>
           <div className="grid grid-cols-2 gap-4">
@@ -200,8 +201,8 @@ export default async function StatsPage() {
 
       {/* Prediction model backtest */}
       <Card>
-        <SectionTitle tip="Predicted alliance score = sum of the two teams' component OPRs; win probability from a logistic calibrated on actual BIOBUZZ margins. Backtested on completed matches so its credibility is visible, not asserted.">
-          Match prediction model — backtest
+        <SectionTitle tip="We predict an alliance's score by adding up its teams' component OPRs, then turn the gap into a win chance with a curve tuned on real BIOBUZZ margins. The numbers below are how it did on matches that already happened.">
+          How good is the prediction model?
         </SectionTitle>
         {bt.n > 0 ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -221,9 +222,9 @@ export default async function StatsPage() {
           </p>
         )}
         <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-          With endgame OPR at the {qs ? Math.round(percentile(qs.eg.rank, qs.count)) : "~21"}th
-          percentile, SWARM (combined LEAVE+PARK ≥ {DEFAULT_THRESHOLDS.swarm}) is the obvious ranking
-          lever — worth as much as a win. The model treats it as the actionable output.
+          Our endgame OPR is only around the {qs ? Math.round(percentile(qs.eg.rank, qs.count)) : "21"}th
+          percentile, so SWARM (LEAVE + PARK ≥ {DEFAULT_THRESHOLDS.swarm}) is the RP we should chase.
+          It&apos;s worth as much as a win, and it&apos;s the number the model watches.
         </p>
       </Card>
 
@@ -254,8 +255,8 @@ export default async function StatsPage() {
               ]}
             />
             <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-              Combined LEAVE + PARK drives the SWARM ranking point (threshold 16). With endgame OPR
-              low, maximizing PARK is the cheapest RP lever.
+              LEAVE and PARK together are what earn SWARM (16 points). Since our endgame is thin,
+              nailing PARK every match is the cheapest RP we can grab.
             </p>
           </div>
         </div>

@@ -24,7 +24,7 @@ export const AWARDS: AwardDef[] = [
     name: "Inspire Award",
     category: "Inspire",
     criteria:
-      "The top award. Recognizes a team that is a strong ambassador across Machine/Creativity/Innovation, Team Attributes, and documentation — a role model Engineering Portfolio, robot, and outreach. By far the most valuable award at any event.",
+      "The big one. It goes to the team that does it all well: a strong robot, a strong Engineering Portfolio, and real outreach. The most valuable award at any event.",
     advancementEligible: true,
     points: [60, 30, 15],
     checklist: [
@@ -52,7 +52,7 @@ export const AWARDS: AwardDef[] = [
     name: "Innovate Award sponsored by RTX",
     category: "MCI",
     criteria:
-      "Celebrates a unique, creative, and innovative solution — an 'ingenious' idea that is elegantly implemented on the robot.",
+      "For a genuinely clever, original solution that's also well built into the robot.",
     advancementEligible: true,
     points: [12, 6, 3],
     checklist: [
@@ -104,7 +104,7 @@ export const AWARDS: AwardDef[] = [
     name: "Think Award",
     category: "Think",
     criteria:
-      "Recognizes teams that masterfully document the journey of the season — the Engineering Portfolio's quality of the engineering content and reflection.",
+      "For teams that document the season really well. It's about the quality of the engineering content and reflection in the portfolio.",
     advancementEligible: true,
     points: [12, 6, 3],
     checklist: [
@@ -121,7 +121,7 @@ export const AWARDS: AwardDef[] = [
     advancementEligible: true,
     points: [12, 6, 3],
     optional: true,
-    checklist: ["Nothing to prepare — awarded at judges' discretion"],
+    checklist: ["Nothing to prep. Judges give it at their discretion."],
   },
   {
     name: "Compass Award",
@@ -145,7 +145,7 @@ export const AWARDS: AwardDef[] = [
 export const NON_ADVANCEMENT_AWARDS: { name: string; note: string }[] = [
   {
     name: "FIRST Dean's List Award",
-    note: "Recognizes outstanding student leaders; not a Team Judged Award — no team advancement points.",
+    note: "For standout student leaders. It isn't a Team Judged Award, so it adds no team advancement points.",
   },
   {
     name: "Outreach / initiative awards",
@@ -162,7 +162,7 @@ export const CATEGORY_LABEL: Record<AwardCategory, string> = {
 };
 
 export const CATEGORY_NOTE: Record<AwardCategory, string> = {
-  Inspire: "The single most valuable award — worth 60/30/15 advancement points.",
+  Inspire: "The most valuable award there is, worth 60/30/15 advancement points.",
   MCI: "Technical accomplishment. At smaller events only ONE MCI award may be given (Innovate, Control, or Design) per Table 6-1.",
   "Team Attributes": "How the team connects with and motivates the community.",
   Think: "Quality of documentation and the engineering journey.",

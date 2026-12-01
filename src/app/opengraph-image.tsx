@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { TEAM_NUMBER, LEAGUE_NAME, SEASON_LABEL } from "@/lib/constants";
 
-export const alt = `Team ${TEAM_NUMBER} — ${SEASON_LABEL}`;
+export const alt = `Team ${TEAM_NUMBER} · ${SEASON_LABEL}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

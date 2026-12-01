@@ -121,8 +121,8 @@ export default async function MatchesPage({
 
       {predictions.length > 0 && !sp.result && (
         <Card>
-          <SectionTitle tip="Win probability from component-OPR score differential; SWARM/POLLINATOR 1 from our alliance's modelled LEAVE+PARK and TIPS. These are estimates — see the model backtest on the Stats page.">
-            Predicted upcoming matches
+          <SectionTitle tip="Win chance comes from the OPR gap between the two alliances; SWARM and POLLINATOR 1 from our side's expected LEAVE+PARK and TIPS. They're just estimates. The Stats page shows how the model has done so far.">
+            Match predictions
           </SectionTitle>
           <div className="space-y-2">
             {predictions.map((p) => (
@@ -172,8 +172,8 @@ export default async function MatchesPage({
 
       {surrogates > 0 && (
         <Callout>
-          Surrogate matches are flagged and excluded from all ranking aggregates and OPR — they do
-          not count toward standings.
+          Surrogate matches are marked as such and left out of every stat here. They don&apos;t count
+          toward the standings.
         </Callout>
       )}
 

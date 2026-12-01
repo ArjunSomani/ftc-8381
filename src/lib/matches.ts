@@ -101,7 +101,7 @@ export function toObservations(matches: Match[]): AllianceObservation[] {
     if (!m.hasBeenPlayed || !m.scores) continue;
     for (const alliance of ["Red", "Blue"] as Alliance[]) {
       const rows = allianceTeams(m, alliance);
-      // Skip if any robot on the alliance is a surrogate or the alliance DQ'd —
+      // Skip if any robot on the alliance is a surrogate or the alliance DQ'd -
       // surrogate matches don't count toward rankings/ratings.
       if (rows.some((r) => r.surrogate || r.dq)) continue;
       const teams = rows.filter((r) => !r.noShow).map((r) => r.teamNumber);

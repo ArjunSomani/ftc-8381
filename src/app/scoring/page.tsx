@@ -11,7 +11,7 @@ export default function ScoringPage() {
     <div className="space-y-6">
       <PageHeader
         title="BIOBUZZ scoring"
-        subtitle={`${SEASON_PRESENTER} — every scoring action, with an interactive calculator`}
+        subtitle={`Every way to score in ${SEASON_PRESENTER}, plus a calculator to play with`}
       />
 
       <Card>
@@ -49,14 +49,16 @@ export default function ScoringPage() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Callout title="RP thresholds (Table 10-3)">
-          SWARM: 16 points (LEAVE+PARK) · POLLINATOR 1: 4 TIPS · POLLINATOR 2: 7 TIPS — at Regional
-          and all other events. FIRST Championship values are <strong className="text-[var(--text)]">TBA</strong> in
-          Team Updates. Premier Events may set their own.
+          At Regional and regular events: SWARM needs 16 points of LEAVE+PARK, POLLINATOR 1 needs 4
+          TIPS, POLLINATOR 2 needs 7. Worlds values are still{" "}
+          <strong className="text-[var(--text)]">TBA</strong> in Team Updates, and Premier Events can
+          set their own.
         </Callout>
-        <Callout title="Fouls credit the opponent" tone="warn">
-          Minor foul = 5 pts, Major foul = 20 pts, <strong className="text-[var(--text)]">added to the other alliance</strong> (not
-          deducted). A posted score can include points nobody earned — which is exactly why NP-OPR
-          (excluding fouls) matters. A red card = disqualification (0 points, 0 RP).
+        <Callout title="Fouls go to the other alliance" tone="warn">
+          A minor foul hands the other alliance 5 points, a major foul 20. It&apos;s added to their
+          score, not taken off yours, so a final score can include points nobody actually earned.
+          That&apos;s the whole reason NP-OPR (which ignores fouls) is worth tracking. A red card is a
+          DQ: 0 points, 0 RP.
         </Callout>
       </div>
 
@@ -68,13 +70,13 @@ export default function ScoringPage() {
       </Card>
 
       <Card elevated={false}>
-        <SectionTitle>Mechanics worth knowing</SectionTitle>
+        <SectionTitle>Good to know</SectionTitle>
         <ul className="space-y-1.5 text-sm text-[var(--text-dim)]">
-          <li>• Each HIVE TIP earns 20 points and unlocks +1 NECTAR; all remaining NECTAR releases at 1:00.</li>
-          <li>• Owned FLOWER (highest NECTAR) scores every element in the volume — including the opponent&apos;s. Max single flower ≈ 21.</li>
-          <li>• NECTAR may only be scored into FLOWERS in the last 60 seconds (G410); POLLEN has no such restriction.</li>
-          <li>• The same robot can earn both AUTO PARK and TELEOP PARK.</li>
-          <li>• Scoring is done by human volunteers — expect occasional corrections after an event posts.</li>
+          <li>• Each HIVE TIP is 20 points and frees up one more NECTAR; the rest of the NECTAR drops at 1:00.</li>
+          <li>• Whoever owns a FLOWER (most NECTAR) scores every element in it, your opponent&apos;s included. A single flower tops out around 21.</li>
+          <li>• NECTAR only counts in FLOWERS during the last 60 seconds (G410). POLLEN can go in any time.</li>
+          <li>• One robot can earn both AUTO PARK and TELEOP PARK.</li>
+          <li>• Humans do the scoring, so numbers sometimes get corrected after an event posts.</li>
         </ul>
       </Card>
     </div>

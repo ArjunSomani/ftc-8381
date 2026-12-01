@@ -4,7 +4,7 @@
  *
  * There is no InvERF in the JS standard library, so we implement it here.
  * We use the Giles / Winitzki rational approximation refined by one step of
- * Halley's method — far more accurate than needed for this formula's domain.
+ * Halley's method - far more accurate than needed for this formula's domain.
  */
 
 /**
@@ -56,8 +56,8 @@ export const ALPHA = 1.07;
  *
  * clamped to [2, 16].
  *
- * @param rank  R — team's qualification rank after qual matches (1 = best)
- * @param teamCount N — teams competing in qualification at the event
+ * @param rank  R - team's qualification rank after qual matches (1 = best)
+ * @param teamCount N - teams competing in qualification at the event
  */
 export function qualificationPhasePoints(rank: number, teamCount: number, alpha = ALPHA): number {
   const N = teamCount;

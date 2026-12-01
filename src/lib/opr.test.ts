@@ -16,7 +16,7 @@ describe("solveSymmetric", () => {
   });
 });
 
-describe("computeOpr — hand-computed 3-team case", () => {
+describe("computeOpr - hand-computed 3-team case", () => {
   it("recovers true OPRs 10/20/30 from pairwise alliance scores", () => {
     // True OPRs: team1=10, team2=20, team3=30.
     // Alliances: (1,2)=30, (1,3)=40, (2,3)=50.

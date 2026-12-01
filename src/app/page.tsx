@@ -88,10 +88,10 @@ export default async function Dashboard() {
   // Advancement one-liner.
   const advLine =
     ourLeague && leagueSize
-      ? `Currently ${ordinal(ourLeague.rank)} of ${leagueSize} in the ${LEAGUE_NAME}. Advancement happens at the League Tournament — all league teams qualify.`
+      ? `We're ${ordinal(ourLeague.rank)} of ${leagueSize} in the ${LEAGUE_NAME}. Everyone makes the League Tournament, so that's where advancement is actually decided.`
       : bestEventRank !== Infinity
-        ? `Best event rank: ${ordinal(bestEventRank)}. League standings need FIRST API credentials.`
-        : "Season has not started — standings will appear once matches are played.";
+        ? `Best event finish so far: ${ordinal(bestEventRank)}. League standings need a FIRST API key.`
+        : "No matches yet. Standings show up once we start playing.";
 
   return (
     <div className="space-y-6">
@@ -117,11 +117,11 @@ export default async function Dashboard() {
           <Freshness at={Date.now()} live />
         </div>
 
-        {/* Headline stats — no scroll needed */}
+        {/* Headline stats - no scroll needed */}
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <Stat
             label="League rank"
-            value={ourLeague ? `${ordinal(ourLeague.rank)}` : bestEventRank !== Infinity ? ordinal(bestEventRank) : "—"}
+            value={ourLeague ? `${ordinal(ourLeague.rank)}` : bestEventRank !== Infinity ? ordinal(bestEventRank) : "–"}
             sub={leagueSize ? `of ${leagueSize} teams` : "event rank"}
             tone="accent"
             big
@@ -129,7 +129,7 @@ export default async function Dashboard() {
           />
           <Stat
             label="Season OPR"
-            value={qs ? fmt(qs.tot.value) : "—"}
+            value={qs ? fmt(qs.tot.value) : "–"}
             sub={qs && worldCount ? `#${fmtInt(qs.tot.rank)} / ${fmtInt(worldCount)} worldwide` : undefined}
             big
             tip="Offensive Power Rating: a least-squares estimate of the points this team contributes to its alliance per match. Higher is better."
@@ -150,7 +150,7 @@ export default async function Dashboard() {
           />
           <Stat
             label="World percentile"
-            value={oprPct != null ? `${Math.round(oprPct)}` : "—"}
+            value={oprPct != null ? `${Math.round(oprPct)}` : "–"}
             sub="by total OPR"
             big
             tone={oprPct != null && oprPct >= 90 ? "good" : "default"}
@@ -219,7 +219,7 @@ export default async function Dashboard() {
         </Card>
 
         <Card>
-          <SectionTitle tip="The four OPR components. Endgame is the team's weak spot this season — a clear lever for improvement.">
+          <SectionTitle tip="OPR split into auto, teleop, and endgame. Endgame is where we're thinnest right now.">
             OPR components
           </SectionTitle>
           {oprBars.length > 0 ? (
@@ -227,8 +227,8 @@ export default async function Dashboard() {
               <BarSet bars={oprBars} />
               {qs && qs.eg.rank > (worldCount ?? 1) * 0.5 && (
                 <p className="mt-3 text-xs text-[var(--text-faint)]">
-                  Endgame OPR ranks #{fmtInt(qs.eg.rank)} — the biggest opportunity. SWARM (LEAVE+PARK)
-                  is the easiest lever.
+                  Endgame is our lowest piece, at #{fmtInt(qs.eg.rank)}. The quickest points back are
+                  PARK and LEAVE, which also feed the SWARM bonus.
                 </p>
               )}
             </>

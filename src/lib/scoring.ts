@@ -1,5 +1,5 @@
 /**
- * BIOBUZZ (2026-27) scoring model — ground truth from Appendix A of the spec,
+ * BIOBUZZ (2026-27) scoring model - ground truth from Appendix A of the spec,
  * sourced from the BIOBUZZ Competition Manual (v1 / TU11).
  *
  * All point values and RP thresholds live here so the /scoring reference table
@@ -57,89 +57,89 @@ export const SCORING_TABLE: ScoringRow[] = [
   {
     achievement: "LEAVE",
     auto: "3",
-    teleop: "—",
-    rp: "—",
+    teleop: "–",
+    rp: "–",
     note: "Robot no longer touching the field wall by the end of AUTO.",
   },
   {
     achievement: "PARK",
     auto: "5",
     teleop: "5",
-    rp: "—",
+    rp: "–",
     note: "Robot at least partially in the LOADING ZONE. Same robot can earn both AUTO and TELEOP PARK.",
   },
   {
     achievement: "HIVE TIP",
     auto: "20",
     teleop: "20",
-    rp: "—",
+    rp: "–",
     note: "HIVE pivots to its other stable state. A TIP completed before TELEOP starts is assessed as AUTO. Each TIP unlocks +1 NECTAR.",
   },
   {
     achievement: "POLLEN / NECTAR in CELL",
-    auto: "—",
+    auto: "–",
     teleop: "2 each",
-    rp: "—",
+    rp: "–",
     note: "Elements left in the upward-facing CELL at match end.",
   },
   {
     achievement: "Bottom NECTAR Bonus (per FLOWER)",
-    auto: "—",
+    auto: "–",
     teleop: "5",
-    rp: "—",
+    rp: "–",
     note: "Alliance with the LOWEST NECTAR in the scoring volume.",
   },
   {
     achievement: "POLLEN / NECTAR in owned FLOWER",
-    auto: "—",
+    auto: "–",
     teleop: "2 each",
-    rp: "—",
-    note: "Alliance with the HIGHEST NECTAR OWNS the flower and scores every element in the volume — including the opponent's. NECTAR into flowers only in the last 60s.",
+    rp: "–",
+    note: "Whoever has the most NECTAR owns the flower and scores everything in it, the opponent's elements included. NECTAR only goes in during the last 60 seconds.",
   },
   {
     achievement: "POLLEN / NECTAR in GARDEN",
-    auto: "—",
+    auto: "–",
     teleop: "1 each",
-    rp: "—",
+    rp: "–",
   },
   {
     achievement: "SWARM",
-    auto: "—",
-    teleop: "—",
+    auto: "–",
+    teleop: "–",
     rp: "+1",
     note: "Combined LEAVE + PARK points ≥ threshold (16 at Regional / other events).",
   },
   {
     achievement: "POLLINATOR 1",
-    auto: "—",
-    teleop: "—",
+    auto: "–",
+    teleop: "–",
     rp: "+1",
     note: "TIPS ≥ threshold (4 at Regional / other events).",
   },
   {
     achievement: "POLLINATOR 2",
-    auto: "—",
-    teleop: "—",
+    auto: "–",
+    teleop: "–",
     rp: "+1",
     note: "TIPS ≥ threshold (7 at Regional / other events).",
   },
   {
     achievement: "WIN",
-    auto: "—",
-    teleop: "—",
+    auto: "–",
+    teleop: "–",
     rp: "+3",
     note: "More match points than the opponent. No threshold.",
   },
   {
     achievement: "TIE",
-    auto: "—",
-    teleop: "—",
+    auto: "–",
+    teleop: "–",
     rp: "+1",
     note: "Equal match points.",
   },
 ];
 
-/** Inputs for the interactive match calculator — one alliance. */
+/** Inputs for the interactive match calculator - one alliance. */
 export interface AllianceScoringInput {
   autoLeaveCount: number; // 0-2 robots
   autoParkCount: number; // 0-2 robots

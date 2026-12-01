@@ -52,7 +52,7 @@ export default async function EventsPage() {
                   {played && e.stats && (
                     <div className="text-right text-sm">
                       <div className="tnum font-semibold">
-                        Rank {e.stats.rank ?? "—"}
+                        Rank {e.stats.rank ?? "–"}
                       </div>
                       <div className="text-xs text-[var(--text-faint)]">
                         {e.stats.wins}–{e.stats.losses}–{e.stats.ties}
@@ -70,8 +70,9 @@ export default async function EventsPage() {
 
       {!known.has(EVENT_CODES.norcalChampionship) && (
         <Callout>
-          Known season milestone: the <strong className="text-[var(--text)]">NorCal Regional Championship</strong>{" "}
-          (<code>{EVENT_CODES.norcalChampionship}</code>) — advancement to FIRST Championship 2027,{" "}
+          Still out on the horizon: the{" "}
+          <strong className="text-[var(--text)]">NorCal Regional Championship</strong>{" "}
+          (<code>{EVENT_CODES.norcalChampionship}</code>), where teams punch their ticket to Worlds in{" "}
           {CHAMPIONSHIP.city}, {CHAMPIONSHIP.dates}.
         </Callout>
       )}

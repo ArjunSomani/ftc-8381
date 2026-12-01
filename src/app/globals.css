@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  /* Light theme — cool gray/white (gyms are bright) */
+  /* Light theme - cool gray/white (gyms are bright) */
   --bg: #f4f6fb;
   --bg-elev: #ffffff;
   --bg-sunken: #ebeef5;

@@ -20,7 +20,7 @@ function buildRows(s: MatchScore): Row[] {
     {
       label: "LEAVE",
       auto: s.autoLeavePoints ?? 0,
-      teleop: "—",
+      teleop: "–",
     },
     {
       label: "PARK",
@@ -35,13 +35,13 @@ function buildRows(s: MatchScore): Row[] {
     },
     {
       label: "FLOWER",
-      auto: "—",
+      auto: "–",
       teleop: s.dcFlowerPoints ?? 0,
       tip: "Owned flowers score every element in the scoring volume, including the opponent's. NECTAR only in the last 60s.",
     },
     {
       label: "GARDEN",
-      auto: "—",
+      auto: "–",
       teleop: s.dcGardenPoints ?? 0,
     },
     {
@@ -141,7 +141,7 @@ function AllianceColumn({
           {foul > 0 && (
             <tr className="text-[var(--text-faint)]">
               <td className="py-1 text-left">Foul credit (from opp.)</td>
-              <td className="py-1 text-right tnum">—</td>
+              <td className="py-1 text-right tnum">–</td>
               <td className="py-1 text-right tnum">+{fmtInt(foul)}</td>
             </tr>
           )}

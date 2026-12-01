@@ -16,15 +16,15 @@ function classifyEvent(type: string | null | undefined): {
 } {
   const t = (type ?? "").toLowerCase();
   if (t.includes("meet"))
-    return { entryLevel: false, label: "League Meet — awards nothing, advances no one" };
+    return { entryLevel: false, label: "League meet. No awards, nobody advances." };
   if (t.includes("championship"))
-    return { entryLevel: false, label: "Regional Championship — advances to FIRST Championship" };
+    return { entryLevel: false, label: "Regional Championship. Advances teams to Worlds." };
   if (t.includes("tournament") || t.includes("qualif") || t.includes("league"))
-    return { entryLevel: true, label: "Entry-level event — counts for advancement" };
+    return { entryLevel: true, label: "Entry-level event. This one counts for advancement." };
   return { entryLevel: false, label: type ?? "Event" };
 }
 
-// Estimated LT advancement-points cutoff (unofficial — scales with slot count).
+// Our estimate of the points needed to advance from the LT (unofficial; scales with slots).
 const ESTIMATED_CUTOFF = 18;
 
 export default async function AdvancementPage() {
@@ -112,16 +112,16 @@ export default async function AdvancementPage() {
           <p className="text-sm text-[var(--text-faint)]">No events on the schedule yet.</p>
         )}
         <Callout>
-          As a league team, advancement happens at the{" "}
-          <strong className="text-[var(--text)]">League Tournament</strong> — all league teams qualify.
-          League meets build your seeding (top 10 meet matches carry forward) but award nothing and
-          advance no one.
+          Because we&apos;re a league team, everything comes down to the{" "}
+          <strong className="text-[var(--text)]">League Tournament</strong>, and every league team is
+          in it. The meets only set your seed (your best 10 matches carry over). They don&apos;t hand
+          out awards or advance anyone.
         </Callout>
       </Card>
 
       {/* Simulator */}
       <Card>
-        <SectionTitle tip="Move the sliders — the InvERF qualification formula recomputes live. Combine with alliance selection, playoff finish, and awards to see your total.">
+        <SectionTitle tip="Drag the sliders and the qualification points recompute as you go. Add in alliance selection, a playoff finish, and awards to see the full total.">
           Advancement simulator
         </SectionTitle>
         <AdvancementSimulator

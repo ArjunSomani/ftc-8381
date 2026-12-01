@@ -153,7 +153,7 @@ export default function MatchCalculator() {
 
       <div className="rounded-lg border p-3" style={{ background: "var(--bg-sunken)" }}>
         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--text-faint)]">
-          RP thresholds (editable — Premier Events set their own; Championship values are TBA)
+          RP thresholds (edit these). Premier Events set their own, and Worlds values are still TBA.
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
           {thInput("swarm", "SWARM (LEAVE+PARK pts)")}

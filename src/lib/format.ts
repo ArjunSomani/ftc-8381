@@ -1,7 +1,7 @@
 /** Formatting + small derived-value helpers used across the UI. */
 
 export function fmt(n: number | null | undefined, digits = 1): string {
-  if (n == null || Number.isNaN(n)) return "—";
+  if (n == null || Number.isNaN(n)) return "–";
   return n.toLocaleString("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
@@ -9,12 +9,12 @@ export function fmt(n: number | null | undefined, digits = 1): string {
 }
 
 export function fmtInt(n: number | null | undefined): string {
-  if (n == null || Number.isNaN(n)) return "—";
+  if (n == null || Number.isNaN(n)) return "–";
   return Math.round(n).toLocaleString("en-US");
 }
 
 export function signed(n: number | null | undefined, digits = 1): string {
-  if (n == null || Number.isNaN(n)) return "—";
+  if (n == null || Number.isNaN(n)) return "–";
   return (n >= 0 ? "+" : "") + fmt(n, digits);
 }
 

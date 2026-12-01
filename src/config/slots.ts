@@ -1,6 +1,6 @@
 /**
  * ───────────────────────────────────────────────────────────────────────────
- *  ADVANCEMENT SLOT ALLOCATION — EDIT THIS FILE WHEN OFFICIAL NUMBERS POST
+ *  ADVANCEMENT SLOT ALLOCATION - EDIT THIS FILE WHEN OFFICIAL NUMBERS POST
  * ───────────────────────────────────────────────────────────────────────────
  *
  * NorCal publishes advancement numbers per event. Regional allocations post on

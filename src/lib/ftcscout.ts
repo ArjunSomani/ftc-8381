@@ -1,5 +1,5 @@
 /**
- * FTCScout API client (primary data source — no auth required).
+ * FTCScout API client (primary data source - no auth required).
  *
  * REST base: https://api.ftcscout.org/rest/v1
  * All responses are validated with Zod and failures degrade gracefully

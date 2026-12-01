@@ -141,7 +141,7 @@ export const getEventTeamList = cache((code: string) => getEventTeams(code));
 
 /**
  * The Peninsula League's meet event codes this season. Team 8381 is a full
- * league member, so its league-tagged events ARE the league's meet events —
+ * league member, so its league-tagged events ARE the league's meet events -
  * this avoids fetching all 15 members' schedules. Falls back to Meet 1.
  */
 export const getLeagueEventCodes = cache(async (): Promise<string[]> => {

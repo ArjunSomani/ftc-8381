@@ -10,7 +10,7 @@ export default function Countdown({ iso }: { iso: string }) {
     return () => clearInterval(id);
   }, []);
 
-  if (now == null) return <span className="tnum text-[var(--text-faint)]">—</span>;
+  if (now == null) return <span className="tnum text-[var(--text-faint)]">–</span>;
   const target = Date.parse(iso);
   const diff = target - now;
   if (Number.isNaN(target)) return null;

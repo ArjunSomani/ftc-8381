@@ -52,11 +52,11 @@ function Row({
   return (
     <tr className="border-t">
       <td className="py-2 text-right tnum" style={{ fontWeight: aWin ? 700 : 400, color: aWin ? "var(--good)" : "var(--text)" }}>
-        {a == null ? "—" : fmt(a)}
+        {a == null ? "–" : fmt(a)}
       </td>
       <td className="px-3 py-2 text-center text-xs text-[var(--text-faint)]">{label}</td>
       <td className="py-2 text-left tnum" style={{ fontWeight: bWin ? 700 : 400, color: bWin ? "var(--good)" : "var(--text)" }}>
-        {b == null ? "—" : fmt(b)}
+        {b == null ? "–" : fmt(b)}
       </td>
     </tr>
   );
@@ -137,7 +137,7 @@ export default async function ComparePage({
             Compare
           </button>
           {otherNum === TEAM_NUMBER && (
-            <span className="text-xs text-[var(--warn)]">That&apos;s us — pick another team.</span>
+            <span className="text-xs text-[var(--warn)]">That&apos;s us. Pick a different team.</span>
           )}
         </form>
       </Card>

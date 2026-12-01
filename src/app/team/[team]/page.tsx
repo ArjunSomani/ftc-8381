@@ -126,7 +126,7 @@ export default async function TeamPage({ params }: { params: Promise<{ team: str
           </Card>
 
           <Card>
-            <SectionTitle tip="FTCScout's penalty OPR — penalty points this team tends to cause its alliance to commit (higher = worse). Penalties are sparse, so this is low-confidence.">
+            <SectionTitle tip="FTCScout's penalty OPR: how many penalty points this team tends to hand its alliance (higher is worse). Penalties are rare, so don't read too much into it.">
               Penalty & consistency
             </SectionTitle>
             <div className="grid grid-cols-2 gap-4">
@@ -141,8 +141,8 @@ export default async function TeamPage({ params }: { params: Promise<{ team: str
               <Stat label="Ceiling (90th)" value={fmt(cons.ceiling, 0)} tone="good" />
             </div>
             <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-              Penalty OPR {stat.penaltyCommitted > 1 ? "is elevated — this team draws flags" : stat.penaltyCommitted < -0.5 ? "is clean — fewer penalties than average" : "is near zero"}.
-              Values are noisy with few matches.
+              This team {stat.penaltyCommitted > 1 ? "picks up more flags than most" : stat.penaltyCommitted < -0.5 ? "stays cleaner than most" : "is about average on fouls"}.
+              With this few matches, don&apos;t lean on it too hard.
             </p>
           </Card>
         </div>

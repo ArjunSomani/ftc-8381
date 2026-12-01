@@ -95,11 +95,11 @@ export default async function EventPage({ params }: { params: Promise<{ eventCod
                   const isUs = t.teamNumber === TEAM_NUMBER;
                   return (
                     <tr key={t.teamNumber} className="border-t" style={isUs ? { background: "var(--accent-soft)" } : undefined}>
-                      <td className="py-1.5 text-left tnum font-semibold">{t.stats?.rank ?? "—"}</td>
+                      <td className="py-1.5 text-left tnum font-semibold">{t.stats?.rank ?? "–"}</td>
                       <td className="py-1.5 text-left">
                         <TeamLink team={t.teamNumber} className="hover:text-[var(--accent)]" />
                       </td>
-                      <td className="py-1.5 text-right tnum">{t.stats?.rp?.toFixed(1) ?? "—"}</td>
+                      <td className="py-1.5 text-right tnum">{t.stats?.rp?.toFixed(1) ?? "–"}</td>
                       <td className="py-1.5 text-right tnum text-[var(--text-dim)]">
                         {t.stats?.wins ?? 0}–{t.stats?.losses ?? 0}–{t.stats?.ties ?? 0}
                       </td>
@@ -164,8 +164,8 @@ export default async function EventPage({ params }: { params: Promise<{ eventCod
 
       {meta.type?.toLowerCase().includes("meet") && (
         <Callout>
-          This is a league meet — no playoffs, no awards, and no team advances. Your top 10 meet
-          matches carry forward into league-tournament seeding.
+          This is a league meet, so there are no playoffs or awards and nobody advances here. Your
+          best 10 meet matches carry into your league-tournament seed.
         </Callout>
       )}
     </div>

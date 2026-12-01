@@ -1,6 +1,6 @@
 /**
  * Offensive Power Rating (OPR) and related linear-algebra ratings, computed
- * from match data by least squares — independent of FTCScout's pre-computed
+ * from match data by least squares - independent of FTCScout's pre-computed
  * numbers so we can scope them (league-only, all, last-N) and compute variants.
  *
  * Standard OPR: solve A x = b in the least-squares sense, where each row of A

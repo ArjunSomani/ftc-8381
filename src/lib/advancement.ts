@@ -2,10 +2,10 @@
  * Advancement math (Appendix B of the spec).
  *
  * Four categories of advancement points (Table 4-1):
- *   1. Qualification performance  — InvERF normal distribution, 16..2
- *   2. Alliance selection         — lead (21 - lead#) or draft (21 - accept#)
- *   3. Playoff advancement        — 1st 40 / 2nd 20 / 3rd 10 / 4th 5
- *   4. Team Judged Awards         — Inspire 60/30/15; others 12/6/3
+ *   1. Qualification performance  - InvERF normal distribution, 16..2
+ *   2. Alliance selection         - lead (21 - lead#) or draft (21 - accept#)
+ *   3. Playoff advancement        - 1st 40 / 2nd 20 / 3rd 10 / 4th 5
+ *   4. Team Judged Awards         - Inspire 60/30/15; others 12/6/3
  *
  * Teams advance only from their first THREE chronological entry-level events.
  */
@@ -20,7 +20,7 @@ export interface AllianceSelectionResult {
 export interface AwardResult {
   /** Which award, display name. */
   name: string;
-  /** 1 | 2 | 3 — placement. */
+  /** 1 | 2 | 3 - placement. */
   place: 1 | 2 | 3;
   /** Is this the Inspire Award (60/30/15)? Others are 12/6/3. */
   isInspire: boolean;
@@ -126,5 +126,5 @@ export const DEFAULT_SLOTS: SlotConfig = {
   norcalTotalSlots: 24,
   reservedChampionshipSlots: 10,
   official: false,
-  note: "Defaults from last season's observed NorCal allocation. Regional allocations post on FTC-Events starting early December — override in src/config/slots.ts once published.",
+  note: "These are last season's NorCal numbers. Real allocations go up on FTC-Events in early December. Update them in src/config/slots.ts once they're out.",
 };

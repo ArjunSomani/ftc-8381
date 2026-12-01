@@ -44,12 +44,12 @@ export default async function LeaguePage() {
         <Freshness at={Date.now()} live />
       </PageHeader>
 
-      <Callout tone="warn" title="How league ranking points work (read this)">
-        League ranking RP is averaged over a <strong className="text-[var(--text)]">constant {LEAGUE_MEET_DIVISOR} matches</strong>,
-        no matter how many have actually been played — unplayed matches count as zero. A team 5
-        matches in with 22 RP shows as <strong className="text-[var(--text)]">2.20</strong>, not 4.40.
-        The <em>Normalized</em> column matches the official scoreboard; the <em>Projected</em> column
-        is the pace-adjusted figure (current RP/match), clearly a projection.
+      <Callout tone="warn" title="Why the RP numbers look low">
+        League RP is always divided by {LEAGUE_MEET_DIVISOR} matches, even before you've played that
+        many. Matches you haven't played yet count as zero. So 22 RP over 5 matches shows up as{" "}
+        <strong className="text-[var(--text)]">2.20</strong>, not 4.40. The{" "}
+        <em>Normalized</em> column is what the scoreboard at the event shows. <em>Projected</em> is
+        your current pace (RP per match), which is where you'd land if you kept it up.
       </Callout>
 
       {rankings.ok ? (
@@ -130,7 +130,7 @@ export default async function LeaguePage() {
         <Card>
           <SectionTitle
             right={<Badge tone="accent">FTCScout OPR</Badge>}
-            tip="FTCScout's per-event OPR for every league team, scoped to the league meets. NP-OPR excludes foul points. Sorted by total OPR — a different lens than the RP standings above. Tap a row for the team's drill-down."
+            tip="FTCScout's OPR for every team, from the league meets. NP-OPR drops foul points. Sorted by OPR instead of RP, so the order isn't the same as the standings above. Tap a team for their page."
           >
             Full-league analytics
           </SectionTitle>
@@ -186,27 +186,27 @@ export default async function LeaguePage() {
             </table>
           </div>
           <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-            {analytics.length} teams across the league meets, from FTCScout&apos;s per-event OPR. OPR =
-            points a team adds to its alliance per match.
+            {analytics.length} teams, from FTCScout&apos;s league-meet OPR. OPR is roughly the points a
+            team adds to its alliance each match.
           </p>
         </Card>
       )}
 
-      {/* Penalty OPR — the specific ask */}
+      {/* Penalty OPR */}
       {analytics.length > 0 && (
         <Card>
           <SectionTitle
             right={<Badge tone={anyPenalties ? "accent" : "good"}>{anyPenalties ? "FTCScout OPR" : "clean league"}</Badge>}
-            tip="FTCScout's penalty OPR: a least-squares estimate of the penalty points each team causes its alliance to commit. Penalties are rare, so with few matches these values are noisy — read them as a flag, not a verdict."
+            tip="FTCScout's penalty OPR estimates how many penalty points a team tends to hand its alliance. Penalties are rare, so with this few matches the numbers are noisy. Use it as a flag, not proof."
           >
-            Penalty OPR — who costs their alliance points
+            Penalty OPR
           </SectionTitle>
           {anyPenalties ? (
             <>
               <p className="mb-3 text-sm text-[var(--text-dim)]">
-                Least-squares estimate of the penalty points each team causes its alliance to commit
-                (fouls are credited to the opponent, so higher = worse). League average{" "}
-                <span className="tnum font-semibold text-[var(--text)]">{fmt(leagueAvgPenalty)}</span> pts/match.
+                Roughly how many penalty points each team hands its alliance. Fouls go to the other
+                side, so a higher number is worse. The league sits around{" "}
+                <span className="tnum font-semibold text-[var(--text)]">{fmt(leagueAvgPenalty)}</span> pts a match.
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {penaltyRanked
@@ -231,8 +231,8 @@ export default async function LeaguePage() {
             </>
           ) : (
             <p className="text-sm text-[var(--text-dim)]">
-              No meaningful penalties committed across the league so far — a clean league. Penalty OPR
-              is ~0 for every team. Values will populate here if fouls start appearing.
+              No real penalties across the league yet. Everyone sits near zero. If fouls start
+              showing up, the penalty-prone teams will land here.
             </p>
           )}
           <p className="mt-3 text-[11px] text-[var(--text-faint)]">
@@ -244,25 +244,24 @@ export default async function LeaguePage() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Card elevated={false}>
-          <SectionTitle>The league tournament</SectionTitle>
+          <SectionTitle>At the league tournament</SectionTitle>
           <p className="text-sm text-[var(--text-dim)]">
-            Final standings combine each team&apos;s{" "}
+            Your final standing comes from your{" "}
             <strong className="text-[var(--text)]">best {LEAGUE_TOP_N_MEET_MATCHES} meet matches</strong>{" "}
-            with <strong className="text-[var(--text)]">all {LEAGUE_TOURNAMENT_MATCHES} league-tournament matches</strong> —
-            averaged over <strong className="text-[var(--text)]">{LEAGUE_FINAL_DIVISOR}</strong> (so{" "}
-            {LEAGUE_TOP_N_MEET_MATCHES}/{LEAGUE_FINAL_DIVISOR} come from the meets and{" "}
-            {LEAGUE_TOURNAMENT_MATCHES}/{LEAGUE_FINAL_DIVISOR} from the tournament). The divisor flips
-            from {LEAGUE_MEET_DIVISOR} to {LEAGUE_FINAL_DIVISOR} once the tournament is played — it does
-            not stay at {LEAGUE_MEET_DIVISOR}.
+            plus <strong className="text-[var(--text)]">all {LEAGUE_TOURNAMENT_MATCHES} tournament matches</strong>,
+            divided by <strong className="text-[var(--text)]">{LEAGUE_FINAL_DIVISOR}</strong> ({LEAGUE_TOP_N_MEET_MATCHES}{" "}
+            from the meets, {LEAGUE_TOURNAMENT_MATCHES} from the tournament). So the divisor goes from{" "}
+            {LEAGUE_MEET_DIVISOR} to {LEAGUE_FINAL_DIVISOR} once the tournament is in the books. It
+            doesn&apos;t stay at {LEAGUE_MEET_DIVISOR}, which is the part people miss.
           </p>
         </Card>
         <Card elevated={false}>
-          <SectionTitle>League-play rules that trip people up</SectionTitle>
+          <SectionTitle>Things that catch people out</SectionTitle>
           <ul className="space-y-1.5 text-sm text-[var(--text-dim)]">
-            <li>• Meets award nothing — no playoffs, no awards, and no team advances from a meet.</li>
-            <li>• All league teams qualify for the league tournament.</li>
-            <li>• Top {LEAGUE_TOP_N_MEET_MATCHES} meet matches carry forward into LT seeding.</li>
-            <li>• One league per team per season — no attending other leagues&apos; events.</li>
+            <li>• Meets don&apos;t award anything. No playoffs, no awards, nobody advances from a meet.</li>
+            <li>• Every league team is in the league tournament. You don&apos;t qualify for it, you&apos;re in it.</li>
+            <li>• Your top {LEAGUE_TOP_N_MEET_MATCHES} meet matches carry into your tournament seed.</li>
+            <li>• One league per team. You can&apos;t hop into another league&apos;s events.</li>
             <li>• Surrogate matches don&apos;t count toward rankings.</li>
           </ul>
         </Card>

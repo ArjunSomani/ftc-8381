@@ -1,4 +1,4 @@
-# Team 8381 — Season Tracker (BIOBUZZ 2026–27)
+# Team 8381 - Season Tracker (BIOBUZZ 2026–27)
 
 A public site tracking everything knowable about **FIRST Tech Challenge team 8381**
 (San Mateo, CA · NorCal Peninsula League). OPR and advancement context against the
@@ -10,10 +10,10 @@ advance, and what do we need? What happened last match and why? Who's next?
 
 ## Data sources
 
-- **FTCScout** (`https://api.ftcscout.org/rest/v1`) — primary, **no auth**. Team
+- **FTCScout** (`https://api.ftcscout.org/rest/v1`) - primary, **no auth**. Team
   metadata, season OPR (split four ways with world rank), per-event stats, and
   match data with score breakdowns.
-- **Official FIRST API** (`https://ftc-api.firstinspires.org/v2.0`) — source of
+- **Official FIRST API** (`https://ftc-api.firstinspires.org/v2.0`) - source of
   truth and the **only** source for league rankings, playoff alliances, and
   awards. Requires credentials (HTTP Basic), used **server-side only**.
 
@@ -22,7 +22,7 @@ features show a clear "requires FIRST API key" state instead of crashing.
 
 ## Season parameters (the off-by-one trap)
 
-Three different year numbers, on purpose — do not "fix" them:
+Three different year numbers, on purpose - do not "fix" them:
 
 | Source | Parameter | Value |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ This project uses the FIRST **v2.0** API (pinned). All of these live in
 ## Getting a FIRST API key
 
 1. Go to <https://ftc-events.firstinspires.org/services/API>.
-2. Request a key — you'll get a **username** and an **authorization token**.
+2. Request a key - you'll get a **username** and an **authorization token**.
 3. Put them in `.env.local` (local) or Vercel env vars (prod). See below.
 
 ## Environment variables
@@ -64,13 +64,13 @@ npm run build                # production build
 
 ## Vercel deployment
 
-This is a stock Next.js App Router app — Vercel needs **no special build or
+This is a stock Next.js App Router app - Vercel needs **no special build or
 output settings**.
 
 1. **Import the repo** into Vercel. It auto-detects Next.js.
    - Framework preset: **Next.js** (auto)
-   - Build command: `next build` (default — leave blank)
-   - Output directory: default (leave blank; do **not** set `out/` — this is not
+   - Build command: `next build` (default - leave blank)
+   - Output directory: default (leave blank; do **not** set `out/` - this is not
      a static export)
    - Install command: `npm install` (default)
    - Node.js version: **20.x or newer** (default is fine)
@@ -83,21 +83,21 @@ output settings**.
    You can skip these entirely and the site still works on FTCScout data; league
    standings, alliances, and awards will show a "requires FIRST API key" state.
    These are plain env vars (not build-time `NEXT_PUBLIC_*`), so they stay
-   server-side — exactly what we want for the token.
+   server-side - exactly what we want for the token.
 3. **Deploy.** That's it. No database, no edge config, no custom regions needed.
 
 Notes:
 - Pages use `next: { revalidate }` (ISR): 60s for live/in-progress data, 1h for
   season aggregates, 24h for static reference. Vercel serves cached pages and
-  revalidates in the background — fast on bad pit wifi.
-- No `vercel.json` is required — the app is fully zero-config on Vercel.
+  revalidates in the background - fast on bad pit wifi.
+- No `vercel.json` is required - the app is fully zero-config on Vercel.
 - If you change env vars, redeploy (or use Vercel's "Redeploy") so the server
   picks them up.
 
 > Running the dev/build **inside the Claude Code cloud container**? Node's
 > `fetch` needs the agent proxy: prefix commands with
 > `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt`. This is a
-> container quirk only — **Vercel needs none of this.**
+> container quirk only - **Vercel needs none of this.**
 
 ## Overriding advancement slot counts
 
@@ -107,9 +107,9 @@ season's observed values and shows an **"unofficial · set manually"** banner.
 
 Edit **`src/config/slots.ts`**:
 
-- `SLOT_CONFIG` — NorCal-wide totals and the default per-event slot count.
+- `SLOT_CONFIG` - NorCal-wide totals and the default per-event slot count.
   Flip `official: true` once allocations are published.
-- `EVENT_SLOTS` — per-event overrides, keyed by event code.
+- `EVENT_SLOTS` - per-event overrides, keyed by event code.
 
 Nothing else in the app hardcodes these numbers.
 
@@ -118,7 +118,7 @@ Nothing else in the app hardcodes these numbers.
 ```
 src/
   app/            # routes (dashboard, matches, stats, advancement, league,
-                  #   events, awards, scoring, compare) — server components
+                  #   events, awards, scoring, compare) - server components
   components/     # UI primitives + hand-rolled SVG charts (SSR, no JS needed)
   lib/
     constants.ts  # team/season/league identifiers, league divisors
@@ -141,11 +141,11 @@ src/
   **2.20**, not 4.40. The `/league` page shows both the normalized (official)
   figure and a pace-adjusted projection.
 - **League tournament:** final standings combine each team's **best 10 meet
-  matches** with **all 5 tournament matches** — averaged over **15** (10/15 from
+  matches** with **all 5 tournament matches** - averaged over **15** (10/15 from
   meets, 5/15 from the tournament). The divisor flips from 10 to 15; it does not
   stay at 10.
 - Surrogate / no-show / DQ matches are excluded from every aggregate and OPR.
-- Fouls credit the **opponent** (not deducted from the offender) — which is why
+- Fouls credit the **opponent** (not deducted from the offender) - which is why
   NP-OPR (excluding fouls) is computed alongside OPR.
 
 ## Leaving room for v2
@@ -158,4 +158,4 @@ notifications.
 ---
 
 Data from FTCScout and the official FIRST API. Not affiliated with *FIRST*.
-Stats are unofficial — verify against official results.
+Stats are unofficial - verify against official results.

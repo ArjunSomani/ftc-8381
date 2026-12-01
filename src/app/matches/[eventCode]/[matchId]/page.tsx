@@ -152,7 +152,7 @@ export default async function MatchDetail({
       )}
 
       {redTeams.concat(blueTeams).some((t) => t.surrogate) && (
-        <Callout>* surrogate appearance — does not count toward rankings.</Callout>
+        <Callout>* surrogate appearance. Doesn&apos;t count toward rankings.</Callout>
       )}
     </div>
   );

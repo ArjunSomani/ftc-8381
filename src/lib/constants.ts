@@ -58,7 +58,7 @@ export const CHAMPIONSHIP = {
  * LEAGUE TOURNAMENT (final standings): each team's ranking combines their
  * BEST 10 meet matches with ALL of their league-tournament matches. Our LT has
  * 5 tournament matches, so the final standings are averaged over 15 matches
- * (10 best meet matches + 5 tournament matches) — i.e. 10/15 come from the
+ * (10 best meet matches + 5 tournament matches) - i.e. 10/15 come from the
  * meets and 5/15 from the tournament. The divisor flips from 10 to 15 once the
  * tournament is played; it does NOT stay at 10.
  */
@@ -73,5 +73,5 @@ export const LEAGUE_TOURNAMENT_MATCHES = 5;
 /** Final league-tournament divisor: best-10 meet matches + tournament matches. */
 export const LEAGUE_FINAL_DIVISOR = LEAGUE_TOP_N_MEET_MATCHES + LEAGUE_TOURNAMENT_MATCHES; // 15
 
-/** @deprecated use LEAGUE_MEET_DIVISOR — kept for clarity during the meet phase. */
+/** @deprecated use LEAGUE_MEET_DIVISOR - kept for clarity during the meet phase. */
 export const LEAGUE_MATCH_DIVISOR = LEAGUE_MEET_DIVISOR;

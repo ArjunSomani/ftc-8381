@@ -1,5 +1,5 @@
 /**
- * Hand-rolled SVG charts — server-renderable so primary stat pages work with
+ * Hand-rolled SVG charts - server-renderable so primary stat pages work with
  * JavaScript disabled. Kept deliberately small; no charting library on the
  * critical path.
  */

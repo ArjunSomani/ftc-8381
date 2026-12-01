@@ -139,10 +139,10 @@ export default function AdvancementSimulator({
             className={inputCls}
           >
             <option value={0}>Did not reach playoffs</option>
-            <option value={1}>1st place (winning alliance) — 40</option>
-            <option value={2}>2nd place (finalist) — 20</option>
-            <option value={3}>3rd place — 10</option>
-            <option value={4}>4th place — 5</option>
+            <option value={1}>Won the event (40 pts)</option>
+            <option value={2}>Finalist (20 pts)</option>
+            <option value={3}>3rd place (10 pts)</option>
+            <option value={4}>4th place (5 pts)</option>
           </select>
         </Field>
 
@@ -154,9 +154,9 @@ export default function AdvancementSimulator({
               className={inputCls}
             >
               <option value={0}>None</option>
-              <option value={1}>Inspire 1st — 60</option>
-              <option value={2}>Inspire 2nd — 30</option>
-              <option value={3}>Inspire 3rd — 15</option>
+              <option value={1}>Inspire 1st (60 pts)</option>
+              <option value={2}>Inspire 2nd (30 pts)</option>
+              <option value={3}>Inspire 3rd (15 pts)</option>
             </select>
           </Field>
           <Field label="Other eligible awards">
@@ -168,9 +168,9 @@ export default function AdvancementSimulator({
                     onChange={(e) => setOther(i, Number(e.target.value))}
                     className={inputCls}
                   >
-                    <option value={1}>1st — 12</option>
-                    <option value={2}>2nd — 6</option>
-                    <option value={3}>3rd — 3</option>
+                    <option value={1}>1st (12 pts)</option>
+                    <option value={2}>2nd (6 pts)</option>
+                    <option value={3}>3rd (3 pts)</option>
                   </select>
                   <button
                     onClick={() => removeOther(i)}
@@ -236,7 +236,8 @@ export default function AdvancementSimulator({
             )}
           </div>
           <p className="mt-2 text-[10px] text-[var(--text-faint)]">
-            Cutoff is an estimate from the slot config — not an official line. Ties break by Table 4-2.
+            The cutoff is our own estimate from the slot config, not an official line. Close calls
+            come down to the Table 4-2 tiebreakers.
           </p>
         </div>
       </div>

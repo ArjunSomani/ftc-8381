@@ -19,7 +19,7 @@ function ourRp(v: TeamMatchView): { total: number } {
 
 /** A comma-separated list of clickable team numbers. */
 function TeamList({ teams }: { teams: number[] }) {
-  if (teams.length === 0) return <span className="text-[var(--text-faint)]">—</span>;
+  if (teams.length === 0) return <span className="text-[var(--text-faint)]">–</span>;
   return (
     <>
       {teams.map((t, i) => (
@@ -37,7 +37,7 @@ export default function MatchRow({ view: v }: { view: TeamMatchView }) {
   const resultTone =
     v.result === "win" ? "good" : v.result === "loss" ? "bad" : v.result === "tie" ? "warn" : "default";
   const resultLabel =
-    v.result === "win" ? "W" : v.result === "loss" ? "L" : v.result === "tie" ? "T" : "—";
+    v.result === "win" ? "W" : v.result === "loss" ? "L" : v.result === "tie" ? "T" : "–";
 
   const href = `/matches/${v.eventCode}/${v.matchId}`;
 
