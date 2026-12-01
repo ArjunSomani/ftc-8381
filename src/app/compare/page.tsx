@@ -21,6 +21,20 @@ function recordOf(events: Awaited<ReturnType<typeof getTeamEvents>>) {
   );
 }
 
+/** Matches-weighted penalty OPR (committed) from a team's event participations. */
+function penaltyOprOf(events: Awaited<ReturnType<typeof getTeamEvents>>): number | null {
+  let wsum = 0;
+  let weight = 0;
+  for (const e of events ?? []) {
+    const pen = e.stats?.opr?.penaltyPointsCommitted;
+    const played = e.stats?.qualMatchesPlayed ?? 0;
+    if (pen == null || played <= 0) continue;
+    wsum += pen * played;
+    weight += played;
+  }
+  return weight > 0 ? wsum / weight : null;
+}
+
 function Row({
   label,
   a,
@@ -57,10 +71,12 @@ export default async function ComparePage({
 
   const [ourQs, ourEvents] = await Promise.all([getOurQuickStats(), getOurEvents()]);
   const ourRec = recordOf(ourEvents);
+  const ourPen = penaltyOprOf(ourEvents);
 
   let otherQs: QuickStats | null = null;
   let otherTeam = null;
   let otherRec = null;
+  let otherPen: number | null = null;
   let headToHead: { matchId: number; eventCode: string; sameAlliance: boolean; ourTotal: number; theirTotal: number; weWon: boolean }[] = [];
   let inLeague = false;
 
@@ -74,6 +90,7 @@ export default async function ComparePage({
     otherTeam = t;
     otherQs = qs;
     otherRec = recordOf(ev);
+    otherPen = penaltyOprOf(ev);
     inLeague = members.ok && members.data.members.includes(otherNum);
 
     if (inLeague) {
@@ -154,6 +171,7 @@ export default async function ComparePage({
                   a={ourRec.played ? ourRec.tips / ourRec.played : null}
                   b={otherRec?.played ? otherRec.tips / otherRec.played : null}
                 />
+                <Row label="Penalty OPR (lower=cleaner)" a={ourPen} b={otherPen} higherBetter={false} />
               </tbody>
             </table>
           </Card>

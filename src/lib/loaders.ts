@@ -27,7 +27,6 @@ import {
 import {
   toObservations,
   toObservationsNp,
-  observationsFrom,
   teamMatches,
   type TeamMatchView,
 } from "./matches";
@@ -167,16 +166,17 @@ export const getLeagueMatches = cache(async (): Promise<Match[]> => {
 
 export interface LeagueTeamStat {
   team: number;
-  /** Total OPR (least-squares over league matches). */
+  /** Total OPR (FTCScout, league-event scoped). */
   opr: number;
-  /** OPR excluding fouls. */
+  /** OPR excluding fouls (FTCScout totalPointsNp OPR). */
   npOpr: number;
   auto: number;
   teleop: number;
   endgame: number;
   /**
-   * Penalty OPR (committed): a team's least-squares contribution to the penalty
-   * points its alliance commits. Penalties are sparse, so this is low-confidence.
+   * Penalty OPR (committed): FTCScout's least-squares estimate of the penalty
+   * points a team causes its alliance to commit. Penalties are sparse, so with
+   * few matches this is low-confidence.
    */
   penaltyCommitted: number;
   /** Penalty points a team's alliance tends to be GIVEN by opponents' fouls. */
@@ -188,46 +188,78 @@ export interface LeagueTeamStat {
 }
 
 /**
- * Compute OPR components (including penalty OPR) for every team that appears in
- * the league meets, plus win/loss records. One least-squares solve per quantity
- * over the same participation matrix.
+ * Full-league per-team OPR, sourced from FTCScout's authoritative per-event OPR
+ * block (stats.opr.*) across the league meets, matches-weighted when a team
+ * played more than one league event. Records summed from the same stats.
  */
 export const getLeagueTeamStats = cache(async (): Promise<Map<number, LeagueTeamStat>> => {
-  const [matches, members] = await Promise.all([getLeagueMatches(), getLeagueMembers()]);
+  const [codes, members] = await Promise.all([getLeagueEventCodes(), getLeagueMembers()]);
+  const teamLists = await Promise.all(codes.map((c) => getEventTeams(c)));
 
-  const total = computeOpr(toObservations(matches)).opr;
-  const np = computeOpr(toObservationsNp(matches)).opr;
-  const auto = computeOpr(observationsFrom(matches, (s) => s.autoPoints ?? 0)).opr;
-  const teleop = computeOpr(observationsFrom(matches, (s) => s.dcPoints ?? 0)).opr;
-  const endgame = computeOpr(observationsFrom(matches, (s) => s.dcParkPoints ?? 0)).opr;
-  const penCommitted = computeOpr(
-    observationsFrom(matches, (s) => s.penaltyPointsCommitted ?? 0),
-  ).opr;
-  const penDrawn = computeOpr(observationsFrom(matches, (s) => s.penaltyPointsByOpp ?? 0)).opr;
+  const COMP = {
+    opr: "totalPoints",
+    npOpr: "totalPointsNp",
+    auto: "autoPoints",
+    teleop: "dcPoints",
+    endgame: "dcParkPoints",
+    penaltyCommitted: "penaltyPointsCommitted",
+    penaltyDrawn: "penaltyPointsByOpp",
+  } as const;
 
-  // Build the team set: everyone in the solve plus every league member.
-  const teams = new Set<number>(total.keys());
-  if (members.ok) for (const m of members.data.members) teams.add(m);
+  interface Acc {
+    wsum: Record<string, number>;
+    weight: number;
+    wins: number;
+    losses: number;
+    ties: number;
+    played: number;
+  }
+  const acc = new Map<number, Acc>();
+  const ensure = (team: number): Acc => {
+    let a = acc.get(team);
+    if (!a) {
+      a = { wsum: {}, weight: 0, wins: 0, losses: 0, ties: 0, played: 0 };
+      acc.set(team, a);
+    }
+    return a;
+  };
+
+  for (const list of teamLists) {
+    for (const te of list ?? []) {
+      const st = te.stats;
+      if (!st) continue;
+      const opr = (st.opr ?? {}) as Record<string, number | undefined>;
+      const played = st.qualMatchesPlayed ?? 0;
+      const w = Math.max(played, 0);
+      const a = ensure(te.teamNumber);
+      for (const key of Object.values(COMP)) a.wsum[key] = (a.wsum[key] ?? 0) + (opr[key] ?? 0) * w;
+      a.weight += w;
+      a.wins += st.wins ?? 0;
+      a.losses += st.losses ?? 0;
+      a.ties += st.ties ?? 0;
+      a.played += played;
+    }
+  }
+
+  // Include every league member even if they somehow have no stats yet.
+  if (members.ok) for (const m of members.data.members) ensure(m);
 
   const stats = new Map<number, LeagueTeamStat>();
-  for (const team of teams) {
-    const views = teamMatches(matches, team).filter((v) => v.played && !v.surrogate && !v.dq);
-    const wins = views.filter((v) => v.result === "win").length;
-    const losses = views.filter((v) => v.result === "loss").length;
-    const ties = views.filter((v) => v.result === "tie").length;
+  for (const [team, a] of acc) {
+    const d = a.weight || 1;
     stats.set(team, {
       team,
-      opr: total.get(team) ?? 0,
-      npOpr: np.get(team) ?? 0,
-      auto: auto.get(team) ?? 0,
-      teleop: teleop.get(team) ?? 0,
-      endgame: endgame.get(team) ?? 0,
-      penaltyCommitted: penCommitted.get(team) ?? 0,
-      penaltyDrawn: penDrawn.get(team) ?? 0,
-      wins,
-      losses,
-      ties,
-      played: views.length,
+      opr: (a.wsum[COMP.opr] ?? 0) / d,
+      npOpr: (a.wsum[COMP.npOpr] ?? 0) / d,
+      auto: (a.wsum[COMP.auto] ?? 0) / d,
+      teleop: (a.wsum[COMP.teleop] ?? 0) / d,
+      endgame: (a.wsum[COMP.endgame] ?? 0) / d,
+      penaltyCommitted: (a.wsum[COMP.penaltyCommitted] ?? 0) / d,
+      penaltyDrawn: (a.wsum[COMP.penaltyDrawn] ?? 0) / d,
+      wins: a.wins,
+      losses: a.losses,
+      ties: a.ties,
+      played: a.played,
     });
   }
   return stats;

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getLeagueRankings } from "@/lib/first";
 import { getLeagueTeamStats } from "@/lib/loaders";
 import {
@@ -133,8 +134,8 @@ export default async function LeaguePage() {
       {analytics.length > 0 && (
         <Card>
           <SectionTitle
-            right={<Badge>computed · least-squares</Badge>}
-            tip="OPR components solved from every league meet match, scoped to league play only. NP-OPR excludes foul points. Sorted by total OPR — a different lens than the RP standings above."
+            right={<Badge tone="accent">FTCScout OPR</Badge>}
+            tip="FTCScout's per-event OPR for every league team, scoped to the league meets. NP-OPR excludes foul points. Sorted by total OPR — a different lens than the RP standings above. Tap a row for the team's drill-down."
           >
             Full-league analytics
           </SectionTitle>
@@ -170,12 +171,14 @@ export default async function LeaguePage() {
                     >
                       <td className="py-2 text-left tnum text-[var(--text-faint)]">{i + 1}</td>
                       <td className="py-2 text-left">
-                        <span className={`tnum ${isUs ? "font-bold text-[var(--accent)]" : "font-medium"}`}>
-                          {s.team}
-                        </span>
-                        {nameOf.get(s.team) && (
-                          <span className="ml-2 text-xs text-[var(--text-faint)]">{nameOf.get(s.team)}</span>
-                        )}
+                        <Link href={`/team/${s.team}`} className="group inline-flex items-baseline gap-2">
+                          <span className={`tnum underline-offset-2 group-hover:underline ${isUs ? "font-bold text-[var(--accent)]" : "font-medium"}`}>
+                            {s.team}
+                          </span>
+                          {nameOf.get(s.team) && (
+                            <span className="text-xs text-[var(--text-faint)]">{nameOf.get(s.team)}</span>
+                          )}
+                        </Link>
                       </td>
                       <td className="py-2 text-right tnum font-semibold">{fmt(s.opr)}</td>
                       <td className="py-2 text-right tnum text-[var(--text-dim)]">{fmt(s.npOpr)}</td>
@@ -195,9 +198,8 @@ export default async function LeaguePage() {
             </table>
           </div>
           <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-            Computed from {analytics.length} teams across the league meets. OPR = points a team adds
-            to its alliance per match; these are league-scoped and will differ slightly from
-            FTCScout&apos;s season-wide figures.
+            {analytics.length} teams across the league meets, from FTCScout&apos;s per-event OPR. OPR =
+            points a team adds to its alliance per match.
           </p>
         </Card>
       )}
@@ -206,8 +208,8 @@ export default async function LeaguePage() {
       {analytics.length > 0 && (
         <Card>
           <SectionTitle
-            right={<Badge tone={anyPenalties ? "warn" : "good"}>{anyPenalties ? "experimental" : "clean league"}</Badge>}
-            tip="Penalty OPR solves the same least-squares system on penalty points committed, attributing each alliance's fouls to its teams. Penalties are rare, so with few matches these values are noisy and low-confidence — read them as a flag, not a verdict."
+            right={<Badge tone={anyPenalties ? "accent" : "good"}>{anyPenalties ? "FTCScout OPR" : "clean league"}</Badge>}
+            tip="FTCScout's penalty OPR: a least-squares estimate of the penalty points each team causes its alliance to commit. Penalties are rare, so with few matches these values are noisy — read them as a flag, not a verdict."
           >
             Penalty OPR — who costs their alliance points
           </SectionTitle>
@@ -254,8 +256,8 @@ export default async function LeaguePage() {
             </p>
           )}
           <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-            Method: ordinary least squares on per-alliance <code>penaltyPointsCommitted</code>, same
-            solver as OPR. With this few matches, treat small non-zero values as noise.
+            Source: FTCScout&apos;s <code>penaltyPointsCommitted</code> OPR. With this few matches,
+            treat small non-zero values as noise.
           </p>
         </Card>
       )}
