@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { getLeagueRankings } from "@/lib/first";
 import { getLeagueTeamStats } from "@/lib/loaders";
+import TeamLink from "@/components/TeamLink";
 import {
   TEAM_NUMBER,
   LEAGUE_NAME,
@@ -88,12 +88,7 @@ export default async function LeaguePage() {
                     >
                       <td className="py-2 text-left tnum font-semibold">{r.rank}</td>
                       <td className="py-2 text-left">
-                        <span className={`tnum ${isUs ? "font-bold text-[var(--accent)]" : "font-medium"}`}>
-                          {r.teamNumber}
-                        </span>
-                        {r.teamName && (
-                          <span className="ml-2 text-xs text-[var(--text-faint)]">{r.teamName}</span>
-                        )}
+                        <TeamLink team={r.teamNumber} name={r.teamName} bold className="hover:text-[var(--accent)]" />
                       </td>
                       <td className="py-2 text-right tnum text-[var(--text-dim)]">
                         {r.wins}–{r.losses}–{r.ties}
@@ -171,14 +166,7 @@ export default async function LeaguePage() {
                     >
                       <td className="py-2 text-left tnum text-[var(--text-faint)]">{i + 1}</td>
                       <td className="py-2 text-left">
-                        <Link href={`/team/${s.team}`} className="group inline-flex items-baseline gap-2">
-                          <span className={`tnum underline-offset-2 group-hover:underline ${isUs ? "font-bold text-[var(--accent)]" : "font-medium"}`}>
-                            {s.team}
-                          </span>
-                          {nameOf.get(s.team) && (
-                            <span className="text-xs text-[var(--text-faint)]">{nameOf.get(s.team)}</span>
-                          )}
-                        </Link>
+                        <TeamLink team={s.team} name={nameOf.get(s.team)} bold className="hover:text-[var(--accent)]" />
                       </td>
                       <td className="py-2 text-right tnum font-semibold">{fmt(s.opr)}</td>
                       <td className="py-2 text-right tnum text-[var(--text-dim)]">{fmt(s.npOpr)}</td>
@@ -225,7 +213,6 @@ export default async function LeaguePage() {
                   .filter((s) => Math.abs(s.penaltyCommitted) > 0.05)
                   .slice(0, 8)
                   .map((s) => {
-                    const isUs = s.team === TEAM_NUMBER;
                     const hot = s.penaltyCommitted > leagueAvgPenalty + 1;
                     return (
                       <div
@@ -233,14 +220,7 @@ export default async function LeaguePage() {
                         className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm"
                         style={{ background: "var(--bg-sunken)", borderColor: hot ? "var(--bad)" : "var(--border)" }}
                       >
-                        <span className={`tnum ${isUs ? "font-bold text-[var(--accent)]" : "font-medium"}`}>
-                          {s.team}
-                          {nameOf.get(s.team) && (
-                            <span className="ml-2 text-xs font-normal text-[var(--text-faint)]">
-                              {nameOf.get(s.team)}
-                            </span>
-                          )}
-                        </span>
+                        <TeamLink team={s.team} name={nameOf.get(s.team)} bold className="hover:text-[var(--accent)]" />
                         <span className="tnum font-semibold" style={{ color: hot ? "var(--bad)" : "var(--text-dim)" }}>
                           {fmt(s.penaltyCommitted)} pts/match
                         </span>

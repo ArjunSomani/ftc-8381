@@ -1,34 +1,35 @@
 import Link from "next/link";
 import type { TeamMatchView } from "@/lib/matches";
 import { Badge } from "./ui";
+import TeamLink from "./TeamLink";
 import { fmtInt } from "@/lib/format";
 
 /** Compute RP earned by our alliance in this match from the score flags. */
-function ourRp(v: TeamMatchView): { total: number; tags: string[] } {
+function ourRp(v: TeamMatchView): { total: number } {
   const s = v.ourScore;
-  if (!s || !v.played) return { total: 0, tags: [] };
-  const tags: string[] = [];
+  if (!s || !v.played) return { total: 0 };
   let total = 0;
-  if (v.result === "win") {
-    total += 3;
-    tags.push("WIN");
-  } else if (v.result === "tie") {
-    total += 1;
-    tags.push("TIE");
-  }
-  if (s.swarmRp) {
-    total += 1;
-    tags.push("SWARM");
-  }
-  if (s.pollinator1Rp) {
-    total += 1;
-    tags.push("POLL 1");
-  }
-  if (s.pollinator2Rp) {
-    total += 1;
-    tags.push("POLL 2");
-  }
-  return { total, tags };
+  if (v.result === "win") total += 3;
+  else if (v.result === "tie") total += 1;
+  if (s.swarmRp) total += 1;
+  if (s.pollinator1Rp) total += 1;
+  if (s.pollinator2Rp) total += 1;
+  return { total };
+}
+
+/** A comma-separated list of clickable team numbers. */
+function TeamList({ teams }: { teams: number[] }) {
+  if (teams.length === 0) return <span className="text-[var(--text-faint)]">—</span>;
+  return (
+    <>
+      {teams.map((t, i) => (
+        <span key={t}>
+          {i > 0 && <span className="text-[var(--text-faint)]">, </span>}
+          <TeamLink team={t} className="hover:text-[var(--accent)]" />
+        </span>
+      ))}
+    </>
+  );
 }
 
 export default function MatchRow({ view: v }: { view: TeamMatchView }) {
@@ -41,13 +42,14 @@ export default function MatchRow({ view: v }: { view: TeamMatchView }) {
   const href = `/matches/${v.eventCode}/${v.matchId}`;
 
   return (
-    <Link
-      href={href}
+    <div
       className="flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors hover:border-[var(--accent)]"
       style={{ background: "var(--bg-sunken)" }}
     >
-      {/* Result chip */}
-      <span
+      {/* Result chip → match detail */}
+      <Link
+        href={href}
+        aria-label={`Match ${v.matchId} detail`}
         className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-sm font-bold"
         style={{
           background:
@@ -61,26 +63,25 @@ export default function MatchRow({ view: v }: { view: TeamMatchView }) {
         }}
       >
         {resultLabel}
-      </span>
+      </Link>
 
       {/* Match + teams */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-sm">
-          <span className="font-semibold">
+          <Link href={href} className="font-semibold hover:text-[var(--accent)]">
             {v.level} {v.matchId}
-          </span>
+          </Link>
           <Badge tone={v.alliance === "Red" ? "bad" : "accent"}>{v.alliance}</Badge>
           {v.surrogate && <Badge tone="warn">surrogate</Badge>}
           {v.dq && <Badge tone="bad">DQ</Badge>}
         </div>
         <div className="mt-0.5 truncate text-xs text-[var(--text-faint)]">
-          w/ <span className="tnum">{v.partners.join(", ") || "—"}</span> · vs{" "}
-          <span className="tnum">{v.opponents.join(", ")}</span>
+          w/ <TeamList teams={v.partners} /> · vs <TeamList teams={v.opponents} />
         </div>
       </div>
 
-      {/* Score */}
-      <div className="shrink-0 text-right">
+      {/* Score → match detail */}
+      <Link href={href} className="shrink-0 text-right">
         {v.played ? (
           <>
             <div className="tnum text-base font-bold">
@@ -97,7 +98,7 @@ export default function MatchRow({ view: v }: { view: TeamMatchView }) {
         ) : (
           <span className="text-xs text-[var(--text-faint)]">upcoming</span>
         )}
-      </div>
-    </Link>
+      </Link>
+    </div>
   );
 }

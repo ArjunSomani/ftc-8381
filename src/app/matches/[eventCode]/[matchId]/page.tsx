@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getEventMatchList, getEventMeta } from "@/lib/loaders";
 import { PageHeader, Card, Badge, Callout, SectionTitle } from "@/components/ui";
 import ScoreBreakdown from "@/components/ScoreBreakdown";
+import TeamLink from "@/components/TeamLink";
 import { TEAM_NUMBER } from "@/lib/constants";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { viewForTeam } from "@/lib/matches";
@@ -41,13 +42,14 @@ export default async function MatchDetail({
 
   const teamList = (ts: typeof redTeams) =>
     ts.map((t) => (
-      <span
-        key={t.teamNumber}
-        className={`tnum ${t.teamNumber === TEAM_NUMBER ? "font-bold text-[var(--accent)]" : ""}`}
-      >
-        {t.teamNumber}
-        {t.surrogate ? "*" : ""}
-        {t.dq ? " (DQ)" : ""}
+      <span key={t.teamNumber} className="inline-flex items-baseline">
+        <TeamLink team={t.teamNumber} className="hover:text-[var(--accent)]" />
+        {(t.surrogate || t.dq) && (
+          <span className="text-[var(--text-faint)]">
+            {t.surrogate ? "*" : ""}
+            {t.dq ? " (DQ)" : ""}
+          </span>
+        )}
       </span>
     ));
 

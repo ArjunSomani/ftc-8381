@@ -7,6 +7,7 @@ import { PageHeader, Card, Callout, SectionTitle, Badge } from "@/components/ui"
 import { fmtDate } from "@/lib/format";
 import { teamMatches } from "@/lib/matches";
 import MatchRow from "@/components/MatchRow";
+import TeamLink from "@/components/TeamLink";
 
 export const revalidate = 60;
 
@@ -96,9 +97,7 @@ export default async function EventPage({ params }: { params: Promise<{ eventCod
                     <tr key={t.teamNumber} className="border-t" style={isUs ? { background: "var(--accent-soft)" } : undefined}>
                       <td className="py-1.5 text-left tnum font-semibold">{t.stats?.rank ?? "—"}</td>
                       <td className="py-1.5 text-left">
-                        <span className={`tnum ${isUs ? "font-bold text-[var(--accent)]" : ""}`}>
-                          {t.teamNumber}
-                        </span>
+                        <TeamLink team={t.teamNumber} className="hover:text-[var(--accent)]" />
                       </td>
                       <td className="py-1.5 text-right tnum">{t.stats?.rp?.toFixed(1) ?? "—"}</td>
                       <td className="py-1.5 text-right tnum text-[var(--text-dim)]">

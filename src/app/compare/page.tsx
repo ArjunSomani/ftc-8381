@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getTeam, getQuickStats, getTeamEvents, type QuickStats } from "@/lib/ftcscout";
 import { getOurQuickStats, getOurEvents, getAllTeamMatches } from "@/lib/loaders";
 import { TEAM_NUMBER } from "@/lib/constants";
@@ -151,7 +152,9 @@ export default async function ComparePage({
               </div>
               <div className="text-xs text-[var(--text-faint)]">vs</div>
               <div>
-                <div className="stat-figure text-2xl">{otherNum}</div>
+                <Link href={`/team/${otherNum}`} className="stat-figure text-2xl hover:text-[var(--accent)]">
+                  {otherNum}
+                </Link>
                 <div className="text-xs text-[var(--text-faint)]">
                   {otherTeam?.city ?? ""} {inLeague && <Badge tone="accent">league rival</Badge>}
                 </div>
