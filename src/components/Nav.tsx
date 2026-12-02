@@ -16,6 +16,7 @@ const LINKS: { href: string; label: string }[] = [
   { href: "/awards", label: "Awards" },
   { href: "/scoring", label: "Scoring" },
   { href: "/compare", label: "Compare" },
+  { href: "/practice", label: "Practice" },
 ];
 
 export default function Nav() {

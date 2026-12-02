@@ -1,0 +1,713 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ROSTER,
+  getBot,
+  buildCustomBot,
+  levelLabel,
+  type BotSpec,
+  type CustomLevels,
+} from "@/lib/practice/bots";
+import {
+  createGame,
+  step,
+  autoController,
+  totalScore,
+  rpState,
+  AUTO_SECONDS,
+  MATCH_SECONDS,
+  SOLO_SWARM,
+  NO_INPUT,
+  type GameState,
+  type Input,
+  type Phase,
+  type Score,
+} from "@/lib/practice/engine";
+import { FIELD } from "@/lib/practice/field";
+import { DEFAULT_THRESHOLDS } from "@/lib/scoring";
+import { draw } from "./render";
+
+const DEAD = 0.16;
+function dz(v: number): number {
+  return Math.abs(v) < DEAD ? 0 : v;
+}
+function fmtClock(t: number): string {
+  const left = Math.max(0, Math.ceil(MATCH_SECONDS - t));
+  const m = Math.floor(left / 60);
+  const s = left % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+interface Hud {
+  time: number;
+  phase: Phase;
+  auto: number;
+  teleop: number;
+  total: number;
+  tips: number;
+  held: number;
+  cap: number;
+  swarmValue: number;
+  swarm: boolean;
+  p1: boolean;
+  p2: boolean;
+  score: Score;
+}
+
+export default function PracticeSim() {
+  const [screen, setScreen] = useState<"menu" | "play">("menu");
+  const [mode, setMode] = useState<"roster" | "custom">("roster");
+  const [selected, setSelected] = useState<string>("mid");
+  const [custom, setCustom] = useState<CustomLevels>({ driveSpeed: 3, intake: 3, shooter: 3 });
+  const [isTouch, setIsTouch] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [done, setDone] = useState<Hud | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gameRef = useRef<GameState | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const lastRef = useRef<number>(0);
+  const keysRef = useRef<Set<string>>(new Set());
+  const mouseRef = useRef({ x: 0, y: 0, active: false, down: false });
+  const touchRef = useRef({ dx: 0, dy: 0, ax: 0, ay: 0, aimActive: false, shoot: false, deposit: false });
+  const pausedRef = useRef(false);
+  const hudTick = useRef(0);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    setIsTouch(typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+  }, []);
+
+  const activeBot = useCallback((): BotSpec => {
+    if (mode === "custom") return buildCustomBot(custom);
+    return getBot(selected) ?? ROSTER[0];
+  }, [mode, custom, selected]);
+
+  const readInput = useCallback((): Input => {
+    const g = gameRef.current;
+    if (!g) return NO_INPUT;
+    let fwd = 0,
+      strafe = 0,
+      turn = 0;
+    let shoot = false,
+      deposit = false;
+    let aim: number | null = null;
+    const k = keysRef.current;
+
+    if (k.has("w") || k.has("arrowup")) fwd += 1;
+    if (k.has("s") || k.has("arrowdown")) fwd -= 1;
+    if (k.has("d")) strafe += 1;
+    if (k.has("a")) strafe -= 1;
+    if (k.has("e")) turn += 1;
+    if (k.has("q")) turn -= 1;
+    if (k.has("arrowright") && !k.has("d")) turn += 1;
+    if (k.has("arrowleft") && !k.has("a")) turn -= 1;
+    if (k.has(" ")) shoot = true;
+    if (k.has("f")) deposit = true;
+
+    const m = mouseRef.current;
+    const r = g.robot;
+    if (m.active) aim = Math.atan2(m.y - r.y, m.x - r.x);
+    if (m.down) shoot = true;
+
+    // Gamepad: first connected pad.
+    const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const gp of pads) {
+      if (!gp) continue;
+      strafe += dz(gp.axes[0] ?? 0);
+      fwd += -dz(gp.axes[1] ?? 0);
+      const rx = dz(gp.axes[2] ?? 0);
+      const ry = dz(gp.axes[3] ?? 0);
+      if (Math.hypot(rx, ry) > 0.35) aim = Math.atan2(ry, rx);
+      else turn += rx;
+      const btn = (i: number) => gp.buttons[i] && gp.buttons[i].value > 0.3;
+      if (btn(7) || btn(0)) shoot = true;
+      if (btn(6) || btn(1)) deposit = true;
+      break;
+    }
+
+    const t = touchRef.current;
+    strafe += t.dx;
+    fwd += t.dy;
+    if (t.aimActive) aim = Math.atan2(t.ay, t.ax);
+    if (t.shoot) shoot = true;
+    if (t.deposit) deposit = true;
+
+    return {
+      fwd: Math.max(-1, Math.min(1, fwd)),
+      strafe: Math.max(-1, Math.min(1, strafe)),
+      turn: Math.max(-1, Math.min(1, turn)),
+      aimHeading: aim,
+      shoot,
+      deposit,
+    };
+  }, []);
+
+  const loop = useCallback(
+    (now: number) => {
+      const g = gameRef.current;
+      const canvas = canvasRef.current;
+      if (!g || !canvas) return;
+      const dt = Math.min(0.05, (now - lastRef.current) / 1000 || 0);
+      lastRef.current = now;
+
+      if (!pausedRef.current && g.phase !== "done" && g.phase !== "pre") {
+        const input = g.phase === "auto" ? autoController(g) : readInput();
+        step(g, input, dt);
+      }
+
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const px = canvas.width / (window.devicePixelRatio || 1);
+        ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
+        ctx.clearRect(0, 0, px, px);
+        draw(ctx, g, px);
+      }
+
+      hudTick.current++;
+      if (hudTick.current % 6 === 0) {
+        const ts = totalScore(g.score);
+        const rp = rpState(g.score);
+        const snap: Hud = {
+          time: g.time,
+          phase: g.phase,
+          auto: ts.auto,
+          teleop: ts.teleop,
+          total: ts.total,
+          tips: ts.tips,
+          held: g.held.length,
+          cap: g.bot.intake.capacity,
+          swarmValue: rp.swarmValue,
+          swarm: rp.swarm,
+          p1: rp.pollinator1,
+          p2: rp.pollinator2,
+          score: { ...g.score },
+        };
+        setHud(snap);
+        if (g.phase === "done" && !done) setDone(snap);
+      }
+
+      rafRef.current = requestAnimationFrame(loop);
+    },
+    [readInput, done],
+  );
+
+  const startGame = useCallback(() => {
+    const bot = activeBot();
+    const g = createGame(bot);
+    g.phase = "auto";
+    gameRef.current = g;
+    setDone(null);
+    setPaused(false);
+    setScreen("play");
+    lastRef.current = performance.now();
+    // size canvas
+    requestAnimationFrame(() => {
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const dpr = window.devicePixelRatio || 1;
+        const css = canvas.clientWidth || 540;
+        canvas.width = css * dpr;
+        canvas.height = css * dpr;
+      }
+      rafRef.current = requestAnimationFrame(loop);
+    });
+  }, [activeBot, loop]);
+
+  // keyboard
+  useEffect(() => {
+    if (screen !== "play") return;
+    const down = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) e.preventDefault();
+      if (key === "p") setPaused((p) => !p);
+      keysRef.current.add(key);
+    };
+    const up = (e: KeyboardEvent) => keysRef.current.delete(e.key.toLowerCase());
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [screen]);
+
+  // cleanup RAF
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const toField = (e: React.PointerEvent | React.MouseEvent) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * FIELD,
+      y: ((e.clientY - rect.top) / rect.height) * FIELD,
+    };
+  };
+
+  const quit = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    setScreen("menu");
+    setHud(null);
+    setDone(null);
+  };
+
+  if (screen === "menu") {
+    return (
+      <Menu
+        mode={mode}
+        setMode={setMode}
+        selected={selected}
+        setSelected={setSelected}
+        custom={custom}
+        setCustom={setCustom}
+        onStart={startGame}
+        isTouch={isTouch}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        {/* Field */}
+        <div className="relative">
+          <canvas
+            ref={canvasRef}
+            className="w-full touch-none rounded-xl border"
+            style={{ aspectRatio: "1 / 1", background: "#0a0e17", maxWidth: 620 }}
+            onMouseMove={(e) => {
+              const p = toField(e);
+              mouseRef.current.x = p.x;
+              mouseRef.current.y = p.y;
+              mouseRef.current.active = true;
+            }}
+            onMouseLeave={() => (mouseRef.current.active = false)}
+            onMouseDown={() => (mouseRef.current.down = true)}
+            onMouseUp={() => (mouseRef.current.down = false)}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+
+          {/* Phase banner */}
+          {hud && hud.phase !== "done" && (
+            <div
+              className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider"
+              style={{
+                background: hud.phase === "auto" ? "rgba(242,183,5,0.9)" : "rgba(45,212,191,0.9)",
+                color: "#0a0e17",
+              }}
+            >
+              {hud.phase === "auto" ? "Autonomous · watch" : "Tele-op · drive!"}
+            </div>
+          )}
+
+          {isTouch && hud && hud.phase === "teleop" && (
+            <TouchControls touchRef={touchRef} />
+          )}
+
+          {/* Results */}
+          {done && <Results hud={done} bot={activeBot()} onReplay={startGame} onMenu={quit} />}
+        </div>
+
+        {/* HUD sidebar */}
+        <HudPanel hud={hud} bot={activeBot()} paused={paused} onPause={() => setPaused((p) => !p)} onQuit={quit} isTouch={isTouch} />
+      </div>
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------------- Menu */
+
+function Menu({
+  mode,
+  setMode,
+  selected,
+  setSelected,
+  custom,
+  setCustom,
+  onStart,
+  isTouch,
+}: {
+  mode: "roster" | "custom";
+  setMode: (m: "roster" | "custom") => void;
+  selected: string;
+  setSelected: (s: string) => void;
+  custom: CustomLevels;
+  setCustom: (c: CustomLevels) => void;
+  onStart: () => void;
+  isTouch: boolean;
+}) {
+  const preview = mode === "custom" ? buildCustomBot(custom) : getBot(selected) ?? ROSTER[0];
+  return (
+    <div className="space-y-5">
+      <div className="flex gap-2">
+        <Tab active={mode === "roster"} onClick={() => setMode("roster")}>
+          Pick a bot
+        </Tab>
+        <Tab active={mode === "custom"} onClick={() => setMode("custom")}>
+          Build your own
+        </Tab>
+      </div>
+
+      {mode === "roster" ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {ROSTER.map((b) => (
+            <button
+              key={b.id}
+              onClick={() => setSelected(b.id)}
+              className="rounded-xl border p-3 text-left transition-colors"
+              style={{
+                background: "var(--bg-elev)",
+                borderColor: selected === b.id ? "var(--accent)" : "var(--border)",
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 font-semibold">
+                  <span className="inline-block h-3.5 w-3.5 rounded-sm" style={{ background: b.color }} />
+                  {b.name}
+                </span>
+                <span className="text-[10px] uppercase tracking-wide text-[var(--text-faint)]">{b.tier}</span>
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-dim)]">{b.blurb}</p>
+              <StatBars bot={b} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="rounded-xl border p-4" style={{ background: "var(--bg-elev)" }}>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Slider label={`Drive speed · ${levelLabel(custom.driveSpeed)}`} value={custom.driveSpeed} min={1} max={5} onChange={(v) => setCustom({ ...custom, driveSpeed: v })} />
+            <Slider label={`Intake · ${levelLabel(custom.intake)}`} value={custom.intake} min={1} max={5} onChange={(v) => setCustom({ ...custom, intake: v })} />
+            <Slider label={`Shooter · ${custom.shooter === 0 ? "none" : levelLabel(custom.shooter)}`} value={custom.shooter} min={0} max={5} onChange={(v) => setCustom({ ...custom, shooter: v })} />
+          </div>
+          <div className="mt-4">
+            <StatBars bot={preview} />
+          </div>
+        </div>
+      )}
+
+      {/* Controls legend + start */}
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div className="rounded-xl border p-3 text-xs text-[var(--text-dim)]" style={{ background: "var(--bg-sunken)" }}>
+          <div className="mb-1 font-semibold text-[var(--text)]">Controls</div>
+          {isTouch ? (
+            <p>Left stick drives, right stick aims. Buttons shoot and drop. The field is field-oriented, so up is always up.</p>
+          ) : (
+            <p>
+              <Kbd>W</Kbd> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>D</Kbd> drive · mouse aims · <Kbd>space</Kbd> / click shoots ·{" "}
+              <Kbd>F</Kbd> drops into a flower or garden · <Kbd>P</Kbd> pauses. A controller works too: left stick
+              drives, right stick aims, triggers shoot and drop.
+            </p>
+          )}
+        </div>
+        <button
+          onClick={onStart}
+          className="rounded-xl px-6 py-3 text-base font-bold"
+          style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+        >
+          Start 2:30 match →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StatBars({ bot }: { bot: BotSpec }) {
+  const rows = [
+    { label: "Drive", v: (bot.drive.maxSpeed - 42) / 32 },
+    { label: "Intake", v: (bot.intake.level - 0) / 5 },
+    { label: "Shooter", v: bot.shooter.level / 5 },
+  ];
+  return (
+    <div className="mt-2 space-y-1">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-center gap-2">
+          <span className="w-12 text-[10px] uppercase tracking-wide text-[var(--text-faint)]">{r.label}</span>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: "var(--bg-sunken)" }}>
+            <div className="h-full rounded-full" style={{ width: `${Math.max(3, Math.min(100, r.v * 100))}%`, background: "var(--accent)" }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Slider({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-[var(--text-dim)]">{label}</span>
+      <input type="range" min={min} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[var(--accent)]" />
+    </label>
+  );
+}
+
+function Tab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className="rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
+      style={active ? { background: "var(--accent-soft)", color: "var(--accent)" } : { color: "var(--text-dim)" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="rounded border px-1 py-0.5 font-mono text-[10px]" style={{ background: "var(--bg-elev)" }}>
+      {children}
+    </kbd>
+  );
+}
+
+/* ------------------------------------------------------------- HUD panel */
+
+function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | null; bot: BotSpec; paused: boolean; onPause: () => void; onQuit: () => void; isTouch: boolean }) {
+  const s = hud?.score;
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border p-3" style={{ background: "var(--bg-elev)" }}>
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <span className="inline-block h-3 w-3 rounded-sm" style={{ background: bot.color }} />
+            {bot.name}
+          </span>
+          <span className="tnum text-2xl font-bold" style={{ color: "var(--accent)" }}>
+            {hud ? fmtClock(hud.time) : "2:30"}
+          </span>
+        </div>
+      </div>
+
+      <div className="rounded-xl border p-3" style={{ background: "var(--bg-elev)" }}>
+        <div className="flex items-baseline justify-between">
+          <span className="text-xs uppercase tracking-wide text-[var(--text-faint)]">Total score</span>
+          <span className="stat-figure text-3xl">{hud?.total ?? 0}</span>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+          <Row label="Auto" value={hud?.auto ?? 0} />
+          <Row label="Teleop" value={hud?.teleop ?? 0} />
+          <Row label="HIVE tips" value={hud?.tips ?? 0} />
+          <Row label="Held" value={`${hud?.held ?? 0}/${hud?.cap ?? bot.intake.capacity}`} />
+        </div>
+        {s && (
+          <div className="mt-2 space-y-0.5 border-t pt-2 text-[11px] text-[var(--text-dim)]">
+            <Mini label="Cells in hive" v={s.autoCells + s.teleopCells} />
+            <Mini label="Flower elements" v={s.flowerElements} />
+            <Mini label="Bottom-NECTAR bonus" v={s.bottomNectar} />
+            <Mini label="Garden" v={s.garden} />
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border p-3" style={{ background: "var(--bg-elev)" }}>
+        <div className="mb-2 text-xs uppercase tracking-wide text-[var(--text-faint)]">Ranking points</div>
+        <div className="space-y-1.5">
+          <RpRow ok={hud?.swarm ?? false} label={`SWARM · ${hud?.swarmValue ?? 0}/${SOLO_SWARM} pts`} />
+          <RpRow ok={hud?.p1 ?? false} label={`POLLINATOR 1 · ${hud?.tips ?? 0}/${DEFAULT_THRESHOLDS.pollinator1} tips`} />
+          <RpRow ok={hud?.p2 ?? false} label={`POLLINATOR 2 · ${hud?.tips ?? 0}/${DEFAULT_THRESHOLDS.pollinator2} tips`} />
+        </div>
+        <p className="mt-2 text-[10px] text-[var(--text-faint)]">SWARM bar is solo-sized, since the real one is an alliance total.</p>
+      </div>
+
+      <div className="flex gap-2">
+        {!isTouch && (
+          <button onClick={onPause} className="flex-1 rounded-lg border px-3 py-2 text-sm font-medium" style={{ background: "var(--bg-elev)" }}>
+            {paused ? "Resume" : "Pause"}
+          </button>
+        )}
+        <button onClick={onQuit} className="flex-1 rounded-lg border px-3 py-2 text-sm font-medium" style={{ background: "var(--bg-elev)" }}>
+          Change bot
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="flex items-center justify-between rounded-md px-2 py-1" style={{ background: "var(--bg-sunken)" }}>
+      <span className="text-[var(--text-faint)]">{label}</span>
+      <span className="tnum font-semibold">{value}</span>
+    </div>
+  );
+}
+
+function Mini({ label, v }: { label: string; v: number }) {
+  return (
+    <div className="flex justify-between">
+      <span>{label}</span>
+      <span className="tnum">{v}</span>
+    </div>
+  );
+}
+
+function RpRow({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span
+        className="grid h-4 w-4 shrink-0 place-items-center rounded-full text-[9px] font-bold"
+        style={{
+          background: ok ? "color-mix(in srgb, var(--good) 25%, transparent)" : "var(--bg-sunken)",
+          color: ok ? "var(--good)" : "var(--text-faint)",
+        }}
+      >
+        {ok ? "✓" : "·"}
+      </span>
+      <span className={ok ? "text-[var(--text)]" : "text-[var(--text-dim)]"}>{label}</span>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- Results */
+
+function Results({ hud, bot, onReplay, onMenu }: { hud: Hud; bot: BotSpec; onReplay: () => void; onMenu: () => void }) {
+  const rp = (hud.swarm ? 1 : 0) + (hud.p1 ? 1 : 0) + (hud.p2 ? 1 : 0);
+  return (
+    <div className="absolute inset-0 grid place-items-center rounded-xl p-4" style={{ background: "rgba(5,8,14,0.82)" }}>
+      <div className="w-full max-w-sm rounded-xl border p-5 text-center" style={{ background: "var(--bg-elev)" }}>
+        <div className="text-xs uppercase tracking-wider text-[var(--text-faint)]">Match complete · {bot.name}</div>
+        <div className="stat-figure my-2 text-5xl" style={{ color: "var(--accent)" }}>
+          {hud.total}
+        </div>
+        <div className="grid grid-cols-3 gap-2 text-sm">
+          <Stat label="Auto" v={hud.auto} />
+          <Stat label="Teleop" v={hud.teleop} />
+          <Stat label="RP" v={`${rp}/3`} />
+        </div>
+        <div className="mt-3 text-xs text-[var(--text-dim)]">
+          {hud.tips} HIVE tips · {hud.score.flowerElements} flower elements · {hud.score.garden} garden
+        </div>
+        <div className="mt-4 flex gap-2">
+          <button onClick={onReplay} className="flex-1 rounded-lg px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "var(--on-accent)" }}>
+            Run it again
+          </button>
+          <button onClick={onMenu} className="flex-1 rounded-lg border px-4 py-2 text-sm font-medium" style={{ background: "var(--bg-sunken)" }}>
+            Change bot
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, v }: { label: string; v: number | string }) {
+  return (
+    <div className="rounded-lg px-2 py-2" style={{ background: "var(--bg-sunken)" }}>
+      <div className="tnum text-lg font-bold">{v}</div>
+      <div className="text-[10px] uppercase tracking-wide text-[var(--text-faint)]">{label}</div>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------- Touch controls */
+
+function TouchControls({ touchRef }: { touchRef: React.MutableRefObject<{ dx: number; dy: number; ax: number; ay: number; aimActive: boolean; shoot: boolean; deposit: boolean }> }) {
+  return (
+    <>
+      <Stick
+        side="left"
+        onMove={(x, y) => {
+          touchRef.current.dx = x;
+          touchRef.current.dy = -y;
+        }}
+        onEnd={() => {
+          touchRef.current.dx = 0;
+          touchRef.current.dy = 0;
+        }}
+      />
+      <Stick
+        side="right"
+        onMove={(x, y) => {
+          touchRef.current.ax = x;
+          touchRef.current.ay = y;
+          touchRef.current.aimActive = Math.hypot(x, y) > 0.3;
+        }}
+        onEnd={() => {
+          touchRef.current.aimActive = false;
+        }}
+      />
+      <button
+        className="absolute bottom-24 right-4 h-16 w-16 rounded-full text-xs font-bold"
+        style={{ background: "rgba(82,150,255,0.85)", color: "#06101f" }}
+        onPointerDown={() => (touchRef.current.shoot = true)}
+        onPointerUp={() => (touchRef.current.shoot = false)}
+        onPointerLeave={() => (touchRef.current.shoot = false)}
+      >
+        SHOOT
+      </button>
+      <button
+        className="absolute bottom-4 right-24 h-14 w-14 rounded-full text-[10px] font-bold"
+        style={{ background: "rgba(45,212,191,0.85)", color: "#06101f" }}
+        onPointerDown={() => (touchRef.current.deposit = true)}
+        onPointerUp={() => (touchRef.current.deposit = false)}
+        onPointerLeave={() => (touchRef.current.deposit = false)}
+      >
+        DROP
+      </button>
+    </>
+  );
+}
+
+function Stick({ side, onMove, onEnd }: { side: "left" | "right"; onMove: (x: number, y: number) => void; onEnd: () => void }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const active = useRef(false);
+
+  const handle = (e: React.PointerEvent) => {
+    if (!active.current || !ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = (e.clientX - cx) / (rect.width / 2);
+    let dy = (e.clientY - cy) / (rect.height / 2);
+    const m = Math.hypot(dx, dy);
+    if (m > 1) {
+      dx /= m;
+      dy /= m;
+    }
+    setKnob({ x: dx * 28, y: dy * 28 });
+    onMove(dx, dy);
+  };
+
+  return (
+    <div
+      ref={ref}
+      className="absolute bottom-4 h-28 w-28 touch-none rounded-full border"
+      style={{ [side]: 16, background: "rgba(18,23,36,0.6)", borderColor: "rgba(255,255,255,0.15)" } as React.CSSProperties}
+      onPointerDown={(e) => {
+        active.current = true;
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        handle(e);
+      }}
+      onPointerMove={handle}
+      onPointerUp={() => {
+        active.current = false;
+        setKnob({ x: 0, y: 0 });
+        onEnd();
+      }}
+      onPointerCancel={() => {
+        active.current = false;
+        setKnob({ x: 0, y: 0 });
+        onEnd();
+      }}
+    >
+      <div
+        className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{ background: "rgba(255,255,255,0.22)", transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }}
+      />
+      <span className="absolute left-1/2 top-1 -translate-x-1/2 text-[9px] uppercase text-[var(--text-faint)]">
+        {side === "left" ? "drive" : "aim"}
+      </span>
+    </div>
+  );
+}

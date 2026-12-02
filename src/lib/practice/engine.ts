@@ -1,0 +1,454 @@
+/**
+ * Driver practice simulation engine.
+ *
+ * Pure-ish state + step functions so the scoring and physics can be unit tested
+ * away from the canvas. The component owns a mutable GameState and calls step()
+ * each animation frame. Units: inches, seconds, degrees.
+ */
+import type { BotSpec } from "./bots";
+import {
+  FIELD,
+  HIVES,
+  FLOWERS,
+  GARDENS,
+  LOADING_ZONE,
+  FIELD_PIECES,
+  TIP_THRESHOLD,
+  ROBOT_RADIUS,
+  START_WALL_Y,
+  inRect,
+  dist,
+  type SpawnPoint,
+} from "./field";
+import { DEFAULT_THRESHOLDS } from "../scoring";
+
+export const AUTO_SECONDS = 30;
+export const TELEOP_SECONDS = 120;
+export const MATCH_SECONDS = AUTO_SECONDS + TELEOP_SECONDS; // 150 (2:30)
+
+/** Point values (BIOBUZZ Table 10-2). */
+export const PTS = {
+  leave: 3,
+  park: 5,
+  tip: 20,
+  cell: 2,
+  flower: 2,
+  bottomNectar: 5,
+  garden: 1,
+} as const;
+
+/**
+ * SWARM is an alliance total (two robots) in the real game, so a solo driver
+ * can't reach 16 from LEAVE+PARK alone. We use a solo-friendly bar so the goal
+ * still means something in practice. POLLINATOR thresholds (TIPS) are solo-fair.
+ */
+export const SOLO_SWARM = 10;
+
+export type Phase = "pre" | "auto" | "teleop" | "done";
+export type PieceKind = "pollen" | "nectar";
+
+export interface Piece {
+  x: number;
+  y: number;
+  kind: PieceKind;
+}
+
+export interface Projectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  kind: PieceKind;
+  /** Remaining life in seconds (range / speed). */
+  ttl: number;
+}
+
+export interface Flash {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  ttl: number;
+}
+
+export interface Score {
+  autoLeave: number; // 0 or PTS.leave
+  autoPark: number; // 0 or PTS.park
+  autoTips: number; // count
+  autoCells: number; // count
+  teleopTips: number; // count
+  teleopCells: number; // count
+  flowerElements: number;
+  bottomNectar: number; // count of bonuses
+  garden: number;
+  teleopPark: number; // 0 or PTS.park
+}
+
+export interface Input {
+  /** Robot-frame drive, each component in [-1, 1]. */
+  fwd: number;
+  strafe: number;
+  /** Turn rate in [-1, 1] (manual). */
+  turn: number;
+  /** Absolute heading to face, radians, or null to use manual turn only. */
+  aimHeading: number | null;
+  shoot: boolean;
+  deposit: boolean;
+}
+
+export const NO_INPUT: Input = {
+  fwd: 0,
+  strafe: 0,
+  turn: 0,
+  aimHeading: null,
+  shoot: false,
+  deposit: false,
+};
+
+export interface GameState {
+  bot: BotSpec;
+  phase: Phase;
+  time: number; // seconds elapsed (0..MATCH_SECONDS)
+  robot: { x: number; y: number; heading: number; vx: number; vy: number };
+  held: PieceKind[];
+  pieces: Piece[];
+  projectiles: Projectile[];
+  /** Per-hive accumulation toward the next tip. */
+  hiveFill: number[];
+  /** Flowers that have already paid the bottom-NECTAR bonus. */
+  flowerBottomDone: boolean[];
+  leaveLogged: boolean;
+  intakeTimer: number;
+  shootTimer: number;
+  reloadKind: PieceKind;
+  score: Score;
+  flashes: Flash[];
+  /** Transient one-frame signals for sound/feedback hooks. */
+  justShot: boolean;
+  justScored: boolean;
+}
+
+export function createGame(bot: BotSpec): GameState {
+  return {
+    bot,
+    phase: "pre",
+    time: 0,
+    robot: { x: 72, y: START_WALL_Y, heading: -Math.PI / 2, vx: 0, vy: 0 },
+    held: [],
+    pieces: FIELD_PIECES.map((p: SpawnPoint) => ({ ...p })),
+    projectiles: [],
+    hiveFill: HIVES.map(() => 0),
+    flowerBottomDone: FLOWERS.map(() => false),
+    leaveLogged: false,
+    intakeTimer: 0,
+    shootTimer: 0,
+    reloadKind: "pollen",
+    score: {
+      autoLeave: 0,
+      autoPark: 0,
+      autoTips: 0,
+      autoCells: 0,
+      teleopTips: 0,
+      teleopCells: 0,
+      flowerElements: 0,
+      bottomNectar: 0,
+      garden: 0,
+      teleopPark: 0,
+    },
+    flashes: [],
+    justShot: false,
+    justScored: false,
+  };
+}
+
+export function totalScore(s: Score): { auto: number; teleop: number; total: number; tips: number } {
+  const auto =
+    s.autoLeave + s.autoPark + s.autoTips * PTS.tip + s.autoCells * PTS.cell;
+  const teleop =
+    s.teleopTips * PTS.tip +
+    s.teleopCells * PTS.cell +
+    s.flowerElements * PTS.flower +
+    s.bottomNectar * PTS.bottomNectar +
+    s.garden * PTS.garden +
+    s.teleopPark;
+  return { auto, teleop, total: auto + teleop, tips: s.autoTips + s.teleopTips };
+}
+
+export interface RpState {
+  swarm: boolean;
+  pollinator1: boolean;
+  pollinator2: boolean;
+  swarmValue: number;
+  tips: number;
+}
+
+export function rpState(s: Score): RpState {
+  const swarmValue = s.autoLeave + s.autoPark + s.teleopPark;
+  const tips = s.autoTips + s.teleopTips;
+  return {
+    swarm: swarmValue >= SOLO_SWARM,
+    pollinator1: DEFAULT_THRESHOLDS.pollinator1 != null && tips >= DEFAULT_THRESHOLDS.pollinator1,
+    pollinator2: DEFAULT_THRESHOLDS.pollinator2 != null && tips >= DEFAULT_THRESHOLDS.pollinator2,
+    swarmValue,
+    tips,
+  };
+}
+
+function addFlash(s: GameState, x: number, y: number, text: string, color: string) {
+  s.flashes.push({ x, y, text, color, ttl: 1.1 });
+  if (s.flashes.length > 24) s.flashes.shift();
+}
+
+function parkedInLoadingZone(s: GameState): boolean {
+  return inRect(s.robot.x, s.robot.y, LOADING_ZONE);
+}
+
+/** Advance the simulation by dt seconds under the given input. */
+export function step(s: GameState, input: Input, dt: number): void {
+  s.justShot = false;
+  s.justScored = false;
+  if (s.phase === "pre" || s.phase === "done") return;
+
+  // ---- Clock + phase transitions
+  const prevTime = s.time;
+  s.time = Math.min(MATCH_SECONDS, s.time + dt);
+
+  if (prevTime < AUTO_SECONDS && s.time >= AUTO_SECONDS) {
+    // End of auto: assess AUTO PARK.
+    if (parkedInLoadingZone(s)) {
+      s.score.autoPark = PTS.park;
+      addFlash(s, s.robot.x, s.robot.y, "AUTO PARK +5", "#2dd4bf");
+    }
+    s.phase = "teleop";
+  }
+
+  const r = s.robot;
+  const b = s.bot;
+
+  // ---- Movement (holonomic with momentum)
+  const mag = Math.hypot(input.fwd, input.strafe);
+  let fwd = input.fwd;
+  let strafe = input.strafe;
+  if (mag > 1) {
+    fwd /= mag;
+    strafe /= mag;
+  }
+  // Field-oriented drive: fwd = up the screen, strafe = right. Aiming is a
+  // separate rotation, so moving and aiming are decoupled (field-centric drive).
+  const ax = strafe * b.drive.accel;
+  const ay = -fwd * b.drive.accel;
+  r.vx += ax * dt;
+  r.vy += ay * dt;
+  // Friction tuned so full thrust settles at maxSpeed.
+  const k = b.drive.accel / b.drive.maxSpeed;
+  const f = Math.max(0, 1 - k * dt);
+  r.vx *= f;
+  r.vy *= f;
+  // Hard stop at very low speed with no input (kills creep).
+  if (mag < 0.01 && Math.hypot(r.vx, r.vy) < 1.5) {
+    r.vx = 0;
+    r.vy = 0;
+  }
+  r.x += r.vx * dt;
+  r.y += r.vy * dt;
+
+  // Turn: aim toward a heading if given, else manual turn.
+  const turnRate = (b.drive.turnSpeed * Math.PI) / 180;
+  if (input.aimHeading != null) {
+    let diff = input.aimHeading - r.heading;
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    const maxStep = turnRate * dt * 1.6;
+    r.heading += Math.max(-maxStep, Math.min(maxStep, diff));
+  } else {
+    r.heading += input.turn * turnRate * dt;
+  }
+
+  // ---- Walls
+  r.x = Math.max(ROBOT_RADIUS, Math.min(FIELD - ROBOT_RADIUS, r.x));
+  r.y = Math.max(ROBOT_RADIUS, Math.min(FIELD - ROBOT_RADIUS, r.y));
+  if (r.x <= ROBOT_RADIUS || r.x >= FIELD - ROBOT_RADIUS) r.vx = 0;
+  if (r.y <= ROBOT_RADIUS || r.y >= FIELD - ROBOT_RADIUS) r.vy = 0;
+
+  // ---- Can't drive through the hives
+  for (const h of HIVES) {
+    const d = dist(r.x, r.y, h.x, h.y);
+    const minD = h.r + ROBOT_RADIUS * 0.7;
+    if (d < minD && d > 0.001) {
+      const push = (minD - d);
+      r.x += ((r.x - h.x) / d) * push;
+      r.y += ((r.y - h.y) / d) * push;
+    }
+  }
+
+  // ---- LEAVE (auto only)
+  if (s.phase === "auto" && !s.leaveLogged && r.y < START_WALL_Y - 12) {
+    s.leaveLogged = true;
+    s.score.autoLeave = PTS.leave;
+    addFlash(s, r.x, r.y, "LEAVE +3", "#2dd4bf");
+  }
+
+  // ---- Timers
+  s.intakeTimer = Math.max(0, s.intakeTimer - dt);
+  s.shootTimer = Math.max(0, s.shootTimer - dt);
+
+  // ---- Intake: field pieces, then loading-zone reload
+  if (s.intakeTimer <= 0 && s.held.length < b.intake.capacity) {
+    let picked = -1;
+    let best = b.intake.range;
+    for (let i = 0; i < s.pieces.length; i++) {
+      const p = s.pieces[i];
+      const d = dist(r.x, r.y, p.x, p.y);
+      if (d <= best) {
+        best = d;
+        picked = i;
+      }
+    }
+    if (picked >= 0) {
+      s.held.push(s.pieces[picked].kind);
+      s.pieces.splice(picked, 1);
+      s.intakeTimer = b.intake.cooldown;
+    } else if (inRect(r.x, r.y, LOADING_ZONE)) {
+      s.held.push(s.reloadKind);
+      s.reloadKind = s.reloadKind === "pollen" ? "nectar" : "pollen";
+      s.intakeTimer = b.intake.cooldown;
+    }
+  }
+
+  // ---- Shooting
+  if (input.shoot && s.shootTimer <= 0 && s.held.length > 0 && b.shooter.level > 0) {
+    const kind = s.held.pop()!;
+    const spread = ((Math.random() - 0.5) * b.shooter.spread * 2 * Math.PI) / 180;
+    const ang = r.heading + spread;
+    const speed = b.shooter.projectileSpeed;
+    s.projectiles.push({
+      x: r.x + Math.cos(r.heading) * ROBOT_RADIUS,
+      y: r.y + Math.sin(r.heading) * ROBOT_RADIUS,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      kind,
+      ttl: b.shooter.range / speed,
+    });
+    s.shootTimer = b.shooter.cooldown;
+    s.justShot = true;
+  }
+
+  // ---- Deposit into a flower or garden
+  if (input.deposit && s.held.length > 0) {
+    let fi = -1;
+    for (let i = 0; i < FLOWERS.length; i++) {
+      if (dist(r.x, r.y, FLOWERS[i].x, FLOWERS[i].y) <= FLOWERS[i].r + ROBOT_RADIUS) fi = i;
+    }
+    if (fi >= 0) {
+      const n = s.held.length;
+      s.score.flowerElements += n;
+      const hasNectar = s.held.includes("nectar");
+      if (hasNectar && !s.flowerBottomDone[fi]) {
+        s.flowerBottomDone[fi] = true;
+        s.score.bottomNectar += 1;
+        addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower + PTS.bottomNectar}`, "#5296ff");
+      } else {
+        addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower}`, "#5296ff");
+      }
+      s.held = [];
+      s.justScored = true;
+    } else if (GARDENS.some((g) => inRect(r.x, r.y, g))) {
+      const n = s.held.length;
+      s.score.garden += n;
+      addFlash(s, r.x, r.y, `GARDEN +${n}`, "#5296ff");
+      s.held = [];
+      s.justScored = true;
+    }
+  }
+
+  // ---- Projectiles
+  for (let i = s.projectiles.length - 1; i >= 0; i--) {
+    const p = s.projectiles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.ttl -= dt;
+    let done = false;
+    for (let hi = 0; hi < HIVES.length; hi++) {
+      const h = HIVES[hi];
+      if (dist(p.x, p.y, h.x, h.y) <= h.r) {
+        // Scored into the cell.
+        if (s.phase === "auto") s.score.autoCells += 1;
+        else s.score.teleopCells += 1;
+        s.hiveFill[hi] += 1;
+        s.justScored = true;
+        if (s.hiveFill[hi] >= TIP_THRESHOLD) {
+          s.hiveFill[hi] -= TIP_THRESHOLD;
+          if (s.phase === "auto") s.score.autoTips += 1;
+          else s.score.teleopTips += 1;
+          addFlash(s, h.x, h.y, "HIVE TIP +20", "#2dd4bf");
+        } else {
+          addFlash(s, h.x, h.y, "+2", "#97a2b8");
+        }
+        done = true;
+        break;
+      }
+    }
+    if (done || p.ttl <= 0 || p.x < 0 || p.x > FIELD || p.y < 0 || p.y > FIELD) {
+      s.projectiles.splice(i, 1);
+    }
+  }
+
+  // ---- Flashes fade
+  for (let i = s.flashes.length - 1; i >= 0; i--) {
+    s.flashes[i].ttl -= dt;
+    s.flashes[i].y -= dt * 10;
+    if (s.flashes[i].ttl <= 0) s.flashes.splice(i, 1);
+  }
+
+  // ---- End of match: assess TELEOP PARK
+  if (s.time >= MATCH_SECONDS && s.phase === "teleop") {
+    if (parkedInLoadingZone(s)) {
+      s.score.teleopPark = PTS.park;
+      addFlash(s, r.x, r.y, "PARK +5", "#2dd4bf");
+    }
+    s.phase = "done";
+  }
+}
+
+/**
+ * Scripted autonomous controller. Produces inputs for the 30s auto so the driver
+ * watches a realistic opening before taking over. Behaviour scales with the
+ * bot's shooter level.
+ */
+export function autoController(s: GameState): Input {
+  const r = s.robot;
+  const t = s.time;
+  const canShoot = s.bot.shooter.level > 0;
+  const hive = HIVES[0];
+
+  // Field-centric drive toward a target point (fwd = up = -y).
+  const driveTo = (tx: number, ty: number) => {
+    const dx = tx - r.x;
+    const dy = ty - r.y;
+    const d = Math.hypot(dx, dy) || 1;
+    return { strafe: dx / d, fwd: -dy / d };
+  };
+  const aimAt = (tx: number, ty: number) => Math.atan2(ty - r.y, tx - r.x);
+
+  // Phase 1 (0-5s): leave the wall, head to a shooting spot below the hives.
+  const shootSpot = { x: hive.x, y: hive.y + 34 };
+  if (t < 22 && canShoot) {
+    const d = dist(r.x, r.y, shootSpot.x, shootSpot.y);
+    if (d > 6 && t < 10) {
+      const mv = driveTo(shootSpot.x, shootSpot.y);
+      return { ...NO_INPUT, ...mv, aimHeading: aimAt(hive.x, hive.y) };
+    }
+    return { ...NO_INPUT, aimHeading: aimAt(hive.x, hive.y), shoot: true };
+  }
+  if (t < 8 && !canShoot) {
+    // No shooter: just leave the wall.
+    return { ...NO_INPUT, fwd: 1 };
+  }
+  // Final phase: return to the loading zone and park.
+  const px = LOADING_ZONE.x + LOADING_ZONE.w / 2;
+  const py = LOADING_ZONE.y + LOADING_ZONE.h / 2;
+  if (dist(r.x, r.y, px, py) > 4) {
+    return { ...NO_INPUT, ...driveTo(px, py) };
+  }
+  return NO_INPUT;
+}
