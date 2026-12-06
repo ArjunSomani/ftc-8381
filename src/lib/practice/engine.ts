@@ -5,7 +5,7 @@
  * away from the canvas. The component owns a mutable GameState and calls step()
  * each animation frame. Units: inches, seconds, degrees.
  */
-import type { BotSpec } from "./bots";
+import { botRadius, type BotSpec } from "./bots";
 import {
   FIELD,
   HIVES,
@@ -14,7 +14,6 @@ import {
   LOADING_ZONE,
   FIELD_PIECES,
   TIP_THRESHOLD,
-  ROBOT_RADIUS,
   START_WALL_Y,
   inRect,
   dist,
@@ -126,6 +125,8 @@ export interface GameState {
   /** Transient one-frame signals for sound/feedback hooks. */
   justShot: boolean;
   justScored: boolean;
+  /** Optional loaded top-down sprite for the chassis. */
+  spriteImg: HTMLImageElement | null;
 }
 
 export function createGame(bot: BotSpec): GameState {
@@ -158,6 +159,7 @@ export function createGame(bot: BotSpec): GameState {
     flashes: [],
     justShot: false,
     justScored: false,
+    spriteImg: null,
   };
 }
 
@@ -224,6 +226,7 @@ export function step(s: GameState, input: Input, dt: number): void {
 
   const r = s.robot;
   const b = s.bot;
+  const rad = botRadius(b);
 
   // ---- Movement (holonomic with momentum)
   const mag = Math.hypot(input.fwd, input.strafe);
@@ -265,15 +268,15 @@ export function step(s: GameState, input: Input, dt: number): void {
   }
 
   // ---- Walls
-  r.x = Math.max(ROBOT_RADIUS, Math.min(FIELD - ROBOT_RADIUS, r.x));
-  r.y = Math.max(ROBOT_RADIUS, Math.min(FIELD - ROBOT_RADIUS, r.y));
-  if (r.x <= ROBOT_RADIUS || r.x >= FIELD - ROBOT_RADIUS) r.vx = 0;
-  if (r.y <= ROBOT_RADIUS || r.y >= FIELD - ROBOT_RADIUS) r.vy = 0;
+  r.x = Math.max(rad, Math.min(FIELD - rad, r.x));
+  r.y = Math.max(rad, Math.min(FIELD - rad, r.y));
+  if (r.x <= rad || r.x >= FIELD - rad) r.vx = 0;
+  if (r.y <= rad || r.y >= FIELD - rad) r.vy = 0;
 
   // ---- Can't drive through the hives
   for (const h of HIVES) {
     const d = dist(r.x, r.y, h.x, h.y);
-    const minD = h.r + ROBOT_RADIUS * 0.7;
+    const minD = h.r + rad * 0.7;
     if (d < minD && d > 0.001) {
       const push = (minD - d);
       r.x += ((r.x - h.x) / d) * push;
@@ -322,8 +325,8 @@ export function step(s: GameState, input: Input, dt: number): void {
     const ang = r.heading + spread;
     const speed = b.shooter.projectileSpeed;
     s.projectiles.push({
-      x: r.x + Math.cos(r.heading) * ROBOT_RADIUS,
-      y: r.y + Math.sin(r.heading) * ROBOT_RADIUS,
+      x: r.x + Math.cos(r.heading) * rad,
+      y: r.y + Math.sin(r.heading) * rad,
       vx: Math.cos(ang) * speed,
       vy: Math.sin(ang) * speed,
       kind,
@@ -337,7 +340,7 @@ export function step(s: GameState, input: Input, dt: number): void {
   if (input.deposit && s.held.length > 0) {
     let fi = -1;
     for (let i = 0; i < FLOWERS.length; i++) {
-      if (dist(r.x, r.y, FLOWERS[i].x, FLOWERS[i].y) <= FLOWERS[i].r + ROBOT_RADIUS) fi = i;
+      if (dist(r.x, r.y, FLOWERS[i].x, FLOWERS[i].y) <= FLOWERS[i].r + rad) fi = i;
     }
     if (fi >= 0) {
       const n = s.held.length;

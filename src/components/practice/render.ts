@@ -7,7 +7,6 @@ import {
   FLOWERS,
   GARDENS,
   LOADING_ZONE,
-  ROBOT_RADIUS,
   ROBOT_SIZE,
   PIECE_RADIUS,
   TIP_THRESHOLD,
@@ -150,27 +149,52 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
 
 function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
   const r = s.robot;
+  const fw = s.bot.footprint?.w ?? ROBOT_SIZE;
+  const fh = s.bot.footprint?.h ?? ROBOT_SIZE;
+  const hw = fw / 2;
+  const hh = fh / 2;
   ctx.save();
   ctx.translate(r.x, r.y);
   // shadow
   ctx.fillStyle = C.shadow;
   ctx.beginPath();
-  ctx.arc(1, 2, ROBOT_RADIUS, 0, Math.PI * 2);
+  ctx.arc(1, 2, Math.max(hw, hh), 0, Math.PI * 2);
   ctx.fill();
   ctx.rotate(r.heading);
-  // chassis
-  roundRect(ctx, -ROBOT_RADIUS, -ROBOT_RADIUS, ROBOT_SIZE, ROBOT_SIZE, 2.5);
-  ctx.fillStyle = s.bot.color;
-  ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.5)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  // intake mouth (front)
-  ctx.fillStyle = "rgba(0,0,0,0.55)";
-  ctx.fillRect(ROBOT_RADIUS - 3, -ROBOT_RADIUS + 3, 3, ROBOT_SIZE - 6);
-  // heading barrel
-  ctx.fillStyle = "#0b0f18";
-  ctx.fillRect(0, -1.5, ROBOT_RADIUS + 4, 3);
+
+  const img = s.spriteImg;
+  if (img && img.complete && img.naturalWidth > 0) {
+    // Draw the uploaded top-down sprite. Image "up" maps to robot forward (+x),
+    // so rotate an extra +90deg inside the heading frame.
+    ctx.save();
+    ctx.rotate(Math.PI / 2);
+    const side = Math.max(fw, fh);
+    try {
+      ctx.drawImage(img, -fw / 2, -side / 2, fw, side);
+    } catch {
+      /* ignore draw failures */
+    }
+    ctx.restore();
+    // thin outline so it reads as a robot
+    roundRect(ctx, -hw, -hh, fw, fh, 2.5);
+    ctx.strokeStyle = "rgba(0,0,0,0.4)";
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  } else {
+    // Flat-color chassis
+    roundRect(ctx, -hw, -hh, fw, fh, 2.5);
+    ctx.fillStyle = s.bot.color;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // intake mouth (front)
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(hw - 3, -hh + 3, 3, fh - 6);
+  }
+  // heading barrel (always, so facing is clear even over a photo)
+  ctx.fillStyle = s.spriteImg ? "#5296ff" : "#0b0f18";
+  ctx.fillRect(hw - 1, -1.5, 6, 3);
   ctx.restore();
 
   // held-pieces pips above the robot
@@ -182,7 +206,7 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
   for (let i = 0; i < cap; i++) {
     ctx.fillStyle = i < n ? (s.held[i] === "pollen" ? C.pollen : C.nectarRed) : "rgba(255,255,255,0.14)";
     ctx.beginPath();
-    ctx.arc(-w / 2 + i * 2.4 + 1.2, -ROBOT_RADIUS - 3.5, 1, 0, Math.PI * 2);
+    ctx.arc(-w / 2 + i * 2.4 + 1.2, -Math.max(hw, hh) - 3.5, 1, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();

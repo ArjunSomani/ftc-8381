@@ -25,8 +25,19 @@ import {
   type Score,
 } from "@/lib/practice/engine";
 import { FIELD } from "@/lib/practice/field";
+import {
+  DEFAULT_PROFILE,
+  buildProfileBot,
+  loadProfile,
+  saveProfile,
+  MEASUREMENTS,
+  type ProfileInputs,
+} from "@/lib/practice/profile";
 import { DEFAULT_THRESHOLDS } from "@/lib/scoring";
+import { SectionTitle, InfoTip } from "@/components/ui";
 import { draw } from "./render";
+
+type Mode = "roster" | "custom" | "profile";
 
 const DEAD = 0.16;
 function dz(v: number): number {
@@ -57,9 +68,11 @@ interface Hud {
 
 export default function PracticeSim() {
   const [screen, setScreen] = useState<"menu" | "play">("menu");
-  const [mode, setMode] = useState<"roster" | "custom">("roster");
+  const [mode, setMode] = useState<Mode>("roster");
   const [selected, setSelected] = useState<string>("mid");
   const [custom, setCustom] = useState<CustomLevels>({ driveSpeed: 3, intake: 3, shooter: 3 });
+  const [profile, setProfile] = useState<ProfileInputs>(DEFAULT_PROFILE);
+  const [sprite, setSprite] = useState<string | undefined>(undefined);
   const [isTouch, setIsTouch] = useState(false);
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<Hud | null>(null);
@@ -81,12 +94,19 @@ export default function PracticeSim() {
 
   useEffect(() => {
     setIsTouch(typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+    const saved = loadProfile();
+    if (saved) {
+      setProfile(saved.inputs);
+      setSprite(saved.sprite);
+      setMode("profile");
+    }
   }, []);
 
   const activeBot = useCallback((): BotSpec => {
+    if (mode === "profile") return buildProfileBot(profile, sprite);
     if (mode === "custom") return buildCustomBot(custom);
     return getBot(selected) ?? ROSTER[0];
-  }, [mode, custom, selected]);
+  }, [mode, custom, selected, profile, sprite]);
 
   const readInput = useCallback((): Input => {
     const g = gameRef.current;
@@ -201,6 +221,11 @@ export default function PracticeSim() {
     const bot = activeBot();
     const g = createGame(bot);
     g.phase = "auto";
+    if (bot.sprite) {
+      const im = new Image();
+      im.src = bot.sprite;
+      g.spriteImg = im;
+    }
     gameRef.current = g;
     setDone(null);
     setPaused(false);
@@ -270,6 +295,10 @@ export default function PracticeSim() {
         setSelected={setSelected}
         custom={custom}
         setCustom={setCustom}
+        profile={profile}
+        setProfile={setProfile}
+        sprite={sprite}
+        setSprite={setSprite}
         onStart={startGame}
         isTouch={isTouch}
       />
@@ -334,31 +363,45 @@ function Menu({
   setSelected,
   custom,
   setCustom,
+  profile,
+  setProfile,
+  sprite,
+  setSprite,
   onStart,
   isTouch,
 }: {
-  mode: "roster" | "custom";
-  setMode: (m: "roster" | "custom") => void;
+  mode: Mode;
+  setMode: (m: Mode) => void;
   selected: string;
   setSelected: (s: string) => void;
   custom: CustomLevels;
   setCustom: (c: CustomLevels) => void;
+  profile: ProfileInputs;
+  setProfile: (p: ProfileInputs) => void;
+  sprite: string | undefined;
+  setSprite: (s: string | undefined) => void;
   onStart: () => void;
   isTouch: boolean;
 }) {
-  const preview = mode === "custom" ? buildCustomBot(custom) : getBot(selected) ?? ROSTER[0];
+  const preview =
+    mode === "profile" ? buildProfileBot(profile, sprite) : mode === "custom" ? buildCustomBot(custom) : getBot(selected) ?? ROSTER[0];
   return (
     <div className="space-y-5">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Tab active={mode === "roster"} onClick={() => setMode("roster")}>
           Pick a bot
         </Tab>
         <Tab active={mode === "custom"} onClick={() => setMode("custom")}>
           Build your own
         </Tab>
+        <Tab active={mode === "profile"} onClick={() => setMode("profile")}>
+          Your robot
+        </Tab>
       </div>
 
-      {mode === "roster" ? (
+      {mode === "profile" ? (
+        <ProfilePanel profile={profile} setProfile={setProfile} sprite={sprite} setSprite={setSprite} preview={preview} />
+      ) : mode === "roster" ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {ROSTER.map((b) => (
             <button
@@ -416,6 +459,179 @@ function Menu({
         >
           Start 2:30 match →
         </button>
+      </div>
+    </div>
+  );
+}
+
+function spriteFromFile(file: File, cb: (d: string) => void) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const max = 256;
+    const scale = Math.min(max / img.width, max / img.height, 1);
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext("2d");
+    if (cx) cx.drawImage(img, 0, 0, w, h);
+    URL.revokeObjectURL(url);
+    try {
+      cb(c.toDataURL("image/png"));
+    } catch {
+      /* ignore */
+    }
+  };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}
+
+const HOW: Record<string, string> = Object.fromEntries(MEASUREMENTS.map((m) => [m.field, m.how]));
+
+function ProfilePanel({
+  profile,
+  setProfile,
+  sprite,
+  setSprite,
+  preview,
+}: {
+  profile: ProfileInputs;
+  setProfile: (p: ProfileInputs) => void;
+  sprite: string | undefined;
+  setSprite: (s: string | undefined) => void;
+  preview: BotSpec;
+}) {
+  const [saved, setSaved] = useState(false);
+  const set = <K extends keyof ProfileInputs>(key: K, value: ProfileInputs[K]) =>
+    setProfile({ ...profile, [key]: value });
+
+  const Num = ({ label, k, step = 0.1, min = 0, unit }: { label: string; k: keyof ProfileInputs; step?: number; min?: number; unit?: string }) => (
+    <label className="block">
+      <span className="mb-1 flex items-center gap-1 text-xs font-medium text-[var(--text-dim)]">
+        {label}
+        {HOW[k as string] && <InfoTip text={HOW[k as string]} />}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="number"
+          step={step}
+          min={min}
+          value={profile[k] as number}
+          onChange={(e) => set(k, (Number(e.target.value) || 0) as ProfileInputs[typeof k])}
+          className="w-full rounded-md border bg-[var(--bg-sunken)] px-2.5 py-1.5 text-sm tnum"
+        />
+        {unit && <span className="shrink-0 text-xs text-[var(--text-faint)]">{unit}</span>}
+      </div>
+    </label>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border p-4" style={{ background: "var(--bg-elev)" }}>
+        <label className="mb-3 block">
+          <span className="mb-1 block text-xs font-medium text-[var(--text-dim)]">Robot name</span>
+          <input
+            value={profile.name}
+            onChange={(e) => set("name", e.target.value)}
+            className="w-full rounded-md border bg-[var(--bg-sunken)] px-2.5 py-1.5 text-sm"
+          />
+        </label>
+
+        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-faint)]">Chassis & drive</div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Num label="Footprint width" k="footprintW" step={0.5} unit="in" />
+          <Num label="Footprint length" k="footprintL" step={0.5} unit="in" />
+          <Num label="Top speed" k="topSpeedFps" step={0.1} unit="ft/s" />
+          <Num label="Time to full speed" k="timeToFullSpeed" step={0.05} unit="s" />
+          <Num label="180° turn time" k="turn180Time" step={0.05} unit="s" />
+        </div>
+
+        <div className="mb-1 mt-4 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-faint)]">Intake</div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Num label="Cycle time" k="intakeCycle" step={0.1} unit="s/piece" />
+          <Num label="Capacity" k="capacity" step={1} unit="pieces" />
+        </div>
+
+        <div className="mb-1 mt-4 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-faint)]">
+          Shooter
+          <label className="flex items-center gap-1.5 text-[11px] normal-case tracking-normal text-[var(--text-dim)]">
+            <input type="checkbox" checked={profile.hasShooter} onChange={(e) => set("hasShooter", e.target.checked)} className="accent-[var(--accent)]" />
+            has a shooter
+          </label>
+        </div>
+        {profile.hasShooter && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Num label="Reliable range" k="shooterRangeFt" step={0.5} unit="ft" />
+            <Num label="Accuracy" k="accuracyPct" step={5} unit="%" />
+            <Num label="Fire rate" k="fireRate" step={0.1} unit="/s" />
+          </div>
+        )}
+
+        <div className="mt-4">
+          <StatBars bot={preview} />
+        </div>
+      </div>
+
+      {/* Appearance / CAD */}
+      <div className="rounded-xl border p-4" style={{ background: "var(--bg-elev)" }}>
+        <SectionTitle tip="A top-down image of your robot, drawn on the field. Export an overhead view from CAD, or use an overhead photo.">
+          Your robot on the field
+        </SectionTitle>
+        <div className="flex flex-wrap items-center gap-4">
+          <div
+            className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-lg border"
+            style={{ background: "var(--bg-sunken)" }}
+          >
+            {sprite ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={sprite} alt="robot top view" className="h-full w-full object-contain" />
+            ) : (
+              <span className="text-[10px] text-[var(--text-faint)]">no image</span>
+            )}
+          </div>
+          <div className="space-y-2 text-xs text-[var(--text-dim)]">
+            <label className="inline-block cursor-pointer rounded-md border px-3 py-1.5 font-medium text-[var(--text)]" style={{ background: "var(--bg-sunken)" }}>
+              Upload top-down image
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) spriteFromFile(f, setSprite);
+                }}
+              />
+            </label>
+            {sprite && (
+              <button onClick={() => setSprite(undefined)} className="ml-2 text-[var(--text-faint)] underline">
+                remove
+              </button>
+            )}
+            <p className="max-w-sm">
+              From CAD: orient to the <strong className="text-[var(--text)]">top view</strong>, hide the field, and export
+              a screenshot or image (Onshape: right-click the view cube top, then the camera icon; Fusion/SolidWorks:
+              top view, then export image). A plain overhead photo works too. Point the robot&apos;s front toward the top
+              of the image.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => {
+            saveProfile(profile, sprite);
+            setSaved(true);
+            setTimeout(() => setSaved(false), 1800);
+          }}
+          className="rounded-lg border px-4 py-2 text-sm font-medium"
+          style={{ background: "var(--bg-elev)" }}
+        >
+          Save profile
+        </button>
+        {saved && <span className="text-xs font-medium text-[var(--good)]">Saved. It&apos;ll be here next time.</span>}
       </div>
     </div>
   );

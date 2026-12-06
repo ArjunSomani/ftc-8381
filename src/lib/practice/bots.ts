@@ -52,6 +52,19 @@ export interface BotSpec {
   shooter: ShooterSpec;
   /** Accent color for the chassis. */
   color: string;
+  /** Real footprint in inches (w across the field x, h along y). Defaults to 18x18. */
+  footprint?: { w: number; h: number };
+  /** Optional top-down sprite (data URL) drawn as the chassis. */
+  sprite?: string;
+}
+
+/** Default chassis half-size when a bot has no explicit footprint (18" cube). */
+export const DEFAULT_RADIUS = 9;
+
+/** Effective collision radius from a bot's footprint. */
+export function botRadius(bot: BotSpec): number {
+  if (!bot.footprint) return DEFAULT_RADIUS;
+  return (bot.footprint.w + bot.footprint.h) / 4;
 }
 
 export const ROSTER: BotSpec[] = [
