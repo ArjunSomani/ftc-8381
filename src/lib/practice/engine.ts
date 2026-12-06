@@ -14,7 +14,10 @@ import {
   LOADING_ZONE,
   FIELD_PIECES,
   TIP_THRESHOLD,
-  START_WALL_Y,
+  START_X,
+  START_Y,
+  START_WALL_X,
+  AFRAME_LEGS,
   inRect,
   dist,
   type SpawnPoint,
@@ -134,8 +137,9 @@ export function createGame(bot: BotSpec): GameState {
     bot,
     phase: "pre",
     time: 0,
-    robot: { x: 72, y: START_WALL_Y, heading: -Math.PI / 2, vx: 0, vy: 0 },
-    held: [],
+    robot: { x: START_X, y: START_Y, heading: 0, vx: 0, vy: 0 },
+    // Robots start the match pre-loaded with 4 POLLEN (manual 10.3.1).
+    held: Array(Math.min(4, bot.intake.capacity)).fill("pollen") as PieceKind[],
     pieces: FIELD_PIECES.map((p: SpawnPoint) => ({ ...p })),
     projectiles: [],
     hiveFill: HIVES.map(() => 0),
@@ -273,19 +277,19 @@ export function step(s: GameState, input: Input, dt: number): void {
   if (r.x <= rad || r.x >= FIELD - rad) r.vx = 0;
   if (r.y <= rad || r.y >= FIELD - rad) r.vy = 0;
 
-  // ---- Can't drive through the hives
-  for (const h of HIVES) {
-    const d = dist(r.x, r.y, h.x, h.y);
-    const minD = h.r + rad * 0.7;
+  // ---- A-frame legs block the floor (the hives themselves are overhead).
+  for (const leg of AFRAME_LEGS) {
+    const d = dist(r.x, r.y, leg.x, leg.y);
+    const minD = leg.r + rad * 0.9;
     if (d < minD && d > 0.001) {
-      const push = (minD - d);
-      r.x += ((r.x - h.x) / d) * push;
-      r.y += ((r.y - h.y) / d) * push;
+      const push = minD - d;
+      r.x += ((r.x - leg.x) / d) * push;
+      r.y += ((r.y - leg.y) / d) * push;
     }
   }
 
   // ---- LEAVE (auto only)
-  if (s.phase === "auto" && !s.leaveLogged && r.y < START_WALL_Y - 12) {
+  if (s.phase === "auto" && !s.leaveLogged && r.x > START_WALL_X + 18) {
     s.leaveLogged = true;
     s.score.autoLeave = PTS.leave;
     addFlash(s, r.x, r.y, "LEAVE +3", "#2dd4bf");
@@ -433,8 +437,8 @@ export function autoController(s: GameState): Input {
   };
   const aimAt = (tx: number, ty: number) => Math.atan2(ty - r.y, tx - r.x);
 
-  // Phase 1 (0-5s): leave the wall, head to a shooting spot below the hives.
-  const shootSpot = { x: hive.x, y: hive.y + 34 };
+  // Phase 1: leave the left wall, line up left of the hives, then shoot.
+  const shootSpot = { x: hive.x - 30, y: hive.y };
   if (t < 22 && canShoot) {
     const d = dist(r.x, r.y, shootSpot.x, shootSpot.y);
     if (d > 6 && t < 10) {
@@ -444,8 +448,8 @@ export function autoController(s: GameState): Input {
     return { ...NO_INPUT, aimHeading: aimAt(hive.x, hive.y), shoot: true };
   }
   if (t < 8 && !canShoot) {
-    // No shooter: just leave the wall.
-    return { ...NO_INPUT, fwd: 1 };
+    // No shooter: just drive off the wall for LEAVE.
+    return { ...NO_INPUT, strafe: 1 };
   }
   // Final phase: return to the loading zone and park.
   const px = LOADING_ZONE.x + LOADING_ZONE.w / 2;

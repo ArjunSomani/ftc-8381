@@ -4,9 +4,12 @@ import {
   FIELD,
   TILE,
   HIVES,
+  AFRAME_LEGS,
   FLOWERS,
-  GARDENS,
+  RED_GARDEN,
+  BLUE_GARDEN,
   LOADING_ZONE,
+  BLUE_LOADING_ZONE,
   ROBOT_SIZE,
   PIECE_RADIUS,
   TIP_THRESHOLD,
@@ -22,6 +25,8 @@ const C = {
   flower: "#5296ff",
   garden: "#2dd4bf",
   loading: "#243049",
+  red: "#ef6f6c",
+  blue: "#5296ff",
   pollen: "#f2d04b",
   nectarRed: "#ef6f6c",
   shadow: "rgba(0,0,0,0.35)",
@@ -52,26 +57,29 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.stroke();
   }
 
-  // Loading zone
-  roundRect(ctx, LOADING_ZONE.x, LOADING_ZONE.y, LOADING_ZONE.w, LOADING_ZONE.h, 3);
-  ctx.fillStyle = C.loading;
-  ctx.fill();
-  ctx.strokeStyle = C.garden;
-  ctx.lineWidth = 1;
-  ctx.setLineDash([3, 2]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  label(ctx, "LOAD / PARK", LOADING_ZONE.x + LOADING_ZONE.w / 2, LOADING_ZONE.y + LOADING_ZONE.h / 2, C.garden, 4);
+  // Loading zones: red (ours, left) is bright, blue (right) is dim.
+  zone(ctx, LOADING_ZONE, C.red, 0.16, "RED LOAD / PARK", true);
+  zone(ctx, BLUE_LOADING_ZONE, C.blue, 0.08, "BLUE LOAD", false);
 
-  // Gardens
-  for (const g of GARDENS) {
-    roundRect(ctx, g.x, g.y, g.w, g.h, 3);
-    ctx.fillStyle = "rgba(45,212,191,0.12)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(45,212,191,0.5)";
-    ctx.lineWidth = 0.8;
+  // Gardens in opposite corners
+  zone(ctx, RED_GARDEN, C.red, 0.12, "RED GARDEN", false);
+  zone(ctx, BLUE_GARDEN, C.blue, 0.12, "BLUE GARDEN", false);
+
+  // A-frame: lines from the hive center out to the four floor legs
+  const hc = { x: (HIVES[0].x + HIVES[1].x) / 2, y: (HIVES[0].y + HIVES[1].y) / 2 };
+  ctx.strokeStyle = "rgba(150,160,180,0.4)";
+  ctx.lineWidth = 1.2;
+  for (const leg of AFRAME_LEGS) {
+    ctx.beginPath();
+    ctx.moveTo(hc.x, hc.y);
+    ctx.lineTo(leg.x, leg.y);
     ctx.stroke();
-    label(ctx, "GARDEN", g.x + g.w / 2, g.y + g.h / 2, C.garden, 3.4);
+  }
+  for (const leg of AFRAME_LEGS) {
+    ctx.beginPath();
+    ctx.arc(leg.x, leg.y, leg.r, 0, Math.PI * 2);
+    ctx.fillStyle = "#4a5365";
+    ctx.fill();
   }
 
   // Flowers
@@ -93,17 +101,21 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     }
   }
 
-  // Hives
+  // Hives (elevated central cells). Drop shadow sells the overhead structure.
   HIVES.forEach((h, i) => {
     ctx.beginPath();
+    ctx.arc(h.x + 2, h.y + 3, h.r + 1, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.fill();
+    // alliance-tinted rim (blue cell / red cell)
+    ctx.beginPath();
     ctx.arc(h.x, h.y, h.r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = C.hiveRing;
+    ctx.fillStyle = i === 0 ? C.blue : C.red;
     ctx.fill();
     ctx.beginPath();
     ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
     ctx.fillStyle = C.hive;
     ctx.fill();
-    // fill ring toward next tip
     const frac = s.hiveFill[i] / TIP_THRESHOLD;
     if (frac > 0) {
       ctx.beginPath();
@@ -113,10 +125,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
       ctx.stroke();
     }
     ctx.fillStyle = "#1a1405";
-    ctx.font = "bold 7px ui-sans-serif, sans-serif";
+    ctx.font = "bold 6px ui-sans-serif, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("HIVE", h.x, h.y);
+    ctx.fillText("CELL", h.x, h.y);
   });
 
   // Pieces
@@ -230,6 +242,30 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, rad);
   ctx.arcTo(x, y, x + w, y, rad);
   ctx.closePath();
+}
+
+function hexA(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+function zone(
+  ctx: CanvasRenderingContext2D,
+  r: { x: number; y: number; w: number; h: number },
+  color: string,
+  fillA: number,
+  text: string,
+  dashed: boolean,
+) {
+  roundRect(ctx, r.x, r.y, r.w, r.h, 3);
+  ctx.fillStyle = hexA(color, fillA);
+  ctx.fill();
+  ctx.strokeStyle = hexA(color, 0.6);
+  ctx.lineWidth = 1;
+  if (dashed) ctx.setLineDash([3, 2]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  label(ctx, text, r.x + r.w / 2, r.y + r.h / 2, hexA(color, 0.95), 3.4);
 }
 
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, size: number) {
