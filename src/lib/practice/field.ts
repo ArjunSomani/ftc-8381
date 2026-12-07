@@ -1,15 +1,14 @@
 /**
- * BIOBUZZ field geometry, built to the official Competition Manual (Section 9,
- * TU12) rather than eyeballed. Scaled onto the real 144" x 144" field (36
+ * BIOBUZZ field geometry, built to the official Competition Manual (Section 9 +
+ * 10, TU12) rather than eyeballed. Scaled onto the real 144" x 144" field (36
  * interlocking 24" foam tiles). Key manual figures used:
  *   - Fig 9-2  field zones (red alliance LEFT, blue RIGHT)
- *   - Fig 9-3  LOADING ZONE (11" deep x 23") and GARDEN (23" x 2" tape line)
+ *   - Fig 9-3  LOADING ZONE (23" wide x 11" deep, against the alliance wall one
+ *              tile in from the corner) and GARDEN (23" x 2" tape line, corner)
  *   - Fig 9-9/9-10 HIVE structure (two hives 25.5" center-to-center, cells
  *                  18.84" apart, frame 49.46" x 38.95")
  *   - Fig 9-12 FLOWER (small floor footprint; ~2.8" pollen hole, 4" top opening)
- *
- * Still a 2D top-down (the real hives are elevated and tilt in 3D), but the
- * footprints, zones, and proportions now match the manual.
+ *   - Fig 10-2 SCORING ELEMENT staging (pollen + nectar start positions)
  */
 
 export const FIELD = 144; // inches per side (12 ft, 6x6 tiles)
@@ -31,13 +30,24 @@ export interface Rect {
  * The two HIVES (red + blue), 25.5" center-to-center, in the field center. Each
  * has two CELLS 18.84" apart along the y axis; the up-facing one is the target
  * (see upCell). r is the cell's floor footprint (opening ~20" x 14").
+ *
+ * HIVES[0] is the RED hive (the player's own, since the sim is the red driver);
+ * HIVES[1] is the blue (opponent) hive, shown for realism but not scored.
  */
 export const HIVES: Circle[] = [
-  { x: 72 - 12.75, y: 72, r: 9 }, // red hive
-  { x: 72 + 12.75, y: 72, r: 9 }, // blue hive
+  { x: 72 - 12.75, y: 72, r: 9 }, // red hive (own)
+  { x: 72 + 12.75, y: 72, r: 9 }, // blue hive (opponent)
 ];
+export const OWN_HIVE = 0; // the red driver scores their own hive only
 export const HIVE_CELL_OFFSET = 9.4; // half of 18.84"
-export const TIP_THRESHOLD = 5;
+
+/**
+ * A HIVE TIP is a weight-driven overbalance of the up-facing CELL, not a fixed
+ * count, but the up CELL realistically holds ~6 elements before it pivots. Each
+ * CELL is staged with 3 NECTAR (Fig 10-2), so the first tip needs only a few
+ * launches and later tips (starting from an empty up CELL) need the full count.
+ */
+export const TIP_THRESHOLD = 6;
 
 /** The up-facing cell of a hive for the current bi-stable state (flip 0/1). */
 export function upCell(hive: Circle, flip: number): Circle {
@@ -57,7 +67,8 @@ export const AFRAME_LEGS: Circle[] = [
 
 /**
  * Four FLOWERS attached to the perimeter walls in a pinwheel (one per wall, set
- * in from a corner). Small floor footprint. Each starts staged with 4 POLLEN.
+ * in from a corner). Small floor footprint. Each starts staged with 4 POLLEN
+ * (Fig 10-2), held in the bottom and extractable by a proboscis.
  */
 export const FLOWERS: Circle[] = [
   { x: 48, y: 7, r: 4 }, // top wall
@@ -69,24 +80,33 @@ export const FLOWER_START_POLLEN = 4;
 
 /**
  * GARDEN is a 23" x 2" tape LINE in a corner (not a zone). Red bottom-left along
- * the bottom wall; blue top-right along the top wall.
+ * the bottom wall; blue top-right along the top wall. Each starts with 4 POLLEN
+ * laid in a line from the corner (Fig 10-2), already worth GARDEN points.
  */
 export const RED_GARDEN: Rect = { x: 1, y: FIELD - 3, w: 23, h: 3 };
 export const BLUE_GARDEN: Rect = { x: FIELD - 24, y: 0, w: 23, h: 3 };
 export const GARDENS: Rect[] = [RED_GARDEN, BLUE_GARDEN];
+export const GARDEN_START_POLLEN = 4;
 
 /**
- * LOADING ZONE: 11" deep x 23", against the alliance wall at a corner. Red is
- * top-left against the LEFT wall; blue is bottom-right against the RIGHT wall.
- * PARK = being at least partially in your loading zone.
+ * LOADING ZONE: 23" wide x 11" deep, against the alliance wall, ONE TILE in from
+ * the corner (Fig 9-3), not in the corner itself. Red is on the LEFT wall in the
+ * second tile from the top (y 24..47); blue is 180-degree symmetric on the RIGHT
+ * wall (y 97..120). PARK = being at least partially in your LOADING ZONE.
  */
-export const LOADING_ZONE: Rect = { x: 0, y: 1, w: 11, h: 23 };
-export const BLUE_LOADING_ZONE: Rect = { x: FIELD - 11, y: FIELD - 24, w: 11, h: 23 };
+export const LOADING_ZONE: Rect = { x: 0, y: 24, w: 11, h: 23 };
+export const BLUE_LOADING_ZONE: Rect = { x: FIELD - 11, y: 97, w: 11, h: 23 };
+
+/** 5 NECTAR wait in each ALLIANCE AREA; 1 enters per HIVE TIP, all in last 60s. */
+export const ALLIANCE_NECTAR = 5;
+
+/** POLLEN pre-loaded in the ROBOT at the start (Fig 10-2 / rule 10.3.4). */
+export const ROBOT_PRELOAD_POLLEN = 4;
 
 /** Red starts against the LEFT wall and LEAVEs by driving off it (+x). */
-export const START_WALL_X = 12;
-export const START_X = 18;
-export const START_Y = 40;
+export const START_X = 10; // robot center just off the left wall (contacting it)
+export const START_Y = 72; // centered on the red alliance wall
+export const LEAVE_CLEAR = 12; // inches off the wall that counts as LEAVE
 
 /** Robot footprint, inches (18" sizing cube). */
 export const ROBOT_SIZE = 18;
@@ -104,24 +124,12 @@ export interface SpawnPoint {
 }
 
 /**
- * Loose field pieces to collect at the start. Flowers (16 pollen) and the
- * loading zone (unlimited) are the main supply; these seed the open field plus
- * the gardens, with NECTAR near the alliance walls (manual staging, Fig 10-2).
+ * Loose field pieces at the start. Per Fig 10-2 there are NONE: all 40 POLLEN are
+ * staged inside the FLOWERS (16), the two GARDENS (8), and pre-loaded in the
+ * ROBOTS (16); all NECTAR is staged in the CELLS (6) and ALLIANCE AREAS (10). The
+ * open TILES start clear; loose pieces appear only from missed shots and tips.
  */
-export const FIELD_PIECES: SpawnPoint[] = [
-  { x: 14, y: FIELD - 10, kind: "pollen" }, // red garden
-  { x: 22, y: FIELD - 10, kind: "pollen" },
-  { x: FIELD - 14, y: 10, kind: "pollen" }, // blue garden
-  { x: FIELD - 22, y: 10, kind: "pollen" },
-  { x: 40, y: 72, kind: "nectar" }, // near red alliance wall
-  { x: FIELD - 40, y: 72, kind: "nectar" }, // near blue alliance wall
-  { x: 60, y: 44, kind: "pollen" },
-  { x: 84, y: 100, kind: "pollen" },
-  { x: 50, y: 100, kind: "pollen" },
-  { x: 94, y: 44, kind: "nectar" },
-  { x: 36, y: 36, kind: "pollen" },
-  { x: FIELD - 36, y: FIELD - 36, kind: "pollen" },
-];
+export const FIELD_PIECES: SpawnPoint[] = [];
 
 export function inRect(x: number, y: number, r: Rect): boolean {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;

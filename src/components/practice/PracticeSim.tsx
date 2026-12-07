@@ -15,6 +15,7 @@ import {
   autoController,
   totalScore,
   rpState,
+  nectarAvailable,
   AUTO_SECONDS,
   MATCH_SECONDS,
   SOLO_SWARM,
@@ -67,6 +68,8 @@ interface Hud {
   score: Score;
   turret: boolean;
   locked: boolean;
+  nectarEntered: number;
+  nectarAvail: number;
 }
 
 export default function PracticeSim() {
@@ -231,6 +234,8 @@ export default function PracticeSim() {
           score: { ...g.score },
           turret: Boolean(g.bot.turret),
           locked: g.turretLocked,
+          nectarEntered: g.nectarEntered,
+          nectarAvail: nectarAvailable(g),
         };
         setHud(snap);
         if (g.phase === "done" && !done) setDone(snap);
@@ -824,10 +829,11 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
         </div>
         {s && (
           <div className="mt-2 space-y-0.5 border-t pt-2 text-[11px] text-[var(--text-dim)]">
-            <Mini label="Cells in hive" v={s.autoCells + s.teleopCells} />
+            <Mini label="In your hive cell" v={s.cellsRemaining} />
             <Mini label="Flower elements" v={s.flowerElements} />
             <Mini label="Bottom-NECTAR bonus" v={s.bottomNectar} />
             <Mini label="Garden" v={s.garden} />
+            <Mini label="NECTAR entered" v={`${hud?.nectarEntered ?? 0}/${hud?.nectarAvail ?? 0}`} />
           </div>
         )}
       </div>
@@ -865,7 +871,7 @@ function Row({ label, value }: { label: string; value: number | string }) {
   );
 }
 
-function Mini({ label, v }: { label: string; v: number }) {
+function Mini({ label, v }: { label: string; v: number | string }) {
   return (
     <div className="flex justify-between">
       <span>{label}</span>

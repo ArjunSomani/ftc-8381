@@ -14,6 +14,7 @@ import {
   POLLEN_RADIUS,
   NECTAR_RADIUS,
   TIP_THRESHOLD,
+  GARDEN_START_POLLEN,
   upCell,
   downCell,
 } from "@/lib/practice/field";
@@ -177,7 +178,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.shadowOffsetY = 2;
     hexCell(ctx, uc.x, uc.y, upR, rim, C.hive);
     ctx.restore();
-    const frac = s.hiveFill[i] / TIP_THRESHOLD;
+    // tip-fill ring from the up cell's contents
+    const contents = s.hiveCell[i];
+    const frac = Math.min(1, contents.length / TIP_THRESHOLD);
     if (frac > 0) {
       ctx.beginPath();
       ctx.arc(uc.x, uc.y, upR - 2.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
@@ -185,11 +188,24 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
       ctx.lineWidth = 2.2;
       ctx.stroke();
     }
+    // the elements resting in the up cell (staged 3 nectar + anything launched)
+    const shown = Math.min(contents.length, 7);
+    for (let k = 0; k < shown; k++) {
+      const a = (Math.PI * 2 * k) / Math.max(1, shown) - Math.PI / 2;
+      const rr = shown <= 1 ? 0 : upR * 0.42;
+      const px = uc.x + Math.cos(a) * rr;
+      const py = uc.y + Math.sin(a) * rr;
+      ctx.beginPath();
+      ctx.arc(px, py, 1.3, 0, Math.PI * 2);
+      ctx.fillStyle = contents[k] === "pollen" ? C.pollen : i === 0 ? C.nectarRed : C.nectarBlue;
+      ctx.fill();
+    }
+    // element count badge
     ctx.fillStyle = "#1a1405";
-    ctx.font = "bold 5px ui-sans-serif, sans-serif";
+    ctx.font = "bold 4.5px ui-sans-serif, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(i === 0 ? "RED" : "BLUE", uc.x, uc.y);
+    ctx.fillText(String(contents.length), uc.x, uc.y - upR - 2);
   });
 
   // Flowers: small ringed poles on the walls, with a live POLLEN count.
@@ -418,7 +434,20 @@ function gardenLine(
   ctx.fillStyle = color;
   ctx.fillRect(r.x, r.y, r.w, r.h);
   const top = r.y <= 3;
-  label(ctx, text, r.x + r.w / 2, r.y + (top ? r.h + 4 : -4), hexA(color, 0.9), 3);
+  // 4 staged POLLEN laid in a line from the corner (Fig 10-2), just inside the
+  // field from the tape.
+  const py = top ? r.y + r.h + POLLEN_RADIUS + 1 : r.y - POLLEN_RADIUS - 1;
+  for (let k = 0; k < GARDEN_START_POLLEN; k++) {
+    const px = r.x + 3 + k * ((r.w - 6) / Math.max(1, GARDEN_START_POLLEN - 1));
+    ctx.beginPath();
+    ctx.arc(px, py, POLLEN_RADIUS, 0, Math.PI * 2);
+    ctx.fillStyle = C.pollen;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.3)";
+    ctx.lineWidth = 0.3;
+    ctx.stroke();
+  }
+  label(ctx, text, r.x + r.w / 2, r.y + (top ? r.h + 7 : -7), hexA(color, 0.9), 3);
 }
 
 /** A flat-top hexagon cell (the HIVE cell opening), filled + rimmed. */

@@ -27,23 +27,22 @@ const testBot: BotSpec = {
 const SHOOT: Input = { fwd: 0, strafe: 0, turn: 0, aimHeading: -Math.PI / 2, shoot: true, deposit: false };
 
 describe("totalScore", () => {
-  it("adds up auto and teleop by the point table", () => {
+  it("adds up auto and teleop by Table 10-2 (no CELL points in AUTO)", () => {
     const s: Score = {
       autoLeave: PTS.leave,
       autoPark: PTS.park,
       autoTips: 1,
-      autoCells: 2,
       teleopTips: 2,
-      teleopCells: 3,
+      cellsRemaining: 3,
       flowerElements: 4,
       bottomNectar: 1,
       garden: 5,
       teleopPark: PTS.park,
     };
     const t = totalScore(s);
-    expect(t.auto).toBe(3 + 5 + 20 + 2 * 2); // 32
+    expect(t.auto).toBe(3 + 5 + 20); // 28, CELL contents do not score in AUTO
     expect(t.teleop).toBe(2 * 20 + 3 * 2 + 4 * 2 + 5 + 5 + 5); // 69
-    expect(t.total).toBe(101);
+    expect(t.total).toBe(97);
     expect(t.tips).toBe(3);
   });
 });
@@ -51,8 +50,8 @@ describe("totalScore", () => {
 describe("rpState", () => {
   it("SWARM needs the solo threshold of LEAVE+PARK points", () => {
     const base: Score = {
-      autoLeave: 3, autoPark: 5, autoTips: 0, autoCells: 0, teleopTips: 0,
-      teleopCells: 0, flowerElements: 0, bottomNectar: 0, garden: 0, teleopPark: 0,
+      autoLeave: 3, autoPark: 5, autoTips: 0, teleopTips: 0,
+      cellsRemaining: 0, flowerElements: 0, bottomNectar: 0, garden: 0, teleopPark: 0,
     };
     expect(rpState(base).swarmValue).toBe(8);
     expect(rpState(base).swarm).toBe(8 >= SOLO_SWARM);
@@ -63,8 +62,8 @@ describe("rpState", () => {
 
   it("POLLINATOR 1/2 trip at 4 and 7 tips", () => {
     const mk = (tips: number): Score => ({
-      autoLeave: 0, autoPark: 0, autoTips: tips, autoCells: 0, teleopTips: 0,
-      teleopCells: 0, flowerElements: 0, bottomNectar: 0, garden: 0, teleopPark: 0,
+      autoLeave: 0, autoPark: 0, autoTips: tips, teleopTips: 0,
+      cellsRemaining: 0, flowerElements: 0, bottomNectar: 0, garden: 0, teleopPark: 0,
     });
     expect(rpState(mk(3)).pollinator1).toBe(false);
     expect(rpState(mk(4)).pollinator1).toBe(true);
@@ -88,7 +87,7 @@ describe("step: shooting the hive scores cells and tips", () => {
       step(g, SHOOT, 0.02);
     }
 
-    expect(g.score.teleopCells + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
+    expect(g.score.cellsRemaining + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
     expect(g.score.teleopTips).toBeGreaterThanOrEqual(1);
   });
 });
@@ -111,7 +110,7 @@ describe("turret auto-aim", () => {
     g.held = Array(8).fill("pollen");
     for (let i = 0; i < 200 && g.held.length > 0; i++) step(g, SHOOT_ANY, 0.02);
     expect(g.turretLocked).toBe(true);
-    expect(g.score.teleopCells + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
+    expect(g.score.cellsRemaining + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
   });
 
   it("does not fire when the hive is in front (outside the rear arc)", () => {
@@ -124,7 +123,7 @@ describe("turret auto-aim", () => {
     g.held = Array(8).fill("pollen");
     for (let i = 0; i < 60; i++) step(g, SHOOT_ANY, 0.02);
     expect(g.turretLocked).toBe(false);
-    expect(g.score.teleopCells).toBe(0);
+    expect(g.score.teleopTips).toBe(0);
     expect(g.held.length).toBe(8); // nothing fired, so nothing consumed
   });
 });

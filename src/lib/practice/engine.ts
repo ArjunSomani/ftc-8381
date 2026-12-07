@@ -4,22 +4,31 @@
  * Pure-ish state + step functions so the scoring and physics can be unit tested
  * away from the canvas. The component owns a mutable GameState and calls step()
  * each animation frame. Units: inches, seconds, degrees.
+ *
+ * The sim is a single-robot RED-driver practice: you score your own (red) HIVE,
+ * the red GARDEN, and the FLOWERS. The blue HIVE/GARDEN are shown for realism but
+ * belong to the (absent) opponent. Scoring follows BIOBUZZ Table 10-2 and the
+ * Section 10.3 staging exactly.
  */
 import { botRadius, type BotSpec } from "./bots";
 import {
   FIELD,
   HIVES,
+  OWN_HIVE,
   FLOWERS,
-  GARDENS,
+  RED_GARDEN,
   LOADING_ZONE,
   FIELD_PIECES,
   TIP_THRESHOLD,
   START_X,
   START_Y,
-  START_WALL_X,
+  LEAVE_CLEAR,
   AFRAME_LEGS,
   upCell,
   FLOWER_START_POLLEN,
+  GARDEN_START_POLLEN,
+  ALLIANCE_NECTAR,
+  ROBOT_PRELOAD_POLLEN,
   inRect,
   dist,
   type SpawnPoint,
@@ -30,15 +39,21 @@ export const AUTO_SECONDS = 30;
 export const TELEOP_SECONDS = 120;
 export const MATCH_SECONDS = AUTO_SECONDS + TELEOP_SECONDS; // 150 (2:30)
 
+/** FLOWER scoring + full NECTAR release both unlock at 1:00 remaining (G410). */
+export const FLOWER_UNLOCK = MATCH_SECONDS - 60; // 90s elapsed
+
+/** NECTAR staged in each up CELL at the start (Fig 10-2). */
+export const HIVE_START_NECTAR = 3;
+
 /** Point values (BIOBUZZ Table 10-2). */
 export const PTS = {
-  leave: 3,
-  park: 5,
-  tip: 20,
-  cell: 2,
-  flower: 2,
-  bottomNectar: 5,
-  garden: 1,
+  leave: 3, // AUTO only
+  park: 5, // AUTO and TELEOP
+  tip: 20, // AUTO and TELEOP
+  cell: 2, // TELEOP (assessed at end of MATCH)
+  flower: 2, // TELEOP (last 60s only)
+  bottomNectar: 5, // TELEOP
+  garden: 1, // TELEOP (assessed at end)
 } as const;
 
 /**
@@ -50,7 +65,7 @@ export const SOLO_SWARM = 10;
 
 /** Tip animation length (s) and a cap on loose field pieces for clutter/perf. */
 export const TIP_ANIM = 0.5;
-export const MAX_FIELD_PIECES = 42;
+export const MAX_FIELD_PIECES = 48;
 
 export type Phase = "pre" | "auto" | "teleop" | "done";
 export type PieceKind = "pollen" | "nectar";
@@ -84,13 +99,12 @@ export interface Flash {
 export interface Score {
   autoLeave: number; // 0 or PTS.leave
   autoPark: number; // 0 or PTS.park
-  autoTips: number; // count
-  autoCells: number; // count
-  teleopTips: number; // count
-  teleopCells: number; // count
-  flowerElements: number;
-  bottomNectar: number; // count of bonuses
-  garden: number;
+  autoTips: number; // count (x20)
+  teleopTips: number; // count (x20)
+  cellsRemaining: number; // elements left in the OWN up CELL at assessment (x2)
+  flowerElements: number; // elements scored in FLOWERS (x2, last 60s)
+  bottomNectar: number; // count of bottom-NECTAR bonuses (x5)
+  garden: number; // elements in the RED GARDEN (x1)
   teleopPark: number; // 0 or PTS.park
 }
 
@@ -123,20 +137,21 @@ export interface GameState {
   held: PieceKind[];
   pieces: Piece[];
   projectiles: Projectile[];
-  /** Per-hive accumulation toward the next tip. */
-  hiveFill: number[];
+  /** Contents of each HIVE's up-facing CELL (kinds), staged with 3 NECTAR. */
+  hiveCell: PieceKind[][];
   /** Which bi-stable state each hive is tilted to (0/1), toggles on every TIP. */
   hiveFlip: number[];
   /** Tip animation timer per hive (counts down). */
   hiveAnim: number[];
   /** Flowers that have already paid the bottom-NECTAR bonus. */
   flowerBottomDone: boolean[];
-  /** POLLEN remaining in each flower (proboscis can extract these). */
+  /** POLLEN remaining in each flower bottom (proboscis can extract these). */
   flowerPollen: number[];
+  /** NECTAR the human player has entered through the LOADING ZONE so far. */
+  nectarEntered: number;
   leaveLogged: boolean;
   intakeTimer: number;
   shootTimer: number;
-  reloadKind: PieceKind;
   score: Score;
   flashes: Flash[];
   /** Transient one-frame signals for sound/feedback hooks. */
@@ -156,29 +171,31 @@ export function createGame(bot: BotSpec): GameState {
     phase: "pre",
     time: 0,
     robot: { x: START_X, y: START_Y, heading: 0, vx: 0, vy: 0 },
-    // Robots start the match pre-loaded with 4 POLLEN (manual 10.3.1).
-    held: Array(Math.min(4, bot.intake.capacity)).fill("pollen") as PieceKind[],
+    // Robots start the MATCH pre-loaded with 4 POLLEN (manual 10.3.4).
+    held: Array(Math.min(ROBOT_PRELOAD_POLLEN, bot.intake.capacity)).fill("pollen") as PieceKind[],
     pieces: FIELD_PIECES.map((p: SpawnPoint) => ({ ...p })),
     projectiles: [],
-    hiveFill: HIVES.map(() => 0),
+    // 3 NECTAR staged in each up CELL (Fig 10-2).
+    hiveCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
     hiveFlip: HIVES.map(() => 0),
     hiveAnim: HIVES.map(() => 0),
     flowerBottomDone: FLOWERS.map(() => false),
     flowerPollen: FLOWERS.map(() => FLOWER_START_POLLEN),
+    nectarEntered: 0,
     leaveLogged: false,
     intakeTimer: 0,
     shootTimer: 0,
-    reloadKind: "pollen",
     score: {
       autoLeave: 0,
       autoPark: 0,
       autoTips: 0,
-      autoCells: 0,
       teleopTips: 0,
-      teleopCells: 0,
+      // The 3 staged NECTAR already sit in the own up CELL (2 pts each at end).
+      cellsRemaining: HIVE_START_NECTAR,
       flowerElements: 0,
       bottomNectar: 0,
-      garden: 0,
+      // 4 POLLEN staged in the red GARDEN already score 1 each.
+      garden: GARDEN_START_POLLEN,
       teleopPark: 0,
     },
     flashes: [],
@@ -191,11 +208,14 @@ export function createGame(bot: BotSpec): GameState {
 }
 
 export function totalScore(s: Score): { auto: number; teleop: number; total: number; tips: number } {
-  const auto =
-    s.autoLeave + s.autoPark + s.autoTips * PTS.tip + s.autoCells * PTS.cell;
+  // AUTO (Table 10-2 AUTO column): LEAVE, AUTO PARK, TIPS. CELL contents do NOT
+  // score in AUTO.
+  const auto = s.autoLeave + s.autoPark + s.autoTips * PTS.tip;
+  // TELEOP column: TIPS, CELL contents remaining, FLOWER elements, bottom-NECTAR
+  // bonus, GARDEN, TELEOP PARK.
   const teleop =
     s.teleopTips * PTS.tip +
-    s.teleopCells * PTS.cell +
+    s.cellsRemaining * PTS.cell +
     s.flowerElements * PTS.flower +
     s.bottomNectar * PTS.bottomNectar +
     s.garden * PTS.garden +
@@ -221,6 +241,12 @@ export function rpState(s: Score): RpState {
     swarmValue,
     tips,
   };
+}
+
+/** How many of the 5 ALLIANCE NECTAR may be entered now: 1 per TIP, all in last 60s. */
+export function nectarAvailable(s: GameState): number {
+  if (s.time >= FLOWER_UNLOCK) return ALLIANCE_NECTAR;
+  return Math.min(ALLIANCE_NECTAR, s.score.autoTips + s.score.teleopTips);
 }
 
 function addFlash(s: GameState, x: number, y: number, text: string, color: string) {
@@ -250,16 +276,16 @@ function dropPiece(s: GameState, x: number, y: number, kind: PieceKind): void {
   while (s.pieces.length > MAX_FIELD_PIECES) s.pieces.shift();
 }
 
-/** When a hive tips, its elements spill back out around it. */
-function spill(s: GameState, hx: number, hy: number, n: number): void {
-  for (let i = 0; i < n; i++) {
+/** When a hive tips, the elements that were in the up cell spill back out. */
+function spill(s: GameState, hx: number, hy: number, contents: PieceKind[]): void {
+  for (const kind of contents) {
     const a = Math.random() * Math.PI * 2;
-    const r = 16 + Math.random() * 8;
-    dropPiece(s, hx + Math.cos(a) * r, hy + Math.sin(a) * r, Math.random() < 0.7 ? "pollen" : "nectar");
+    const r = 15 + Math.random() * 9;
+    dropPiece(s, hx + Math.cos(a) * r, hy + Math.sin(a) * r, kind);
   }
 }
 
-/** Nearest hive within shooter range and within the turret's rear arc. */
+/** The OWN hive within shooter range and within the turret's rear arc. */
 function findTurretTarget(
   s: GameState,
 ): { index: number; angle: number; dist: number } | null {
@@ -268,20 +294,38 @@ function findTurretTarget(
   const r = s.robot;
   const back = r.heading + Math.PI;
   const halfArc = ((b.turret.arcDeg / 2) * Math.PI) / 180;
-  let best: { index: number; angle: number; dist: number } | null = null;
-  for (let i = 0; i < HIVES.length; i++) {
-    const c = upCell(HIVES[i], s.hiveFlip[i]);
-    const d = dist(r.x, r.y, c.x, c.y);
-    if (d > b.shooter.range) continue;
-    const ang = Math.atan2(c.y - r.y, c.x - r.x);
-    let diff = ang - back;
-    while (diff > Math.PI) diff -= 2 * Math.PI;
-    while (diff < -Math.PI) diff += 2 * Math.PI;
-    if (Math.abs(diff) <= halfArc && (!best || d < best.dist)) {
-      best = { index: i, angle: ang, dist: d };
-    }
+  const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
+  const d = dist(r.x, r.y, c.x, c.y);
+  if (d > b.shooter.range) return null;
+  const ang = Math.atan2(c.y - r.y, c.x - r.x);
+  let diff = ang - back;
+  while (diff > Math.PI) diff -= 2 * Math.PI;
+  while (diff < -Math.PI) diff += 2 * Math.PI;
+  if (Math.abs(diff) <= halfArc) return { index: OWN_HIVE, angle: ang, dist: d };
+  return null;
+}
+
+/** A launched element lands in the OWN up CELL: score it and maybe tip the hive. */
+function landInCell(s: GameState, kind: PieceKind): void {
+  const cell = s.hiveCell[OWN_HIVE];
+  cell.push(kind);
+  s.justScored = true;
+  const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
+  if (cell.length >= TIP_THRESHOLD) {
+    // TIP: the hive pivots (+20). The contents leave the (now downward) cell and
+    // spill onto the field; the new up cell starts empty.
+    if (s.phase === "auto") s.score.autoTips += 1;
+    else s.score.teleopTips += 1;
+    spill(s, c.x, c.y, cell);
+    s.hiveCell[OWN_HIVE] = [];
+    s.hiveFlip[OWN_HIVE] ^= 1;
+    s.hiveAnim[OWN_HIVE] = TIP_ANIM;
+    addFlash(s, c.x, c.y - 6, "HIVE TIP +20", "#2dd4bf");
+  } else {
+    addFlash(s, c.x, c.y, "+2", "#97a2b8");
   }
-  return best;
+  // Cell-remaining points are assessed at the end but shown as a live projection.
+  s.score.cellsRemaining = s.hiveCell[OWN_HIVE].length;
 }
 
 /** Advance the simulation by dt seconds under the given input. */
@@ -307,7 +351,9 @@ export function step(s: GameState, input: Input, dt: number): void {
   const b = s.bot;
   const rad = botRadius(b);
 
-  // ---- Movement (holonomic with momentum)
+  // ---- Movement (holonomic with momentum). Mecanum strafes a bit slower than
+  // it drives forward, so lateral thrust is scaled down for a realistic feel.
+  const STRAFE_FACTOR = 0.86;
   const mag = Math.hypot(input.fwd, input.strafe);
   let fwd = input.fwd;
   let strafe = input.strafe;
@@ -317,17 +363,19 @@ export function step(s: GameState, input: Input, dt: number): void {
   }
   // Field-oriented drive: fwd = up the screen, strafe = right. Aiming is a
   // separate rotation, so moving and aiming are decoupled (field-centric drive).
-  const ax = strafe * b.drive.accel;
+  const ax = strafe * b.drive.accel * STRAFE_FACTOR;
   const ay = -fwd * b.drive.accel;
   r.vx += ax * dt;
   r.vy += ay * dt;
-  // Friction tuned so full thrust settles at maxSpeed.
-  const k = b.drive.accel / b.drive.maxSpeed;
+  // Friction tuned so full thrust settles at maxSpeed; a touch more drag when
+  // coasting (no input) so the robot brakes rather than drifting forever.
+  const coasting = mag < 0.05;
+  const k = (b.drive.accel / b.drive.maxSpeed) * (coasting ? 1.5 : 1);
   const f = Math.max(0, 1 - k * dt);
   r.vx *= f;
   r.vy *= f;
   // Hard stop at very low speed with no input (kills creep).
-  if (mag < 0.01 && Math.hypot(r.vx, r.vy) < 1.5) {
+  if (coasting && Math.hypot(r.vx, r.vy) < 1.5) {
     r.vx = 0;
     r.vy = 0;
   }
@@ -363,8 +411,19 @@ export function step(s: GameState, input: Input, dt: number): void {
     }
   }
 
-  // ---- LEAVE (auto only)
-  if (s.phase === "auto" && !s.leaveLogged && r.x > START_WALL_X + 18) {
+  // ---- Flower poles are solid: push the robot out of them.
+  for (const fl of FLOWERS) {
+    const d = dist(r.x, r.y, fl.x, fl.y);
+    const minD = fl.r + rad * 0.9;
+    if (d < minD && d > 0.001) {
+      const push = minD - d;
+      r.x += ((r.x - fl.x) / d) * push;
+      r.y += ((r.y - fl.y) / d) * push;
+    }
+  }
+
+  // ---- LEAVE (auto only): robot no longer contacting the alliance wall.
+  if (s.phase === "auto" && !s.leaveLogged && r.x > START_X + LEAVE_CLEAR) {
     s.leaveLogged = true;
     s.score.autoLeave = PTS.leave;
     addFlash(s, r.x, r.y, "LEAVE +3", "#2dd4bf");
@@ -374,7 +433,8 @@ export function step(s: GameState, input: Input, dt: number): void {
   s.intakeTimer = Math.max(0, s.intakeTimer - dt);
   s.shootTimer = Math.max(0, s.shootTimer - dt);
 
-  // ---- Intake: field pieces, then loading-zone reload
+  // ---- Intake: loose field pieces, then NECTAR from the loading zone (gated by
+  // tips), then POLLEN extracted from a flower (proboscis).
   if (s.intakeTimer <= 0 && s.held.length < b.intake.capacity) {
     let picked = -1;
     let best = b.intake.range;
@@ -390,12 +450,12 @@ export function step(s: GameState, input: Input, dt: number): void {
       s.held.push(s.pieces[picked].kind);
       s.pieces.splice(picked, 1);
       s.intakeTimer = b.intake.cooldown;
-    } else if (inRect(r.x, r.y, LOADING_ZONE)) {
-      s.held.push(s.reloadKind);
-      s.reloadKind = s.reloadKind === "pollen" ? "nectar" : "pollen";
+    } else if (inRect(r.x, r.y, LOADING_ZONE) && s.nectarEntered < nectarAvailable(s)) {
+      // Human player feeds the next available NECTAR through the loading zone.
+      s.held.push("nectar");
+      s.nectarEntered += 1;
       s.intakeTimer = b.intake.cooldown;
     } else {
-      // Proboscis: pull POLLEN out of a flower you're up against (if any left).
       const fi = FLOWERS.findIndex(
         (fl, i) => s.flowerPollen[i] > 0 && dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad + 2,
       );
@@ -421,7 +481,7 @@ export function step(s: GameState, input: Input, dt: number): void {
   if (input.shoot && s.shootTimer <= 0 && s.held.length > 0 && b.shooter.level > 0) {
     const speed = b.shooter.projectileSpeed;
     if (b.turret) {
-      // Auto-aim turret: only fires with a hive locked; result by make-rate.
+      // Auto-aim turret: only fires with the hive locked; result by make-rate.
       const tgt = findTurretTarget(s);
       if (tgt) {
         const kind = s.held.pop()!;
@@ -461,26 +521,30 @@ export function step(s: GameState, input: Input, dt: number): void {
     }
   }
 
-  // ---- Deposit into a flower or garden
+  // ---- Deposit into a FLOWER (last 60s only) or the red GARDEN
   if (input.deposit && s.held.length > 0) {
     let fi = -1;
     for (let i = 0; i < FLOWERS.length; i++) {
       if (dist(r.x, r.y, FLOWERS[i].x, FLOWERS[i].y) <= FLOWERS[i].r + rad) fi = i;
     }
     if (fi >= 0) {
-      const n = s.held.length;
-      s.score.flowerElements += n;
-      const hasNectar = s.held.includes("nectar");
-      if (hasNectar && !s.flowerBottomDone[fi]) {
-        s.flowerBottomDone[fi] = true;
-        s.score.bottomNectar += 1;
-        addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower + PTS.bottomNectar}`, "#5296ff");
+      if (s.time < FLOWER_UNLOCK) {
+        addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, "FLOWERS @ 1:00", "#97a2b8");
       } else {
-        addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower}`, "#5296ff");
+        const n = s.held.length;
+        s.score.flowerElements += n;
+        const hasNectar = s.held.includes("nectar");
+        if (hasNectar && !s.flowerBottomDone[fi]) {
+          s.flowerBottomDone[fi] = true;
+          s.score.bottomNectar += 1;
+          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower + PTS.bottomNectar}`, "#5296ff");
+        } else {
+          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower}`, "#5296ff");
+        }
+        s.held = [];
+        s.justScored = true;
       }
-      s.held = [];
-      s.justScored = true;
-    } else if (GARDENS.some((g) => inRect(r.x, r.y, g))) {
+    } else if (inRect(r.x, r.y, RED_GARDEN)) {
       const n = s.held.length;
       s.score.garden += n;
       addFlash(s, r.x, r.y, `GARDEN +${n}`, "#5296ff");
@@ -495,38 +559,10 @@ export function step(s: GameState, input: Input, dt: number): void {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.ttl -= dt;
-    let scored = false;
-    for (let hi = 0; hi < HIVES.length; hi++) {
-      const c = upCell(HIVES[hi], s.hiveFlip[hi]);
-      if (dist(p.x, p.y, c.x, c.y) <= c.r) {
-        // Into the upward CELL: worth 2 while it stays there.
-        if (s.phase === "auto") s.score.autoCells += 1;
-        else s.score.teleopCells += 1;
-        s.hiveFill[hi] += 1;
-        s.justScored = true;
-        if (s.hiveFill[hi] >= TIP_THRESHOLD) {
-          // TIP: the hive pivots (+20). The elements that caused it leave the up
-          // cell (so they stop scoring the 2 each) and spill back onto the field.
-          if (s.phase === "auto") {
-            s.score.autoTips += 1;
-            s.score.autoCells = Math.max(0, s.score.autoCells - TIP_THRESHOLD);
-          } else {
-            s.score.teleopTips += 1;
-            s.score.teleopCells = Math.max(0, s.score.teleopCells - TIP_THRESHOLD);
-          }
-          s.hiveFill[hi] = 0;
-          s.hiveFlip[hi] ^= 1;
-          s.hiveAnim[hi] = TIP_ANIM;
-          spill(s, c.x, c.y, TIP_THRESHOLD);
-          addFlash(s, c.x, c.y - 6, "HIVE TIP +20", "#2dd4bf");
-        } else {
-          addFlash(s, c.x, c.y, "+2", "#97a2b8");
-        }
-        scored = true;
-        break;
-      }
-    }
-    if (scored) {
+    // Only the OWN up cell scores.
+    const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
+    if (dist(p.x, p.y, c.x, c.y) <= c.r) {
+      landInCell(s, p.kind);
       s.projectiles.splice(i, 1);
       continue;
     }
@@ -570,7 +606,7 @@ export function autoController(s: GameState): Input {
   const r = s.robot;
   const t = s.time;
   const canShoot = s.bot.shooter.level > 0;
-  const hive = HIVES[0];
+  const hive = HIVES[OWN_HIVE];
 
   // Field-centric drive toward a target point (fwd = up = -y).
   const driveTo = (tx: number, ty: number) => {
@@ -586,7 +622,7 @@ export function autoController(s: GameState): Input {
     ? Math.atan2(r.y - hive.y, r.x - hive.x)
     : aimAt(hive.x, hive.y);
 
-  // Phase 1: leave the left wall, line up near the hives, then shoot.
+  // Phase 1: leave the left wall, line up near the hive, then shoot.
   const shootSpot = { x: hive.x - 30, y: hive.y };
   if (t < 22 && canShoot) {
     const d = dist(r.x, r.y, shootSpot.x, shootSpot.y);

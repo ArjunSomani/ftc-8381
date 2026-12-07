@@ -32,6 +32,8 @@ export class Renderer3D {
   private robot: THREE.Group;
   private turret: THREE.Group;
   private hiveGroups: THREE.Group[] = [];
+  /** Per-hive content spheres sitting in each cell (neg/pos along z). */
+  private hiveContent: { neg: THREE.Mesh[]; pos: THREE.Mesh[] }[] = [];
   private pieceMeshes: THREE.Mesh[] = [];
   private projMeshes: THREE.Mesh[] = [];
   private pollenGeo: THREE.SphereGeometry;
@@ -152,10 +154,13 @@ export class Renderer3D {
     bar.position.set(0, 44, 0);
     this.scene.add(bar);
 
+    const nectarGeo = new THREE.SphereGeometry(1.8, 10, 8);
     HIVES.forEach((h, i) => {
       const allianceColor = i === 0 ? 0xef6f6c : 0x5296ff;
+      const nectarMat = new THREE.MeshStandardMaterial({ color: allianceColor, roughness: 0.5 });
       const g = new THREE.Group();
       g.position.set(wx(h.x), 44, 0);
+      const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
       // two cells offset along z (field y)
       for (const sgn of [-1, 1]) {
         const cell = new THREE.Group();
@@ -169,10 +174,24 @@ export class Renderer3D {
         );
         inner.position.y = 0.5;
         cell.add(frame, inner);
+        // a pool of content spheres resting in the cell floor
+        const dots: THREE.Mesh[] = [];
+        for (let k = 0; k < 7; k++) {
+          const d = new THREE.Mesh(nectarGeo, nectarMat.clone());
+          const col = (k % 3) - 1;
+          const row = Math.floor(k / 3) - 1;
+          d.position.set(col * 4.5, -5, row * 3);
+          d.visible = false;
+          cell.add(d);
+          dots.push(d);
+        }
+        if (sgn < 0) content.neg = dots;
+        else content.pos = dots;
         cell.position.set(0, 0, sgn * HIVE_CELL_OFFSET);
         cell.name = sgn < 0 ? "cellNeg" : "cellPos";
         g.add(cell);
       }
+      this.hiveContent.push(content);
       this.hiveGroups.push(g);
       this.scene.add(g);
     });
@@ -252,6 +271,18 @@ export class Renderer3D {
       const anim = s.hiveAnim[i];
       const t = anim > 0 ? 1 - anim / TIP_ANIM : 1;
       g.rotation.x = lerp(g.rotation.x, target, 0.2 + 0.5 * (1 - t));
+      // show the elements in the up cell (cellNeg is up when flip === 0)
+      const contents = s.hiveCell[i];
+      const upDots = s.hiveFlip[i] === 0 ? this.hiveContent[i].neg : this.hiveContent[i].pos;
+      const downDots = s.hiveFlip[i] === 0 ? this.hiveContent[i].pos : this.hiveContent[i].neg;
+      const alliance = i === 0 ? 0xef6f6c : 0x5296ff;
+      upDots.forEach((d, k) => {
+        d.visible = k < contents.length;
+        if (d.visible) {
+          (d.material as THREE.MeshStandardMaterial).color.set(contents[k] === "pollen" ? 0xf2d04b : alliance);
+        }
+      });
+      downDots.forEach((d) => (d.visible = false));
     });
 
     // pieces
