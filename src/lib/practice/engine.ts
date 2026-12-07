@@ -46,6 +46,10 @@ export const PTS = {
  */
 export const SOLO_SWARM = 10;
 
+/** Tip animation length (s) and a cap on loose field pieces for clutter/perf. */
+export const TIP_ANIM = 0.5;
+export const MAX_FIELD_PIECES = 42;
+
 export type Phase = "pre" | "auto" | "teleop" | "done";
 export type PieceKind = "pollen" | "nectar";
 
@@ -117,6 +121,10 @@ export interface GameState {
   projectiles: Projectile[];
   /** Per-hive accumulation toward the next tip. */
   hiveFill: number[];
+  /** Which bi-stable state each hive is tilted to (0/1), toggles on every TIP. */
+  hiveFlip: number[];
+  /** Tip animation timer per hive (counts down). */
+  hiveAnim: number[];
   /** Flowers that have already paid the bottom-NECTAR bonus. */
   flowerBottomDone: boolean[];
   leaveLogged: boolean;
@@ -147,6 +155,8 @@ export function createGame(bot: BotSpec): GameState {
     pieces: FIELD_PIECES.map((p: SpawnPoint) => ({ ...p })),
     projectiles: [],
     hiveFill: HIVES.map(() => 0),
+    hiveFlip: HIVES.map(() => 0),
+    hiveAnim: HIVES.map(() => 0),
     flowerBottomDone: FLOWERS.map(() => false),
     leaveLogged: false,
     intakeTimer: 0,
@@ -213,6 +223,33 @@ function addFlash(s: GameState, x: number, y: number, text: string, color: strin
 
 function parkedInLoadingZone(s: GameState): boolean {
   return inRect(s.robot.x, s.robot.y, LOADING_ZONE);
+}
+
+/** A loose piece drops onto the field (missed shot / tip spill), capped. */
+function dropPiece(s: GameState, x: number, y: number, kind: PieceKind): void {
+  const cx = Math.max(6, Math.min(FIELD - 6, x));
+  const cy = Math.max(6, Math.min(FIELD - 6, y));
+  // Nudge it out of a hive footprint so it stays collectible.
+  let px = cx;
+  let py = cy;
+  for (const h of HIVES) {
+    const d = dist(px, py, h.x, h.y);
+    if (d < h.r + 4 && d > 0.001) {
+      px += ((px - h.x) / d) * (h.r + 5 - d);
+      py += ((py - h.y) / d) * (h.r + 5 - d);
+    }
+  }
+  s.pieces.push({ x: px, y: py, kind });
+  while (s.pieces.length > MAX_FIELD_PIECES) s.pieces.shift();
+}
+
+/** When a hive tips, its elements spill back out around it. */
+function spill(s: GameState, hx: number, hy: number, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 16 + Math.random() * 8;
+    dropPiece(s, hx + Math.cos(a) * r, hy + Math.sin(a) * r, Math.random() < 0.7 ? "pollen" : "nectar");
+  }
 }
 
 /** Nearest hive within shooter range and within the turret's rear arc. */
@@ -443,31 +480,54 @@ export function step(s: GameState, input: Input, dt: number): void {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.ttl -= dt;
-    let done = false;
+    let scored = false;
     for (let hi = 0; hi < HIVES.length; hi++) {
       const h = HIVES[hi];
       if (dist(p.x, p.y, h.x, h.y) <= h.r) {
-        // Scored into the cell.
+        // Into the upward CELL: worth 2 while it stays there.
         if (s.phase === "auto") s.score.autoCells += 1;
         else s.score.teleopCells += 1;
         s.hiveFill[hi] += 1;
         s.justScored = true;
         if (s.hiveFill[hi] >= TIP_THRESHOLD) {
-          s.hiveFill[hi] -= TIP_THRESHOLD;
-          if (s.phase === "auto") s.score.autoTips += 1;
-          else s.score.teleopTips += 1;
-          addFlash(s, h.x, h.y, "HIVE TIP +20", "#2dd4bf");
+          // TIP: the hive pivots (+20). The elements that caused it leave the up
+          // cell (so they stop scoring the 2 each) and spill back onto the field.
+          if (s.phase === "auto") {
+            s.score.autoTips += 1;
+            s.score.autoCells = Math.max(0, s.score.autoCells - TIP_THRESHOLD);
+          } else {
+            s.score.teleopTips += 1;
+            s.score.teleopCells = Math.max(0, s.score.teleopCells - TIP_THRESHOLD);
+          }
+          s.hiveFill[hi] = 0;
+          s.hiveFlip[hi] ^= 1;
+          s.hiveAnim[hi] = TIP_ANIM;
+          spill(s, h.x, h.y, TIP_THRESHOLD);
+          addFlash(s, h.x, h.y - 6, "HIVE TIP +20", "#2dd4bf");
         } else {
           addFlash(s, h.x, h.y, "+2", "#97a2b8");
         }
-        done = true;
+        scored = true;
         break;
       }
     }
-    if (done || p.ttl <= 0 || p.x < 0 || p.x > FIELD || p.y < 0 || p.y > FIELD) {
+    if (scored) {
+      s.projectiles.splice(i, 1);
+      continue;
+    }
+    // Missed or fell short: the piece drops onto the field to be re-collected.
+    if (p.ttl <= 0) {
+      dropPiece(s, p.x, p.y, p.kind);
+      s.projectiles.splice(i, 1);
+    } else if (p.x < 0 || p.x > FIELD || p.y < 0 || p.y > FIELD) {
+      // bounced off the wall back onto the field
+      dropPiece(s, Math.max(8, Math.min(FIELD - 8, p.x)), Math.max(8, Math.min(FIELD - 8, p.y)), p.kind);
       s.projectiles.splice(i, 1);
     }
   }
+
+  // ---- Tip animations
+  for (let i = 0; i < s.hiveAnim.length; i++) s.hiveAnim[i] = Math.max(0, s.hiveAnim[i] - dt);
 
   // ---- Flashes fade
   for (let i = s.flashes.length - 1; i >= 0; i--) {

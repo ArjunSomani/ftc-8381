@@ -1,5 +1,5 @@
 /** Canvas renderer for the practice sim. Pure drawing from GameState. */
-import type { GameState } from "@/lib/practice/engine";
+import { TIP_ANIM, type GameState } from "@/lib/practice/engine";
 import {
   FIELD,
   TILE,
@@ -16,20 +16,27 @@ import {
 } from "@/lib/practice/field";
 
 const C = {
-  tileA: "#0f1420",
-  tileB: "#121a2b",
-  line: "#1f2a40",
-  wall: "#2d3850",
+  // Gray foam tiles, like the real FTC field
+  tileA: "#30343b",
+  tileB: "#363b43",
+  seam: "#20242a",
+  wall: "#454b56",
+  wallEdge: "#5a616e",
   hive: "#f2b705",
+  hiveDown: "#6b5a16",
   hiveRing: "#5a4a10",
-  flower: "#5296ff",
+  flowerStem: "#3f7d4a",
+  flowerRing: "#6fc37f",
+  flowerCore: "#d7f0dd",
   garden: "#2dd4bf",
   loading: "#243049",
   red: "#ef6f6c",
   blue: "#5296ff",
   pollen: "#f2d04b",
+  pollenHi: "#fbe68a",
   nectarRed: "#ef6f6c",
-  shadow: "rgba(0,0,0,0.35)",
+  nectarBlue: "#5aa0ef",
+  shadow: "rgba(0,0,0,0.38)",
   text: "#e8ecf5",
   dim: "#97a2b8",
 };
@@ -39,16 +46,17 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   ctx.save();
   ctx.scale(scale, scale);
 
-  // Field + tile checker
+  // Gray foam tiles with interlocking seams
   for (let ty = 0; ty < FIELD; ty += TILE) {
     for (let tx = 0; tx < FIELD; tx += TILE) {
-      ctx.fillStyle = ((tx / TILE + ty / TILE) % 2 === 0) ? C.tileA : C.tileB;
+      ctx.fillStyle = (tx / TILE + ty / TILE) % 2 === 0 ? C.tileA : C.tileB;
       ctx.fillRect(tx, ty, TILE, TILE);
     }
   }
-  ctx.strokeStyle = C.line;
-  ctx.lineWidth = 0.6;
-  for (let g = 0; g <= FIELD; g += TILE) {
+  // seams between tiles
+  ctx.strokeStyle = C.seam;
+  ctx.lineWidth = 1.2;
+  for (let g = TILE; g < FIELD; g += TILE) {
     ctx.beginPath();
     ctx.moveTo(g, 0);
     ctx.lineTo(g, FIELD);
@@ -56,6 +64,14 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.lineTo(FIELD, g);
     ctx.stroke();
   }
+  // perimeter wall + alliance-colored wall strips (red left, blue right)
+  ctx.fillStyle = C.red;
+  ctx.fillRect(0, 0, 2.5, FIELD);
+  ctx.fillStyle = C.blue;
+  ctx.fillRect(FIELD - 2.5, 0, 2.5, FIELD);
+  ctx.strokeStyle = C.wallEdge;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, FIELD - 2, FIELD - 2);
 
   // Loading zones: red (ours, left) is bright, blue (right) is dim.
   zone(ctx, LOADING_ZONE, C.red, 0.16, "RED LOAD / PARK", true);
@@ -82,53 +98,77 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.fill();
   }
 
-  // Flowers
+  // Flowers: top-down view of the green ringed flower poles
   for (const fl of FLOWERS) {
     ctx.beginPath();
-    ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(82,150,255,0.14)";
+    ctx.arc(fl.x, fl.y, fl.r + 1, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
     ctx.fill();
-    ctx.strokeStyle = C.flower;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    // petals
-    ctx.fillStyle = C.flower;
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
+    // concentric rings (outer stem -> inner scoring volume)
+    const rings = [
+      { r: fl.r, c: C.flowerStem },
+      { r: fl.r * 0.72, c: C.flowerRing },
+      { r: fl.r * 0.44, c: C.flowerCore },
+    ];
+    for (const ring of rings) {
       ctx.beginPath();
-      ctx.arc(fl.x + Math.cos(a) * fl.r * 0.55, fl.y + Math.sin(a) * fl.r * 0.55, fl.r * 0.3, 0, Math.PI * 2);
+      ctx.arc(fl.x, fl.y, ring.r, 0, Math.PI * 2);
+      ctx.fillStyle = ring.c;
       ctx.fill();
     }
+    ctx.beginPath();
+    ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
+    ctx.strokeStyle = "#2c5a34";
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
   }
 
-  // Hives (elevated central cells). Drop shadow sells the overhead structure.
+  // Hives: bi-stable twin-cell structures on the A-frame. The UP cell is open
+  // and amber (accepting shots); the opposite (down) cell sits behind it. On a
+  // TIP the whole thing rocks (hiveAnim) and the tilt direction flips.
   HIVES.forEach((h, i) => {
+    const anim = s.hiveAnim[i]; // 0..TIP_ANIM
+    const pulse = anim > 0 ? 1 + Math.sin((anim / TIP_ANIM) * Math.PI) * 0.18 : 1;
+    const tilt = (s.hiveFlip[i] === 0 ? 1 : -1) * 3.2; // offset of the up cell
+    const rim = i === 0 ? C.blue : C.red;
+
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    // shadow
     ctx.beginPath();
-    ctx.arc(h.x + 2, h.y + 3, h.r + 1, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.arc(2, 3, h.r + 2, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
     ctx.fill();
-    // alliance-tinted rim (blue cell / red cell)
+    // down cell (behind, dark) offset opposite the tilt
     ctx.beginPath();
-    ctx.arc(h.x, h.y, h.r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = i === 0 ? C.blue : C.red;
+    ctx.arc(-tilt, -tilt, h.r * 0.82, 0, Math.PI * 2);
+    ctx.fillStyle = C.hiveDown;
+    ctx.fill();
+    // up cell (open, amber) offset toward the tilt, pulses on tip
+    const upR = h.r * pulse;
+    ctx.beginPath();
+    ctx.arc(tilt, tilt, upR + 2, 0, Math.PI * 2);
+    ctx.fillStyle = rim;
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+    ctx.arc(tilt, tilt, upR, 0, Math.PI * 2);
     ctx.fillStyle = C.hive;
     ctx.fill();
+    // fill ring toward the next tip
     const frac = s.hiveFill[i] / TIP_THRESHOLD;
     if (frac > 0) {
       ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r - 2, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.arc(tilt, tilt, upR - 2.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
       ctx.strokeStyle = "#2dd4bf";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.stroke();
     }
     ctx.fillStyle = "#1a1405";
-    ctx.font = "bold 6px ui-sans-serif, sans-serif";
+    ctx.font = "bold 5.5px ui-sans-serif, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("CELL", h.x, h.y);
+    ctx.fillText(i === 0 ? "BLUE" : "RED", tilt, tilt);
+    ctx.restore();
   });
 
   // Pieces
@@ -248,13 +288,19 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
 }
 
 function drawPiece(ctx: CanvasRenderingContext2D, x: number, y: number, kind: string) {
+  const r = kind === "pollen" ? PIECE_RADIUS : PIECE_RADIUS * 1.25; // NECTAR is larger
   ctx.beginPath();
-  ctx.arc(x, y, PIECE_RADIUS, 0, Math.PI * 2);
+  ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = kind === "pollen" ? C.pollen : C.nectarRed;
   ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.3)";
+  ctx.strokeStyle = "rgba(0,0,0,0.35)";
   ctx.lineWidth = 0.4;
   ctx.stroke();
+  // specular highlight so spheres read as 3D
+  ctx.beginPath();
+  ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = kind === "pollen" ? C.pollenHi : "rgba(255,255,255,0.45)";
+  ctx.fill();
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, rad: number) {
