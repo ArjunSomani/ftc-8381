@@ -11,8 +11,11 @@ import {
   LOADING_ZONE,
   BLUE_LOADING_ZONE,
   ROBOT_SIZE,
-  PIECE_RADIUS,
+  POLLEN_RADIUS,
+  NECTAR_RADIUS,
   TIP_THRESHOLD,
+  upCell,
+  downCell,
 } from "@/lib/practice/field";
 
 const C = {
@@ -73,13 +76,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, FIELD - 2, FIELD - 2);
 
-  // Loading zones: red (ours, left) is bright, blue (right) is dim.
-  zone(ctx, LOADING_ZONE, C.red, 0.16, "RED LOAD / PARK", true);
-  zone(ctx, BLUE_LOADING_ZONE, C.blue, 0.08, "BLUE LOAD", false);
+  // LOADING ZONES: 11"x23" taped boxes in the corners (park here). Red is ours.
+  loadingZone(ctx, LOADING_ZONE, C.red, 0.18, "RED LOAD / PARK");
+  loadingZone(ctx, BLUE_LOADING_ZONE, C.blue, 0.08, "BLUE");
 
-  // Gardens in opposite corners
-  zone(ctx, RED_GARDEN, C.red, 0.12, "RED GARDEN", false);
-  zone(ctx, BLUE_GARDEN, C.blue, 0.12, "BLUE GARDEN", false);
+  // GARDENS: 23" x 2" tape lines in opposite corners (not zones).
+  gardenLine(ctx, RED_GARDEN, C.red, "RED GARDEN");
+  gardenLine(ctx, BLUE_GARDEN, C.blue, "BLUE GARDEN");
 
   // A-frame: lines from the hive center out to the four floor legs
   const hc = { x: (HIVES[0].x + HIVES[1].x) / 2, y: (HIVES[0].y + HIVES[1].y) / 2 };
@@ -98,77 +101,90 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.fill();
   }
 
-  // Flowers: top-down view of the green ringed flower poles
-  for (const fl of FLOWERS) {
-    ctx.beginPath();
-    ctx.arc(fl.x, fl.y, fl.r + 1, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fill();
-    // concentric rings (outer stem -> inner scoring volume)
-    const rings = [
-      { r: fl.r, c: C.flowerStem },
-      { r: fl.r * 0.72, c: C.flowerRing },
-      { r: fl.r * 0.44, c: C.flowerCore },
-    ];
-    for (const ring of rings) {
-      ctx.beginPath();
-      ctx.arc(fl.x, fl.y, ring.r, 0, Math.PI * 2);
-      ctx.fillStyle = ring.c;
-      ctx.fill();
-    }
-    ctx.beginPath();
-    ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
-    ctx.strokeStyle = "#2c5a34";
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-  }
+  // Central frame bar between the two hives
+  ctx.fillStyle = "#43362b";
+  ctx.fillRect(FIELD / 2 - 6, FIELD / 2 - 3, 12, 6);
 
-  // Hives: bi-stable twin-cell structures on the A-frame. The UP cell is open
-  // and amber (accepting shots); the opposite (down) cell sits behind it. On a
-  // TIP the whole thing rocks (hiveAnim) and the tilt direction flips.
+  // Hives: two bi-stable twin-cell structures (red + blue). The up cell is open
+  // and amber (the shot target); the down cell is dark. On a TIP the hive rocks
+  // and the up/down cells swap (upCell position moves), matching the real pivot.
   HIVES.forEach((h, i) => {
-    const anim = s.hiveAnim[i]; // 0..TIP_ANIM
-    const pulse = anim > 0 ? 1 + Math.sin((anim / TIP_ANIM) * Math.PI) * 0.18 : 1;
-    const tilt = (s.hiveFlip[i] === 0 ? 1 : -1) * 3.2; // offset of the up cell
-    const rim = i === 0 ? C.blue : C.red;
+    const rim = i === 0 ? C.red : C.blue; // HIVES[0] = red, [1] = blue
+    const flip = s.hiveFlip[i];
+    const uc = upCell(h, flip);
+    const dc = downCell(h, flip);
+    const anim = s.hiveAnim[i];
+    const pulse = anim > 0 ? 1 + Math.sin((anim / TIP_ANIM) * Math.PI) * 0.16 : 1;
 
+    // connecting body between the two cells (the tilting hive)
+    ctx.strokeStyle = hexA(rim, 0.5);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(dc.x, dc.y);
+    ctx.lineTo(uc.x, uc.y);
+    ctx.stroke();
+
+    // down cell: dark, closed
+    hexCell(ctx, dc.x, dc.y, dc.r * 0.92, hexA(rim, 0.7), C.hiveDown);
+
+    // up cell: amber, open, rimmed in alliance color, with tip-fill ring
+    const upR = uc.r * pulse;
     ctx.save();
-    ctx.translate(h.x, h.y);
-    // shadow
-    ctx.beginPath();
-    ctx.arc(2, 3, h.r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.42)";
-    ctx.fill();
-    // down cell (behind, dark) offset opposite the tilt
-    ctx.beginPath();
-    ctx.arc(-tilt, -tilt, h.r * 0.82, 0, Math.PI * 2);
-    ctx.fillStyle = C.hiveDown;
-    ctx.fill();
-    // up cell (open, amber) offset toward the tilt, pulses on tip
-    const upR = h.r * pulse;
-    ctx.beginPath();
-    ctx.arc(tilt, tilt, upR + 2, 0, Math.PI * 2);
-    ctx.fillStyle = rim;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(tilt, tilt, upR, 0, Math.PI * 2);
-    ctx.fillStyle = C.hive;
-    ctx.fill();
-    // fill ring toward the next tip
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    hexCell(ctx, uc.x, uc.y, upR, rim, C.hive);
+    ctx.restore();
     const frac = s.hiveFill[i] / TIP_THRESHOLD;
     if (frac > 0) {
       ctx.beginPath();
-      ctx.arc(tilt, tilt, upR - 2.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.arc(uc.x, uc.y, upR - 2.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
       ctx.strokeStyle = "#2dd4bf";
       ctx.lineWidth = 2.2;
       ctx.stroke();
     }
     ctx.fillStyle = "#1a1405";
-    ctx.font = "bold 5.5px ui-sans-serif, sans-serif";
+    ctx.font = "bold 5px ui-sans-serif, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(i === 0 ? "BLUE" : "RED", tilt, tilt);
-    ctx.restore();
+    ctx.fillText(i === 0 ? "RED" : "BLUE", uc.x, uc.y);
+  });
+
+  // Flowers: small ringed poles on the walls, with a live POLLEN count.
+  FLOWERS.forEach((fl, i) => {
+    ctx.beginPath();
+    ctx.arc(fl.x, fl.y, fl.r + 0.8, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fill();
+    for (const ring of [
+      { r: fl.r, c: C.flowerStem },
+      { r: fl.r * 0.66, c: C.flowerRing },
+      { r: fl.r * 0.36, c: C.flowerCore },
+    ]) {
+      ctx.beginPath();
+      ctx.arc(fl.x, fl.y, ring.r, 0, Math.PI * 2);
+      ctx.fillStyle = ring.c;
+      ctx.fill();
+    }
+    // POLLEN count badge, nudged toward field center so it's not under the wall
+    const dx = FIELD / 2 - fl.x;
+    const dy = FIELD / 2 - fl.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const bx = fl.x + (dx / d) * 9;
+    const by = fl.y + (dy / d) * 9;
+    const count = s.flowerPollen[i];
+    ctx.beginPath();
+    ctx.arc(bx, by, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(10,14,22,0.82)";
+    ctx.fill();
+    ctx.strokeStyle = C.flowerRing;
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    ctx.fillStyle = count > 0 ? C.pollenHi : C.dim;
+    ctx.font = "bold 5px ui-sans-serif, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(count), bx, by);
   });
 
   // Pieces
@@ -177,7 +193,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   // Projectiles
   for (const pr of s.projectiles) {
     ctx.beginPath();
-    ctx.arc(pr.x, pr.y, PIECE_RADIUS * 0.9, 0, Math.PI * 2);
+    ctx.arc(pr.x, pr.y, pr.kind === "pollen" ? POLLEN_RADIUS : NECTAR_RADIUS, 0, Math.PI * 2);
     ctx.fillStyle = pr.kind === "pollen" ? C.pollen : C.nectarRed;
     ctx.fill();
   }
@@ -288,7 +304,7 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
 }
 
 function drawPiece(ctx: CanvasRenderingContext2D, x: number, y: number, kind: string) {
-  const r = kind === "pollen" ? PIECE_RADIUS : PIECE_RADIUS * 1.25; // NECTAR is larger
+  const r = kind === "pollen" ? POLLEN_RADIUS : NECTAR_RADIUS; // NECTAR (3.6") > POLLEN (2.8")
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = kind === "pollen" ? C.pollen : C.nectarRed;
@@ -318,23 +334,76 @@ function hexA(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-function zone(
+/** A LOADING ZONE: a taped box (tape on the field-side edges) you park in. */
+function loadingZone(
   ctx: CanvasRenderingContext2D,
   r: { x: number; y: number; w: number; h: number },
   color: string,
   fillA: number,
   text: string,
-  dashed: boolean,
 ) {
-  roundRect(ctx, r.x, r.y, r.w, r.h, 3);
   ctx.fillStyle = hexA(color, fillA);
-  ctx.fill();
-  ctx.strokeStyle = hexA(color, 0.6);
-  ctx.lineWidth = 1;
-  if (dashed) ctx.setLineDash([3, 2]);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  // tape only on the inner (field-facing) edges, since the walls bound the rest
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  const left = r.x <= 1;
+  if (left) {
+    ctx.moveTo(r.x + r.w, r.y);
+    ctx.lineTo(r.x + r.w, r.y + r.h);
+    ctx.lineTo(r.x, r.y + r.h);
+  } else {
+    ctx.moveTo(r.x, r.y);
+    ctx.lineTo(r.x, r.y + r.h);
+    ctx.lineTo(r.x + r.w, r.y + r.h);
+  }
   ctx.stroke();
-  ctx.setLineDash([]);
-  label(ctx, text, r.x + r.w / 2, r.y + r.h / 2, hexA(color, 0.95), 3.4);
+  ctx.save();
+  ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+  ctx.rotate(-Math.PI / 2);
+  label(ctx, text, 0, 0, hexA(color, 0.95), 3.2);
+  ctx.restore();
+}
+
+/** A GARDEN: a 23" x 2" tape line in a corner (not a zone). */
+function gardenLine(
+  ctx: CanvasRenderingContext2D,
+  r: { x: number; y: number; w: number; h: number },
+  color: string,
+  text: string,
+) {
+  ctx.fillStyle = color;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  const top = r.y <= 3;
+  label(ctx, text, r.x + r.w / 2, r.y + (top ? r.h + 4 : -4), hexA(color, 0.9), 3);
+}
+
+/** A flat-top hexagon cell (the HIVE cell opening), filled + rimmed. */
+function hexCell(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rim: string, fill: string) {
+  const path = () => {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (Math.PI / 3) * k + Math.PI / 6;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+  path();
+  ctx.fillStyle = rim;
+  ctx.fill();
+  ctx.save();
+  // inner fill slightly smaller for a rim look
+  ctx.translate(x, y);
+  ctx.scale(0.8, 0.8);
+  ctx.translate(-x, -y);
+  path();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.restore();
 }
 
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, size: number) {

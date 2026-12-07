@@ -18,6 +18,8 @@ import {
   START_Y,
   START_WALL_X,
   AFRAME_LEGS,
+  upCell,
+  FLOWER_START_POLLEN,
   inRect,
   dist,
   type SpawnPoint,
@@ -127,6 +129,8 @@ export interface GameState {
   hiveAnim: number[];
   /** Flowers that have already paid the bottom-NECTAR bonus. */
   flowerBottomDone: boolean[];
+  /** POLLEN remaining in each flower (proboscis can extract these). */
+  flowerPollen: number[];
   leaveLogged: boolean;
   intakeTimer: number;
   shootTimer: number;
@@ -158,6 +162,7 @@ export function createGame(bot: BotSpec): GameState {
     hiveFlip: HIVES.map(() => 0),
     hiveAnim: HIVES.map(() => 0),
     flowerBottomDone: FLOWERS.map(() => false),
+    flowerPollen: FLOWERS.map(() => FLOWER_START_POLLEN),
     leaveLogged: false,
     intakeTimer: 0,
     shootTimer: 0,
@@ -263,10 +268,10 @@ function findTurretTarget(
   const halfArc = ((b.turret.arcDeg / 2) * Math.PI) / 180;
   let best: { index: number; angle: number; dist: number } | null = null;
   for (let i = 0; i < HIVES.length; i++) {
-    const h = HIVES[i];
-    const d = dist(r.x, r.y, h.x, h.y);
+    const c = upCell(HIVES[i], s.hiveFlip[i]);
+    const d = dist(r.x, r.y, c.x, c.y);
     if (d > b.shooter.range) continue;
-    const ang = Math.atan2(h.y - r.y, h.x - r.x);
+    const ang = Math.atan2(c.y - r.y, c.x - r.x);
     let diff = ang - back;
     while (diff > Math.PI) diff -= 2 * Math.PI;
     while (diff < -Math.PI) diff += 2 * Math.PI;
@@ -387,10 +392,16 @@ export function step(s: GameState, input: Input, dt: number): void {
       s.held.push(s.reloadKind);
       s.reloadKind = s.reloadKind === "pollen" ? "nectar" : "pollen";
       s.intakeTimer = b.intake.cooldown;
-    } else if (FLOWERS.some((fl) => dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad)) {
-      // Proboscis: pull POLLEN out of a flower you're up against.
-      s.held.push("pollen");
-      s.intakeTimer = b.intake.cooldown;
+    } else {
+      // Proboscis: pull POLLEN out of a flower you're up against (if any left).
+      const fi = FLOWERS.findIndex(
+        (fl, i) => s.flowerPollen[i] > 0 && dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad + 2,
+      );
+      if (fi >= 0) {
+        s.flowerPollen[fi] -= 1;
+        s.held.push("pollen");
+        s.intakeTimer = b.intake.cooldown;
+      }
     }
   }
 
@@ -482,8 +493,8 @@ export function step(s: GameState, input: Input, dt: number): void {
     p.ttl -= dt;
     let scored = false;
     for (let hi = 0; hi < HIVES.length; hi++) {
-      const h = HIVES[hi];
-      if (dist(p.x, p.y, h.x, h.y) <= h.r) {
+      const c = upCell(HIVES[hi], s.hiveFlip[hi]);
+      if (dist(p.x, p.y, c.x, c.y) <= c.r) {
         // Into the upward CELL: worth 2 while it stays there.
         if (s.phase === "auto") s.score.autoCells += 1;
         else s.score.teleopCells += 1;
@@ -502,10 +513,10 @@ export function step(s: GameState, input: Input, dt: number): void {
           s.hiveFill[hi] = 0;
           s.hiveFlip[hi] ^= 1;
           s.hiveAnim[hi] = TIP_ANIM;
-          spill(s, h.x, h.y, TIP_THRESHOLD);
-          addFlash(s, h.x, h.y - 6, "HIVE TIP +20", "#2dd4bf");
+          spill(s, c.x, c.y, TIP_THRESHOLD);
+          addFlash(s, c.x, c.y - 6, "HIVE TIP +20", "#2dd4bf");
         } else {
-          addFlash(s, h.x, h.y, "+2", "#97a2b8");
+          addFlash(s, c.x, c.y, "+2", "#97a2b8");
         }
         scored = true;
         break;
