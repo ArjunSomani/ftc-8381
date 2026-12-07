@@ -361,10 +361,15 @@ export function step(s: GameState, input: Input, dt: number): void {
     fwd /= mag;
     strafe /= mag;
   }
-  // Field-oriented drive: fwd = up the screen, strafe = right. Aiming is a
-  // separate rotation, so moving and aiming are decoupled (field-centric drive).
-  const ax = strafe * b.drive.accel * STRAFE_FACTOR;
-  const ay = -fwd * b.drive.accel;
+  // Robot-centric (robot-oriented) drive, like the real 8381 robot: "forward"
+  // pushes along the robot's heading and "strafe" pushes to its right, so the
+  // controls rotate with the chassis. The turret aims independently of heading.
+  const ch = Math.cos(r.heading);
+  const sh = Math.sin(r.heading);
+  const driveF = fwd * b.drive.accel;
+  const driveS = strafe * b.drive.accel * STRAFE_FACTOR;
+  const ax = driveF * ch - driveS * sh;
+  const ay = driveF * sh + driveS * ch;
   r.vx += ax * dt;
   r.vy += ay * dt;
   // Friction tuned so full thrust settles at maxSpeed; a touch more drag when
@@ -608,12 +613,18 @@ export function autoController(s: GameState): Input {
   const canShoot = s.bot.shooter.level > 0;
   const hive = HIVES[OWN_HIVE];
 
-  // Field-centric drive toward a target point (fwd = up = -y).
+  // Robot-centric drive toward a target point: project the world direction onto
+  // the robot's heading (forward) and its right, matching the robot-oriented
+  // drive in step().
   const driveTo = (tx: number, ty: number) => {
     const dx = tx - r.x;
     const dy = ty - r.y;
     const d = Math.hypot(dx, dy) || 1;
-    return { strafe: dx / d, fwd: -dy / d };
+    const vx = dx / d;
+    const vy = dy / d;
+    const ch = Math.cos(r.heading);
+    const sh = Math.sin(r.heading);
+    return { fwd: vx * ch + vy * sh, strafe: -vx * sh + vy * ch };
   };
   const aimAt = (tx: number, ty: number) => Math.atan2(ty - r.y, tx - r.x);
   // A turret bot points its BACK at the hive so auto-aim can lock; a fixed
@@ -633,8 +644,8 @@ export function autoController(s: GameState): Input {
     return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
   }
   if (t < 8 && !canShoot) {
-    // No shooter: just drive off the wall for LEAVE.
-    return { ...NO_INPUT, strafe: 1 };
+    // No shooter: just drive off the wall (toward field center) for LEAVE.
+    return { ...NO_INPUT, ...driveTo(r.x + 40, r.y) };
   }
   // Final phase: return to the loading zone and park.
   const px = LOADING_ZONE.x + LOADING_ZONE.w / 2;

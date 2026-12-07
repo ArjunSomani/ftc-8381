@@ -128,6 +128,36 @@ describe("turret auto-aim", () => {
   });
 });
 
+describe("robot-centric drive", () => {
+  const mk = () => {
+    const g = createGame(testBot);
+    g.phase = "teleop";
+    g.time = 40;
+    g.robot.x = 72;
+    g.robot.y = 72;
+    g.robot.vx = 0;
+    g.robot.vy = 0;
+    return g;
+  };
+  const DRIVE: Input = { fwd: 1, strafe: 0, turn: 0, aimHeading: null, shoot: false, deposit: false };
+
+  it("drives along +x when heading is 0", () => {
+    const g = mk();
+    g.robot.heading = 0;
+    for (let i = 0; i < 20; i++) step(g, DRIVE, 0.02);
+    expect(g.robot.x - 72).toBeGreaterThan(5); // moved forward in +x
+    expect(Math.abs(g.robot.y - 72)).toBeLessThan(1); // no lateral drift
+  });
+
+  it("drives along the heading, not up the field, when rotated", () => {
+    const g = mk();
+    g.robot.heading = Math.PI / 2; // facing +y
+    for (let i = 0; i < 20; i++) step(g, DRIVE, 0.02);
+    expect(g.robot.y - 72).toBeGreaterThan(5); // forward now goes +y
+    expect(Math.abs(g.robot.x - 72)).toBeLessThan(1);
+  });
+});
+
 describe("step: clock and phase", () => {
   it("transitions auto -> teleop -> done and ends at 2:30", () => {
     const g = createGame(testBot);

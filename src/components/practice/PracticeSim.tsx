@@ -192,10 +192,12 @@ export default function PracticeSim() {
 
       if (!pausedRef.current && g.phase !== "done" && g.phase !== "pre") {
         let input = g.phase === "auto" ? autoController(g) : readInput();
-        // In the driver (3D) view the camera faces across the field, so remap
-        // the stick: "forward" drives away from the driver, "right" to their right.
+        // Drive is robot-centric (relative to the chassis), so it is the same in
+        // both views. In the 3D view the mouse is over a perspective canvas, so
+        // its field-plane aim is meaningless; drop it (keyboard/stick turn still
+        // rotates the robot).
         if (is3d && g.phase !== "auto") {
-          input = { ...input, fwd: -input.strafe, strafe: input.fwd, aimHeading: null };
+          input = { ...input, aimHeading: null };
         }
         step(g, input, dt);
       }
@@ -366,7 +368,7 @@ export default function PracticeSim() {
         </div>
         {view === "3d" && (
           <span className="text-[11px] text-[var(--text-faint)]">
-            Camera is in your alliance zone. Push forward to drive across the field.
+            Camera is in your alliance zone. Drive is robot-centric: forward follows the robot&apos;s nose.
           </span>
         )}
       </div>
@@ -515,10 +517,11 @@ function Menu({
         <div className="rounded-xl border p-3 text-xs text-[var(--text-dim)]" style={{ background: "var(--bg-sunken)" }}>
           <div className="mb-1 font-semibold text-[var(--text)]">Controls</div>
           {isTouch ? (
-            <p>Left stick drives, right stick aims. Buttons shoot and drop. The field is field-oriented, so up is always up.</p>
+            <p>Left stick drives, right stick aims. Buttons shoot and drop. Drive is robot-centric, so forward follows the robot&apos;s heading, like the real robot.</p>
           ) : (
             <p>
-              <Kbd>W</Kbd> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>D</Kbd> drive · mouse aims · <Kbd>space</Kbd> / click shoots ·{" "}
+              <Kbd>W</Kbd> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>D</Kbd> drive (robot-centric: <Kbd>W</Kbd> is the robot&apos;s
+              forward) · <Kbd>Q</Kbd> <Kbd>E</Kbd> turn · mouse aims · <Kbd>space</Kbd> / click shoots ·{" "}
               <Kbd>F</Kbd> drops into a flower or garden · <Kbd>P</Kbd> pauses. A controller works too: left stick
               drives, right stick aims, triggers shoot and drop.
             </p>
