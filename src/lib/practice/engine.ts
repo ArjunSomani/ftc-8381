@@ -69,6 +69,8 @@ export interface Projectile {
   kind: PieceKind;
   /** Remaining life in seconds (range / speed). */
   ttl: number;
+  /** Life at spawn, for arc height in 3D. */
+  maxTtl: number;
 }
 
 export interface Flash {
@@ -436,6 +438,7 @@ export function step(s: GameState, input: Input, dt: number): void {
           vy: Math.sin(ang) * speed,
           kind,
           ttl: (tgt.dist + 12) / speed,
+          maxTtl: (tgt.dist + 12) / speed,
         });
         s.shootTimer = b.shooter.cooldown;
         s.justShot = true;
@@ -451,6 +454,7 @@ export function step(s: GameState, input: Input, dt: number): void {
         vy: Math.sin(ang) * speed,
         kind,
         ttl: b.shooter.range / speed,
+        maxTtl: b.shooter.range / speed,
       });
       s.shootTimer = b.shooter.cooldown;
       s.justShot = true;

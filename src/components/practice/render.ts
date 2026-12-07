@@ -44,6 +44,48 @@ const C = {
   dim: "#97a2b8",
 };
 
+/**
+ * Draw only the STATIC field markings (no robot/pieces/hives), used both by the
+ * 2D view and to texture the 3D floor so the markings stay accurate and shared.
+ */
+export function drawFieldStatic(ctx: CanvasRenderingContext2D, px: number) {
+  const scale = px / FIELD;
+  ctx.save();
+  ctx.scale(scale, scale);
+  for (let ty = 0; ty < FIELD; ty += TILE) {
+    for (let tx = 0; tx < FIELD; tx += TILE) {
+      ctx.fillStyle = (tx / TILE + ty / TILE) % 2 === 0 ? C.tileA : C.tileB;
+      ctx.fillRect(tx, ty, TILE, TILE);
+    }
+  }
+  ctx.strokeStyle = C.seam;
+  ctx.lineWidth = 1.2;
+  for (let g = TILE; g < FIELD; g += TILE) {
+    ctx.beginPath();
+    ctx.moveTo(g, 0);
+    ctx.lineTo(g, FIELD);
+    ctx.moveTo(0, g);
+    ctx.lineTo(FIELD, g);
+    ctx.stroke();
+  }
+  ctx.fillStyle = C.red;
+  ctx.fillRect(0, 0, 2.5, FIELD);
+  ctx.fillStyle = C.blue;
+  ctx.fillRect(FIELD - 2.5, 0, 2.5, FIELD);
+  loadingZone(ctx, LOADING_ZONE, C.red, 0.18, "RED LOAD / PARK");
+  loadingZone(ctx, BLUE_LOADING_ZONE, C.blue, 0.08, "BLUE");
+  gardenLine(ctx, RED_GARDEN, C.red, "RED GARDEN");
+  gardenLine(ctx, BLUE_GARDEN, C.blue, "BLUE GARDEN");
+  // flower floor rings (the pole base)
+  for (const fl of FLOWERS) {
+    ctx.beginPath();
+    ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
+    ctx.fillStyle = C.flowerStem;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   const scale = px / FIELD;
   ctx.save();

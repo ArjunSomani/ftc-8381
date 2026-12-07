@@ -1,0 +1,323 @@
+/**
+ * 3D driver-view renderer for the practice sim. It does NOT run the game; it
+ * reads the same GameState the 2D view uses and draws it in Three.js from the
+ * red alliance zone (driver's eye), so practice matches a real match view.
+ *
+ * Coordinate mapping: field (fx, fy) in inches -> world (x, z) centered on the
+ * field (x = fx-72, z = fy-72), world +y is up. Engine heading h (field-plane
+ * angle) -> mesh yaw = -h, so a mesh's local +x points along the field heading.
+ */
+import * as THREE from "three";
+import type { GameState } from "@/lib/practice/engine";
+import { TIP_ANIM } from "@/lib/practice/engine";
+import type { BotSpec } from "@/lib/practice/bots";
+import {
+  FIELD,
+  HIVES,
+  HIVE_CELL_OFFSET,
+  AFRAME_LEGS,
+  FLOWERS,
+  ROBOT_SIZE,
+} from "@/lib/practice/field";
+import { drawFieldStatic } from "./render";
+
+const wx = (fx: number) => fx - FIELD / 2;
+const wz = (fy: number) => fy - FIELD / 2;
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+export class Renderer3D {
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private robot: THREE.Group;
+  private turret: THREE.Group;
+  private hiveGroups: THREE.Group[] = [];
+  private pieceMeshes: THREE.Mesh[] = [];
+  private projMeshes: THREE.Mesh[] = [];
+  private pollenGeo: THREE.SphereGeometry;
+  private nectarGeo: THREE.SphereGeometry;
+  private pollenMat: THREE.MeshStandardMaterial;
+  private nectarMat: THREE.MeshStandardMaterial;
+  private bot: BotSpec;
+  private container: HTMLElement;
+
+  constructor(container: HTMLElement, bot: BotSpec) {
+    this.container = container;
+    this.bot = bot;
+    const w = container.clientWidth || 640;
+    const h = container.clientHeight || 480;
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setSize(w, h);
+    this.renderer.shadowMap.enabled = true;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0a0e17);
+    this.scene.fog = new THREE.Fog(0x0a0e17, 220, 400);
+
+    this.camera = new THREE.PerspectiveCamera(56, w / h, 1, 1200);
+    this.setDriverCamera();
+
+    // Lights
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const key = new THREE.DirectionalLight(0xffffff, 1.0);
+    key.position.set(-40, 120, 60);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.left = -120;
+    key.shadow.camera.right = 120;
+    key.shadow.camera.top = 120;
+    key.shadow.camera.bottom = -120;
+    key.shadow.camera.far = 400;
+    this.scene.add(key);
+
+    this.buildFloor();
+    this.buildWalls();
+    this.buildHives();
+    this.buildFlowers();
+    this.robot = this.buildRobot(bot);
+    this.turret = this.robot.getObjectByName("turret") as THREE.Group;
+    this.scene.add(this.robot);
+
+    // piece / projectile pools
+    this.pollenGeo = new THREE.SphereGeometry(1.4, 12, 10);
+    this.nectarGeo = new THREE.SphereGeometry(1.8, 12, 10);
+    this.pollenMat = new THREE.MeshStandardMaterial({ color: 0xf2d04b, roughness: 0.5 });
+    this.nectarMat = new THREE.MeshStandardMaterial({ color: 0xef6f6c, roughness: 0.5 });
+  }
+
+  /** Camera in the RED alliance zone (behind the left wall), driver eye height. */
+  private setDriverCamera() {
+    this.camera.position.set(-(FIELD / 2) - 40, 64, 0);
+    this.camera.lookAt(26, -4, 0);
+  }
+
+  private buildFloor() {
+    const cv = document.createElement("canvas");
+    cv.width = 1024;
+    cv.height = 1024;
+    const ctx = cv.getContext("2d")!;
+    drawFieldStatic(ctx, 1024);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.anisotropy = 4;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const geo = new THREE.PlaneGeometry(FIELD, FIELD);
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+    const floor = new THREE.Mesh(geo, mat);
+    floor.rotation.x = -Math.PI / 2;
+    // align texture: field x -> world x, field y -> world z
+    floor.rotation.z = Math.PI;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+  }
+
+  private buildWalls() {
+    const hH = 10;
+    const t = 2;
+    const add = (x: number, z: number, w: number, d: number, color: number) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, hH, d),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.6 }),
+      );
+      m.position.set(x, hH / 2, z);
+      this.scene.add(m);
+    };
+    const half = FIELD / 2;
+    add(-half, 0, t, FIELD, 0xef6f6c); // left = red
+    add(half, 0, t, FIELD, 0x5296ff); // right = blue
+    add(0, -half, FIELD, t, 0x3a3f49); // top
+    add(0, half, FIELD, t, 0x3a3f49); // bottom
+  }
+
+  private buildHives() {
+    // A-frame legs converging up to the pivot height
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x8890a0, roughness: 0.5, metalness: 0.3 });
+    const apex = new THREE.Vector3(0, 44, 0);
+    for (const leg of AFRAME_LEGS) {
+      const base = new THREE.Vector3(wx(leg.x), 0, wz(leg.y));
+      const mid = base.clone().lerp(apex, 0.5);
+      const len = base.distanceTo(apex);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, len, 8), legMat);
+      cyl.position.copy(mid);
+      cyl.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        apex.clone().sub(base).normalize(),
+      );
+      this.scene.add(cyl);
+    }
+    // crossbar
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(HIVES[1].x - HIVES[0].x + 6, 3, 4), legMat);
+    bar.position.set(0, 44, 0);
+    this.scene.add(bar);
+
+    HIVES.forEach((h, i) => {
+      const allianceColor = i === 0 ? 0xef6f6c : 0x5296ff;
+      const g = new THREE.Group();
+      g.position.set(wx(h.x), 44, 0);
+      // two cells offset along z (field y)
+      for (const sgn of [-1, 1]) {
+        const cell = new THREE.Group();
+        const frame = new THREE.Mesh(
+          new THREE.BoxGeometry(20, 14, 12),
+          new THREE.MeshStandardMaterial({ color: allianceColor, roughness: 0.5, transparent: true, opacity: 0.55 }),
+        );
+        const inner = new THREE.Mesh(
+          new THREE.BoxGeometry(16, 13, 9),
+          new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.6 }),
+        );
+        inner.position.y = 0.5;
+        cell.add(frame, inner);
+        cell.position.set(0, 0, sgn * HIVE_CELL_OFFSET);
+        cell.name = sgn < 0 ? "cellNeg" : "cellPos";
+        g.add(cell);
+      }
+      this.hiveGroups.push(g);
+      this.scene.add(g);
+    });
+  }
+
+  private buildFlowers() {
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3f7d4a, roughness: 0.7 });
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x6fc37f, roughness: 0.6 });
+    for (const fl of FLOWERS) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 21.5, 10), stemMat);
+      pole.position.set(wx(fl.x), 21.5 / 2, wz(fl.y));
+      this.scene.add(pole);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.9, 8, 16), ringMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(wx(fl.x), 21.5, wz(fl.y));
+      this.scene.add(ring);
+    }
+  }
+
+  private buildRobot(bot: BotSpec): THREE.Group {
+    const g = new THREE.Group();
+    const fw = bot.footprint?.w ?? ROBOT_SIZE;
+    const fh = bot.footprint?.h ?? ROBOT_SIZE;
+    const chassis = new THREE.Mesh(
+      new THREE.BoxGeometry(fw, 13, fh),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(bot.color), roughness: 0.5, metalness: 0.2 }),
+    );
+    chassis.position.y = 7;
+    chassis.castShadow = true;
+    g.add(chassis);
+    // front indicator (local +x)
+    const front = new THREE.Mesh(
+      new THREE.BoxGeometry(2, 3, fh * 0.7),
+      new THREE.MeshStandardMaterial({ color: 0x0b0f18 }),
+    );
+    front.position.set(fw / 2, 11, 0);
+    g.add(front);
+    // turret (rotates independently) with a barrel along local +x
+    const turret = new THREE.Group();
+    turret.name = "turret";
+    turret.position.y = 14;
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(4, 4, 3, 16),
+      new THREE.MeshStandardMaterial({ color: 0x11151f, roughness: 0.6 }),
+    );
+    turret.add(base);
+    const barrel = new THREE.Mesh(
+      new THREE.BoxGeometry(12, 2.4, 2.4),
+      new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x114b44 }),
+    );
+    barrel.name = "barrel";
+    barrel.position.set(7, 0, 0);
+    turret.add(barrel);
+    g.add(turret);
+    if (!bot.turret) turret.visible = false;
+    return g;
+  }
+
+  update(s: GameState) {
+    const r = s.robot;
+    this.robot.position.set(wx(r.x), 0, wz(r.y));
+    this.robot.rotation.y = -r.heading;
+
+    if (this.bot.turret) {
+      // turret is a child of the robot (rotation.y = -heading already applied),
+      // so set its local yaw to the absolute turret angle minus the chassis yaw.
+      this.turret.rotation.y = -s.turretAngle - this.robot.rotation.y;
+      const barrel = this.turret.getObjectByName("barrel") as THREE.Mesh;
+      const mat = barrel.material as THREE.MeshStandardMaterial;
+      mat.color.set(s.turretLocked ? 0x2dd4bf : 0x97a2b8);
+      mat.emissive.set(s.turretLocked ? 0x114b44 : 0x1a1d22);
+    }
+
+    // hives: tilt so the up cell rises; animate on tip
+    this.hiveGroups.forEach((g, i) => {
+      const target = s.hiveFlip[i] === 0 ? 0.46 : -0.46;
+      const anim = s.hiveAnim[i];
+      const t = anim > 0 ? 1 - anim / TIP_ANIM : 1;
+      g.rotation.x = lerp(g.rotation.x, target, 0.2 + 0.5 * (1 - t));
+    });
+
+    // pieces
+    for (let i = 0; i < s.pieces.length; i++) {
+      let m = this.pieceMeshes[i];
+      const p = s.pieces[i];
+      const geo = p.kind === "pollen" ? this.pollenGeo : this.nectarGeo;
+      const mat = p.kind === "pollen" ? this.pollenMat : this.nectarMat;
+      if (!m) {
+        m = new THREE.Mesh(geo, mat);
+        m.castShadow = true;
+        this.pieceMeshes[i] = m;
+        this.scene.add(m);
+      }
+      m.geometry = geo;
+      m.material = mat;
+      m.visible = true;
+      const rad = p.kind === "pollen" ? 1.4 : 1.8;
+      m.position.set(wx(p.x), rad, wz(p.y));
+    }
+    for (let i = s.pieces.length; i < this.pieceMeshes.length; i++) this.pieceMeshes[i].visible = false;
+
+    // projectiles (arc height from ttl)
+    for (let i = 0; i < s.projectiles.length; i++) {
+      let m = this.projMeshes[i];
+      const pr = s.projectiles[i];
+      const mat = pr.kind === "pollen" ? this.pollenMat : this.nectarMat;
+      const geo = pr.kind === "pollen" ? this.pollenGeo : this.nectarGeo;
+      if (!m) {
+        m = new THREE.Mesh(geo, mat);
+        this.projMeshes[i] = m;
+        this.scene.add(m);
+      }
+      m.geometry = geo;
+      m.material = mat;
+      m.visible = true;
+      const prog = pr.maxTtl > 0 ? 1 - pr.ttl / pr.maxTtl : 0;
+      const height = 16 + Math.sin(prog * Math.PI) * 34; // arc up toward the hive
+      m.position.set(wx(pr.x), height, wz(pr.y));
+    }
+    for (let i = s.projectiles.length; i < this.projMeshes.length; i++) this.projMeshes[i].visible = false;
+  }
+
+  render() {
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  resize() {
+    const w = this.container.clientWidth || 640;
+    const h = this.container.clientHeight || 480;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+
+  dispose() {
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+      else if (mat) mat.dispose();
+    });
+  }
+}

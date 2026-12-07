@@ -36,6 +36,7 @@ import {
 import { DEFAULT_THRESHOLDS } from "@/lib/scoring";
 import { SectionTitle, InfoTip } from "@/components/ui";
 import { draw } from "./render";
+import type { Renderer3D } from "./three-field";
 
 type Mode = "roster" | "custom" | "profile";
 
@@ -79,6 +80,7 @@ export default function PracticeSim() {
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<Hud | null>(null);
   const [done, setDone] = useState<Hud | null>(null);
+  const [view, setView] = useState<"2d" | "3d">("3d");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<GameState | null>(null);
@@ -89,10 +91,17 @@ export default function PracticeSim() {
   const touchRef = useRef({ dx: 0, dy: 0, ax: 0, ay: 0, aimActive: false, shoot: false, deposit: false });
   const pausedRef = useRef(false);
   const hudTick = useRef(0);
+  const threeRef = useRef<HTMLDivElement | null>(null);
+  const r3dRef = useRef<Renderer3D | null>(null);
+  const viewRef = useRef<"2d" | "3d">("3d");
 
   useEffect(() => {
     pausedRef.current = paused;
   }, [paused]);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
 
   useEffect(() => {
     setIsTouch(typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
@@ -173,22 +182,33 @@ export default function PracticeSim() {
   const loop = useCallback(
     (now: number) => {
       const g = gameRef.current;
-      const canvas = canvasRef.current;
-      if (!g || !canvas) return;
+      if (!g) return;
       const dt = Math.min(0.05, (now - lastRef.current) / 1000 || 0);
       lastRef.current = now;
+      const is3d = viewRef.current === "3d";
 
       if (!pausedRef.current && g.phase !== "done" && g.phase !== "pre") {
-        const input = g.phase === "auto" ? autoController(g) : readInput();
+        let input = g.phase === "auto" ? autoController(g) : readInput();
+        // In the driver (3D) view the camera faces across the field, so remap
+        // the stick: "forward" drives away from the driver, "right" to their right.
+        if (is3d && g.phase !== "auto") {
+          input = { ...input, fwd: -input.strafe, strafe: input.fwd, aimHeading: null };
+        }
         step(g, input, dt);
       }
 
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        const px = canvas.width / (window.devicePixelRatio || 1);
-        ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
-        ctx.clearRect(0, 0, px, px);
-        draw(ctx, g, px);
+      if (is3d && r3dRef.current) {
+        r3dRef.current.update(g);
+        r3dRef.current.render();
+      } else {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext("2d");
+        if (canvas && ctx) {
+          const px = canvas.width / (window.devicePixelRatio || 1);
+          ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
+          ctx.clearRect(0, 0, px, px);
+          draw(ctx, g, px);
+        }
       }
 
       hudTick.current++;
@@ -247,6 +267,27 @@ export default function PracticeSim() {
       rafRef.current = requestAnimationFrame(loop);
     });
   }, [activeBot, loop]);
+
+  // 3D driver-view renderer lifecycle (lazy-loaded so 2D doesn't pay for Three)
+  useEffect(() => {
+    if (screen !== "play" || view !== "3d") return;
+    let disposed = false;
+    import("./three-field")
+      .then(({ Renderer3D }) => {
+        if (disposed || !threeRef.current) return;
+        const bot = gameRef.current?.bot ?? activeBot();
+        r3dRef.current = new Renderer3D(threeRef.current, bot);
+      })
+      .catch(() => {});
+    const onResize = () => r3dRef.current?.resize();
+    window.addEventListener("resize", onResize);
+    return () => {
+      disposed = true;
+      window.removeEventListener("resize", onResize);
+      r3dRef.current?.dispose();
+      r3dRef.current = null;
+    };
+  }, [screen, view, activeBot]);
 
   // keyboard
   useEffect(() => {
@@ -311,24 +352,46 @@ export default function PracticeSim() {
 
   return (
     <div className="space-y-4">
+      {/* View toggle */}
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-[var(--text-faint)]">View</span>
+        <div className="flex gap-1 rounded-lg border p-0.5" style={{ background: "var(--bg-elev)" }}>
+          <ViewBtn active={view === "3d"} onClick={() => setView("3d")}>Driver (3D)</ViewBtn>
+          <ViewBtn active={view === "2d"} onClick={() => setView("2d")}>Top-down (2D)</ViewBtn>
+        </div>
+        {view === "3d" && (
+          <span className="text-[11px] text-[var(--text-faint)]">
+            Camera is in your alliance zone. Push forward to drive across the field.
+          </span>
+        )}
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
         {/* Field */}
         <div className="relative">
-          <canvas
-            ref={canvasRef}
-            className="w-full touch-none rounded-xl border"
-            style={{ aspectRatio: "1 / 1", background: "#0a0e17", maxWidth: 620 }}
-            onMouseMove={(e) => {
-              const p = toField(e);
-              mouseRef.current.x = p.x;
-              mouseRef.current.y = p.y;
-              mouseRef.current.active = true;
-            }}
-            onMouseLeave={() => (mouseRef.current.active = false)}
-            onMouseDown={() => (mouseRef.current.down = true)}
-            onMouseUp={() => (mouseRef.current.down = false)}
-            onContextMenu={(e) => e.preventDefault()}
-          />
+          {view === "3d" ? (
+            <div
+              ref={threeRef}
+              className="w-full touch-none overflow-hidden rounded-xl border"
+              style={{ aspectRatio: "4 / 3", background: "#0a0e17", maxWidth: 720 }}
+            />
+          ) : (
+            <canvas
+              ref={canvasRef}
+              className="w-full touch-none rounded-xl border"
+              style={{ aspectRatio: "1 / 1", background: "#0a0e17", maxWidth: 620 }}
+              onMouseMove={(e) => {
+                const p = toField(e);
+                mouseRef.current.x = p.x;
+                mouseRef.current.y = p.y;
+                mouseRef.current.active = true;
+              }}
+              onMouseLeave={() => (mouseRef.current.active = false)}
+              onMouseDown={() => (mouseRef.current.down = true)}
+              onMouseUp={() => (mouseRef.current.down = false)}
+              onContextMenu={(e) => e.preventDefault()}
+            />
+          )}
 
           {/* Phase banner */}
           {hud && hud.phase !== "done" && (
@@ -693,6 +756,18 @@ function Tab({ active, onClick, children }: { active: boolean; onClick: () => vo
       onClick={onClick}
       className="rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
       style={active ? { background: "var(--accent-soft)", color: "var(--accent)" } : { color: "var(--text-dim)" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ViewBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className="rounded-md px-2.5 py-1 text-xs font-semibold transition-colors"
+      style={active ? { background: "var(--accent)", color: "var(--on-accent)" } : { color: "var(--text-dim)" }}
     >
       {children}
     </button>
