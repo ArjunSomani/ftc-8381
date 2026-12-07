@@ -27,25 +27,39 @@ export interface ProfileInputs {
   hasShooter: boolean;
   /** Reliable shooting range to the hive, feet. */
   shooterRangeFt: number;
-  /** Make rate at that range, percent (how often a shot scores). */
+  /** POLLEN make rate at that range, percent. */
   accuracyPct: number;
+  /** NECTAR make rate, percent (nectar is usually a bit worse). */
+  nectarAccuracyPct: number;
   /** Shots per second. */
   fireRate: number;
+  /** Auto-aiming turret (shooter aims itself at the hive, like 8381's). */
+  hasTurret: boolean;
+  /** Turret swing, total degrees off the robot's rear (8381 is ~90). */
+  turretArcDeg: number;
 }
 
+/**
+ * Pre-filled with team 8381's real robot: mecanum drive, 3-tier rubber-band
+ * intake (POLLEN + NECTAR), dual-flywheel under-shooter on a ~90-degree
+ * auto-aiming turret, scoring only into the hives. Tweak with real measurements.
+ */
 export const DEFAULT_PROFILE: ProfileInputs = {
   name: "Team 8381",
-  footprintW: 17,
+  footprintW: 16,
   footprintL: 17,
-  topSpeedFps: 4.5,
-  timeToFullSpeed: 0.6,
-  turn180Time: 0.9,
-  intakeCycle: 1.0,
-  capacity: 3,
+  topSpeedFps: 5,
+  timeToFullSpeed: 0.5,
+  turn180Time: 0.8,
+  intakeCycle: 0.5,
+  capacity: 4,
   hasShooter: true,
-  shooterRangeFt: 6,
-  accuracyPct: 80,
-  fireRate: 1.4,
+  shooterRangeFt: 12,
+  accuracyPct: 90,
+  nectarAccuracyPct: 70,
+  fireRate: 2,
+  hasTurret: true,
+  turretArcDeg: 90,
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -93,6 +107,14 @@ export function buildProfileBot(p: ProfileInputs, sprite?: string): BotSpec {
           projectileSpeed: clamp(range * 2.2, 150, 340),
         }
       : { level: 0, range: 0, spread: 0, cooldown: 0, projectileSpeed: 0 },
+    turret:
+      hasShooter && p.hasTurret
+        ? {
+            arcDeg: clamp(p.turretArcDeg, 20, 360),
+            makePollen: clamp(p.accuracyPct / 100, 0.1, 1),
+            makeNectar: clamp(p.nectarAccuracyPct / 100, 0.1, 1),
+          }
+        : undefined,
     color: "#5296ff",
     footprint: { w, h },
     sprite,

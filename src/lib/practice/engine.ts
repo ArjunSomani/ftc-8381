@@ -130,6 +130,10 @@ export interface GameState {
   justScored: boolean;
   /** Optional loaded top-down sprite for the chassis. */
   spriteImg: HTMLImageElement | null;
+  /** Absolute turret heading (radians) for rendering the barrel. */
+  turretAngle: number;
+  /** Whether the turret currently has a hive locked. */
+  turretLocked: boolean;
 }
 
 export function createGame(bot: BotSpec): GameState {
@@ -164,6 +168,8 @@ export function createGame(bot: BotSpec): GameState {
     justShot: false,
     justScored: false,
     spriteImg: null,
+    turretAngle: 0,
+    turretLocked: false,
   };
 }
 
@@ -207,6 +213,31 @@ function addFlash(s: GameState, x: number, y: number, text: string, color: strin
 
 function parkedInLoadingZone(s: GameState): boolean {
   return inRect(s.robot.x, s.robot.y, LOADING_ZONE);
+}
+
+/** Nearest hive within shooter range and within the turret's rear arc. */
+function findTurretTarget(
+  s: GameState,
+): { index: number; angle: number; dist: number } | null {
+  const b = s.bot;
+  if (!b.turret) return null;
+  const r = s.robot;
+  const back = r.heading + Math.PI;
+  const halfArc = ((b.turret.arcDeg / 2) * Math.PI) / 180;
+  let best: { index: number; angle: number; dist: number } | null = null;
+  for (let i = 0; i < HIVES.length; i++) {
+    const h = HIVES[i];
+    const d = dist(r.x, r.y, h.x, h.y);
+    if (d > b.shooter.range) continue;
+    const ang = Math.atan2(h.y - r.y, h.x - r.x);
+    let diff = ang - back;
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    if (Math.abs(diff) <= halfArc && (!best || d < best.dist)) {
+      best = { index: i, angle: ang, dist: d };
+    }
+  }
+  return best;
 }
 
 /** Advance the simulation by dt seconds under the given input. */
@@ -319,25 +350,63 @@ export function step(s: GameState, input: Input, dt: number): void {
       s.held.push(s.reloadKind);
       s.reloadKind = s.reloadKind === "pollen" ? "nectar" : "pollen";
       s.intakeTimer = b.intake.cooldown;
+    } else if (FLOWERS.some((fl) => dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad)) {
+      // Proboscis: pull POLLEN out of a flower you're up against.
+      s.held.push("pollen");
+      s.intakeTimer = b.intake.cooldown;
     }
+  }
+
+  // ---- Turret tracking (for rendering + auto-aim), updated every frame.
+  if (b.turret) {
+    const tgt = findTurretTarget(s);
+    s.turretLocked = tgt != null;
+    s.turretAngle = tgt ? tgt.angle : r.heading + Math.PI;
+  } else {
+    s.turretLocked = false;
+    s.turretAngle = r.heading;
   }
 
   // ---- Shooting
   if (input.shoot && s.shootTimer <= 0 && s.held.length > 0 && b.shooter.level > 0) {
-    const kind = s.held.pop()!;
-    const spread = ((Math.random() - 0.5) * b.shooter.spread * 2 * Math.PI) / 180;
-    const ang = r.heading + spread;
     const speed = b.shooter.projectileSpeed;
-    s.projectiles.push({
-      x: r.x + Math.cos(r.heading) * rad,
-      y: r.y + Math.sin(r.heading) * rad,
-      vx: Math.cos(ang) * speed,
-      vy: Math.sin(ang) * speed,
-      kind,
-      ttl: b.shooter.range / speed,
-    });
-    s.shootTimer = b.shooter.cooldown;
-    s.justShot = true;
+    if (b.turret) {
+      // Auto-aim turret: only fires with a hive locked; result by make-rate.
+      const tgt = findTurretTarget(s);
+      if (tgt) {
+        const kind = s.held.pop()!;
+        const make = kind === "pollen" ? b.turret.makePollen : b.turret.makeNectar;
+        const hitR = Math.atan2(HIVES[tgt.index].r, tgt.dist); // angular size of the cell
+        const ang =
+          Math.random() < make
+            ? tgt.angle + (Math.random() - 0.5) * hitR // inside the cell -> scores
+            : tgt.angle + (Math.random() < 0.5 ? -1 : 1) * (hitR * 2.4 + 0.02); // misses
+        s.projectiles.push({
+          x: r.x + Math.cos(s.turretAngle) * rad,
+          y: r.y + Math.sin(s.turretAngle) * rad,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          kind,
+          ttl: (tgt.dist + 12) / speed,
+        });
+        s.shootTimer = b.shooter.cooldown;
+        s.justShot = true;
+      }
+    } else {
+      const kind = s.held.pop()!;
+      const spread = ((Math.random() - 0.5) * b.shooter.spread * 2 * Math.PI) / 180;
+      const ang = r.heading + spread;
+      s.projectiles.push({
+        x: r.x + Math.cos(r.heading) * rad,
+        y: r.y + Math.sin(r.heading) * rad,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        kind,
+        ttl: b.shooter.range / speed,
+      });
+      s.shootTimer = b.shooter.cooldown;
+      s.justShot = true;
+    }
   }
 
   // ---- Deposit into a flower or garden
@@ -436,16 +505,21 @@ export function autoController(s: GameState): Input {
     return { strafe: dx / d, fwd: -dy / d };
   };
   const aimAt = (tx: number, ty: number) => Math.atan2(ty - r.y, tx - r.x);
+  // A turret bot points its BACK at the hive so auto-aim can lock; a fixed
+  // shooter points its front at the hive.
+  const shootHeading = s.bot.turret
+    ? Math.atan2(r.y - hive.y, r.x - hive.x)
+    : aimAt(hive.x, hive.y);
 
-  // Phase 1: leave the left wall, line up left of the hives, then shoot.
+  // Phase 1: leave the left wall, line up near the hives, then shoot.
   const shootSpot = { x: hive.x - 30, y: hive.y };
   if (t < 22 && canShoot) {
     const d = dist(r.x, r.y, shootSpot.x, shootSpot.y);
     if (d > 6 && t < 10) {
       const mv = driveTo(shootSpot.x, shootSpot.y);
-      return { ...NO_INPUT, ...mv, aimHeading: aimAt(hive.x, hive.y) };
+      return { ...NO_INPUT, ...mv, aimHeading: shootHeading };
     }
-    return { ...NO_INPUT, aimHeading: aimAt(hive.x, hive.y), shoot: true };
+    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
   }
   if (t < 8 && !canShoot) {
     // No shooter: just drive off the wall for LEAVE.

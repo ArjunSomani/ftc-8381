@@ -56,6 +56,13 @@ export interface BotSpec {
   footprint?: { w: number; h: number };
   /** Optional top-down sprite (data URL) drawn as the chassis. */
   sprite?: string;
+  /**
+   * Auto-aiming turret (like 8381's). When present, the shooter locks onto the
+   * best hive within range and within `arcDeg` of the robot's rear, and shots
+   * score by make-rate instead of manual aim. Robot heading no longer matters
+   * for shooting, only for keeping a hive in the turret's window.
+   */
+  turret?: { arcDeg: number; makePollen: number; makeNectar: number };
 }
 
 /** Default chassis half-size when a bot has no explicit footprint (18" cube). */

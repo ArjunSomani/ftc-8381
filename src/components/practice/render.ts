@@ -204,10 +204,33 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
     ctx.fillStyle = "rgba(0,0,0,0.55)";
     ctx.fillRect(hw - 3, -hh + 3, 3, fh - 6);
   }
-  // heading barrel (always, so facing is clear even over a photo)
-  ctx.fillStyle = s.spriteImg ? "#5296ff" : "#0b0f18";
+  // heading barrel (so chassis facing is clear even over a photo / with a turret)
+  ctx.fillStyle = s.spriteImg || s.bot.turret ? "#5296ff" : "#0b0f18";
   ctx.fillRect(hw - 1, -1.5, 6, 3);
   ctx.restore();
+
+  // Turret: a base ring + a barrel that auto-tracks the hive (absolute angle).
+  if (s.bot.turret) {
+    const lockColor = s.turretLocked ? "#2dd4bf" : "#97a2b8";
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.min(hw, hh) * 0.55, 0, Math.PI * 2);
+    ctx.fillStyle = "#11151f";
+    ctx.fill();
+    ctx.strokeStyle = lockColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.rotate(s.turretAngle);
+    ctx.fillStyle = lockColor;
+    ctx.fillRect(0, -1.6, Math.max(hw, hh) + 4, 3.2);
+    if (s.turretLocked) {
+      ctx.beginPath();
+      ctx.arc(Math.max(hw, hh) + 5, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // held-pieces pips above the robot
   ctx.save();

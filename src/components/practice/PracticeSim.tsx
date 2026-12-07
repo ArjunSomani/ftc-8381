@@ -64,6 +64,8 @@ interface Hud {
   p1: boolean;
   p2: boolean;
   score: Score;
+  turret: boolean;
+  locked: boolean;
 }
 
 export default function PracticeSim() {
@@ -207,6 +209,8 @@ export default function PracticeSim() {
           p1: rp.pollinator1,
           p2: rp.pollinator2,
           score: { ...g.score },
+          turret: Boolean(g.bot.turret),
+          locked: g.turretLocked,
         };
         setHud(snap);
         if (g.phase === "done" && !done) setDone(snap);
@@ -562,11 +566,28 @@ function ProfilePanel({
           </label>
         </div>
         {profile.hasShooter && (
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Num label="Reliable range" k="shooterRangeFt" step={0.5} unit="ft" />
-            <Num label="Accuracy" k="accuracyPct" step={5} unit="%" />
-            <Num label="Fire rate" k="fireRate" step={0.1} unit="/s" />
-          </div>
+          <>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <Num label="Reliable range" k="shooterRangeFt" step={0.5} unit="ft" />
+              <Num label="POLLEN make" k="accuracyPct" step={5} unit="%" />
+              <Num label="NECTAR make" k="nectarAccuracyPct" step={5} unit="%" />
+              <Num label="Fire rate" k="fireRate" step={0.1} unit="/s" />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-4 rounded-lg border p-2.5" style={{ background: "var(--bg-sunken)" }}>
+              <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-dim)]">
+                <input type="checkbox" checked={profile.hasTurret} onChange={(e) => set("hasTurret", e.target.checked)} className="accent-[var(--accent)]" />
+                Auto-aiming turret
+                <InfoTip text="Like 8381's. The shooter aims itself at the hive, so you drive freely and just keep a hive inside the turret's window. Heading only matters for which way that window points." />
+              </label>
+              {profile.hasTurret && (
+                <label className="flex items-center gap-2 text-xs text-[var(--text-dim)]">
+                  Turret swing
+                  <input type="range" min={30} max={360} step={10} value={profile.turretArcDeg} onChange={(e) => set("turretArcDeg", Number(e.target.value))} className="accent-[var(--accent)]" />
+                  <span className="tnum w-12">{profile.turretArcDeg}°</span>
+                </label>
+              )}
+            </div>
+          </>
         )}
 
         <div className="mt-4">
@@ -702,6 +723,17 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
             {hud ? fmtClock(hud.time) : "2:30"}
           </span>
         </div>
+        {hud?.turret && (
+          <div className="mt-2 flex items-center gap-1.5 text-[11px]">
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ background: hud.locked ? "var(--good)" : "var(--text-faint)" }}
+            />
+            <span style={{ color: hud.locked ? "var(--good)" : "var(--text-faint)" }}>
+              {hud.locked ? "Turret locked, fire away" : "Turret seeking: put a hive behind you"}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="rounded-xl border p-3" style={{ background: "var(--bg-elev)" }}>

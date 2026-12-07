@@ -93,6 +93,42 @@ describe("step: shooting the hive scores cells and tips", () => {
   });
 });
 
+describe("turret auto-aim", () => {
+  const turretBot: BotSpec = {
+    ...testBot,
+    id: "turret",
+    turret: { arcDeg: 90, makePollen: 1, makeNectar: 1 },
+  };
+  const SHOOT_ANY: Input = { fwd: 0, strafe: 0, turn: 0, aimHeading: null, shoot: true, deposit: false };
+
+  it("fires and scores when a hive is behind the robot (in the turret arc)", () => {
+    const g = createGame(turretBot);
+    g.phase = "teleop";
+    g.time = 40;
+    g.robot.x = HIVES[0].x - 40;
+    g.robot.y = HIVES[0].y;
+    g.robot.heading = Math.PI; // facing away; the back points at the hive
+    g.held = Array(8).fill("pollen");
+    for (let i = 0; i < 200 && g.held.length > 0; i++) step(g, SHOOT_ANY, 0.02);
+    expect(g.turretLocked).toBe(true);
+    expect(g.score.teleopCells + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
+  });
+
+  it("does not fire when the hive is in front (outside the rear arc)", () => {
+    const g = createGame(turretBot);
+    g.phase = "teleop";
+    g.time = 40;
+    g.robot.x = HIVES[0].x - 40;
+    g.robot.y = HIVES[0].y;
+    g.robot.heading = 0; // facing the hive; its back points away from it
+    g.held = Array(8).fill("pollen");
+    for (let i = 0; i < 60; i++) step(g, SHOOT_ANY, 0.02);
+    expect(g.turretLocked).toBe(false);
+    expect(g.score.teleopCells).toBe(0);
+    expect(g.held.length).toBe(8); // nothing fired, so nothing consumed
+  });
+});
+
 describe("step: clock and phase", () => {
   it("transitions auto -> teleop -> done and ends at 2:30", () => {
     const g = createGame(testBot);
