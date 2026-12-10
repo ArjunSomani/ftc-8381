@@ -63,4 +63,40 @@ describe("piece physics", () => {
     // and there should be roughly a cell's worth of spilled pieces on the field
     expect(g.pieces.length).toBeGreaterThanOrEqual(TIP_THRESHOLD - 2);
   });
+
+  it("transfers momentum from a rolling piece to a resting one", () => {
+    const g = createGame(bot);
+    g.phase = "teleop";
+    g.time = 40;
+    g.robot.x = 20; // keep the robot clear of the pieces
+    g.robot.y = 120;
+    // a mover heading +x straight at a resting ball just ahead of it, on open
+    // floor (y = 20 is clear of the centre hives, A-frame legs and flowers)
+    const mover = { x: 40, y: 20, kind: "pollen" as const, vx: 50, vy: 0, z: 0, vz: 0 };
+    const rest = { x: 46, y: 20, kind: "pollen" as const, vx: 0, vy: 0, z: 0, vz: 0 };
+    g.pieces = [mover, rest];
+    for (let i = 0; i < 20; i++) step(g, NOOP, 1 / 60);
+    // the struck ball must have been driven forward...
+    expect(rest.vx).toBeGreaterThan(5);
+    expect(rest.x).toBeGreaterThan(46);
+    // ...and the mover must have given up speed in the collision.
+    expect(mover.vx).toBeLessThan(50);
+  });
+
+  it("sucks a front piece into the intake rather than bouncing it off", () => {
+    const g = createGame(bot);
+    g.phase = "teleop";
+    g.time = 40;
+    g.robot.x = 72;
+    g.robot.y = 20; // open floor, clear of the centre hives
+    g.robot.heading = 0; // facing +x
+    g.held = [];
+    g.intakeTimer = 0;
+    // a ball just beyond the chassis rim, in front, inside the suction range
+    const p = { x: 72 + 14, y: 20, kind: "pollen" as const, vx: 0, vy: 0, z: 0, vz: 0 };
+    g.pieces = [p];
+    for (let i = 0; i < 60 && g.held.length === 0; i++) step(g, NOOP, 1 / 60);
+    expect(g.held.length).toBe(1);
+    expect(g.pieces.length).toBe(0);
+  });
 });

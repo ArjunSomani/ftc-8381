@@ -267,10 +267,18 @@ export class Renderer3D {
 
     // hives: tilt so the up cell rises; animate on tip
     this.hiveGroups.forEach((g, i) => {
-      const target = s.hiveFlip[i] === 0 ? 0.46 : -0.46;
+      const base = s.hiveFlip[i] === 0 ? 0.46 : -0.46;
       const anim = s.hiveAnim[i];
-      const t = anim > 0 ? 1 - anim / TIP_ANIM : 1;
-      g.rotation.x = lerp(g.rotation.x, target, 0.2 + 0.5 * (1 - t));
+      if (anim > 0) {
+        // During a tip the hive rocks past its rest angle and settles, for a
+        // physical "clunk" rather than a dead linear slide.
+        const prog = 1 - anim / TIP_ANIM; // 0 -> 1 over the tip
+        const dir = s.hiveFlip[i] === 0 ? 1 : -1;
+        const wobble = Math.sin(prog * Math.PI * 2) * (1 - prog) * 0.1 * dir;
+        g.rotation.x = lerp(g.rotation.x, base + wobble, 0.5);
+      } else {
+        g.rotation.x = lerp(g.rotation.x, base, 0.2);
+      }
       // show the elements in the up cell (cellNeg is up when flip === 0)
       const contents = s.hiveCell[i];
       const upDots = s.hiveFlip[i] === 0 ? this.hiveContent[i].neg : this.hiveContent[i].pos;

@@ -90,6 +90,12 @@ const ROLL_DAMP = 1.9; // rolling friction (per second, exponential)
 const WALL_RESTITUTION = 0.45; // energy kept bouncing off a wall
 const FLOOR_RESTITUTION = 0.35; // bounce when a falling piece lands
 const REST_SPEED = 2.2; // below this the piece is treated as settled
+const AIR_DRAG = 0.22; // light drag on airborne pieces (per second, exponential)
+const BALL_RESTITUTION = 0.5; // bounciness of piece-on-piece contacts
+const KNOCK_E = 0.35; // extra kick when the robot bumps a piece off its side
+const MIN_SHOVE = 10; // in/s nudge even a near-still robot gives a touched piece
+const SUCK_RANGE = 7; // extra reach of the front intake's pull-in zone
+const SUCK_ACCEL = 150; // in/s^2 the intake draws a piece toward the mouth
 
 export interface Projectile {
   x: number;
@@ -335,38 +341,32 @@ function deflectPiece(p: Piece, cx: number, cy: number, minD: number): void {
   }
 }
 
-/**
- * Integrate the loose pieces: falling (hive spills), rolling friction, wall and
- * obstacle bounces, piece-to-piece separation, and the robot knocking pieces
- * with its non-intake sides while collecting with its front.
- */
-function stepPieces(s: GameState, dt: number): void {
-  const r = s.robot;
-  const rad = botRadius(s.bot);
-  const cap = s.bot.intake.capacity;
-  const robotSpeed = Math.hypot(r.vx, r.vy);
-
+/** One motion sub-step: gravity, roll/air friction, wall and obstacle bounces. */
+function integratePieces(s: GameState, h: number): void {
   for (let i = 0; i < s.pieces.length; i++) {
     const p = s.pieces[i];
     const pr = pieceRadius(p);
+    const airborne = p.z > 0.5 || p.vz !== 0;
 
-    // Vertical fall (hive spills) with a floor bounce.
-    if (p.z > 0 || p.vz !== 0) {
-      p.vz -= GRAVITY * dt;
-      p.z += p.vz * dt;
+    // Vertical flight (hive spills / shot arcs) with a floor bounce.
+    if (airborne) {
+      p.vz -= GRAVITY * h;
+      p.z += p.vz * h;
       if (p.z <= 0) {
         p.z = 0;
         p.vz = Math.abs(p.vz) > REST_SPEED * 2 ? -p.vz * FLOOR_RESTITUTION : 0;
       }
     }
 
-    // In-plane roll.
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    const damp = Math.exp(-ROLL_DAMP * dt);
+    // In-plane motion. A piece in the air keeps its speed (only light air
+    // drag); one on the floor loses speed to rolling friction and settles.
+    p.x += p.vx * h;
+    p.y += p.vy * h;
+    const onFloor = p.z < 0.5 && Math.abs(p.vz) < REST_SPEED * 2;
+    const damp = Math.exp(-(onFloor ? ROLL_DAMP : AIR_DRAG) * h);
     p.vx *= damp;
     p.vy *= damp;
-    if (p.z === 0 && Math.hypot(p.vx, p.vy) < REST_SPEED) {
+    if (onFloor && Math.hypot(p.vx, p.vy) < REST_SPEED) {
       p.vx = 0;
       p.vy = 0;
     }
@@ -392,36 +392,56 @@ function stepPieces(s: GameState, dt: number): void {
     if (p.z < 6) {
       for (const leg of AFRAME_LEGS) deflectPiece(p, leg.x, leg.y, leg.r + pr);
       for (const fl of FLOWERS) deflectPiece(p, fl.x, fl.y, fl.r + pr);
-      if (p.z < 4) for (const h of HIVES) deflectPiece(p, h.x, h.y, h.r + pr);
+      if (p.z < 4) for (const h2 of HIVES) deflectPiece(p, h2.x, h2.y, h2.r + pr);
     }
   }
+}
 
-  // Light piece-to-piece separation so spills do not stack on one point.
+/** Piece-on-piece contacts: separate the overlap and trade momentum along it. */
+function collidePieces(s: GameState): void {
   for (let i = 0; i < s.pieces.length; i++) {
     for (let j = i + 1; j < s.pieces.length; j++) {
       const a = s.pieces[i];
       const b = s.pieces[j];
-      if (Math.abs(a.z - b.z) > 3) continue;
+      if (Math.abs(a.z - b.z) > 3) continue; // not at the same level
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.hypot(dx, dy);
       const min = pieceRadius(a) + pieceRadius(b);
-      if (d < min && d > 0.001) {
-        const push = (min - d) / 2;
-        const nx = dx / d;
-        const ny = dy / d;
-        a.x -= nx * push;
-        a.y -= ny * push;
-        b.x += nx * push;
-        b.y += ny * push;
+      if (d >= min || d < 0.001) continue;
+      const nx = dx / d;
+      const ny = dy / d;
+      // Push the two apart so they stop overlapping.
+      const push = (min - d) / 2;
+      a.x -= nx * push;
+      a.y -= ny * push;
+      b.x += nx * push;
+      b.y += ny * push;
+      // Trade the velocity along the contact normal (equal masses).
+      const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (vn < 0) {
+        const imp = (-(1 + BALL_RESTITUTION) * vn) / 2;
+        a.vx -= imp * nx;
+        a.vy -= imp * ny;
+        b.vx += imp * nx;
+        b.vy += imp * ny;
       }
     }
   }
+}
 
-  // Robot interaction: the front (intake) collects, every other side knocks the
-  // piece away and sends it rolling.
+/**
+ * The robot's effect on loose pieces each frame: the front cone draws pieces in
+ * and collects them; every other side knocks a piece away, transferring the
+ * robot's speed along the contact normal so a hard bump sends it flying.
+ */
+function robotPieces(s: GameState, dt: number): void {
+  const r = s.robot;
+  const rad = botRadius(s.bot);
+  const cap = s.bot.intake.capacity;
   let intakeIdx = -1;
   let intakeBest = Infinity;
+
   for (let i = 0; i < s.pieces.length; i++) {
     const p = s.pieces[i];
     if (p.z > 8) continue; // airborne, passes over the chassis
@@ -430,32 +450,71 @@ function stepPieces(s: GameState, dt: number): void {
     const dy = p.y - r.y;
     const d = Math.hypot(dx, dy) || 0.001;
     const reach = rad + pr;
-    if (d >= reach) continue;
     let ang = Math.atan2(dy, dx) - r.heading;
     while (ang > Math.PI) ang -= 2 * Math.PI;
     while (ang < -Math.PI) ang += 2 * Math.PI;
     const inFront = Math.abs(ang) < INTAKE_CONE;
-    if (inFront && s.held.length < cap) {
+    const canTake = inFront && s.held.length < cap;
+
+    // Front-cone suction: draw a nearby piece toward the intake mouth so the
+    // intake is forgiving, like real rollers pulling a ball in.
+    if (canTake && d < reach + SUCK_RANGE) {
+      const mx = r.x + Math.cos(r.heading) * reach;
+      const my = r.y + Math.sin(r.heading) * reach;
+      const tx = mx - p.x;
+      const ty = my - p.y;
+      const td = Math.hypot(tx, ty) || 0.001;
+      p.vx += (tx / td) * SUCK_ACCEL * dt;
+      p.vy += (ty / td) * SUCK_ACCEL * dt;
+    }
+
+    if (d >= reach) continue;
+
+    if (canTake) {
       if (s.intakeTimer <= 0 && d < intakeBest) {
         intakeBest = d;
         intakeIdx = i;
       }
     } else {
-      // Knock it out of the chassis and impart the robot's motion plus a shove.
+      // Knock it out of the chassis. Push it to the rim, then give it the
+      // robot's approach speed along the normal plus a small guaranteed shove,
+      // so a fast hit launches it and a gentle nudge barely moves it.
       const nx = dx / d;
       const ny = dy / d;
       p.x = r.x + nx * reach;
       p.y = r.y + ny * reach;
-      const knock = Math.max(14, robotSpeed * 1.1);
-      p.vx = r.vx * 0.5 + nx * knock * 0.5;
-      p.vy = r.vy * 0.5 + ny * knock * 0.5;
+      const vrn = r.vx * nx + r.vy * ny; // robot speed toward the piece
+      const vpn = p.vx * nx + p.vy * ny; // piece speed already along normal
+      const target = Math.max(vpn, vrn * (1 + KNOCK_E), MIN_SHOVE);
+      const add = target - vpn;
+      p.vx += add * nx;
+      p.vy += add * ny;
     }
   }
+
   if (intakeIdx >= 0) {
     s.held.push(s.pieces[intakeIdx].kind);
     s.pieces.splice(intakeIdx, 1);
     s.intakeTimer = s.bot.intake.cooldown;
   }
+}
+
+/**
+ * Integrate the loose pieces for one frame. Motion and contacts are sub-stepped
+ * so a fast piece (a hive spill, a knocked ball) cannot tunnel through an
+ * obstacle or another piece; the robot interaction runs once per frame.
+ */
+function stepPieces(s: GameState, dt: number): void {
+  let maxV = 0;
+  for (const p of s.pieces) maxV = Math.max(maxV, Math.hypot(p.vx, p.vy));
+  // Keep each sub-step's travel under ~1.2 in so nothing skips a collision.
+  const sub = Math.min(5, Math.max(1, Math.ceil((maxV * dt) / 1.2)));
+  const h = dt / sub;
+  for (let k = 0; k < sub; k++) {
+    integratePieces(s, h);
+    collidePieces(s);
+  }
+  robotPieces(s, dt);
 }
 
 /** The OWN hive within shooter range and within the turret's rear arc. */
