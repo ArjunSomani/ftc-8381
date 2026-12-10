@@ -245,8 +245,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.fillText(String(count), bx, by);
   });
 
-  // Pieces
-  for (const p of s.pieces) drawPiece(ctx, p.x, p.y, p.kind);
+  // Pieces (with a shadow + lift when airborne, so hive spills read as falling)
+  for (const p of s.pieces) drawPiece(ctx, p.x, p.y, p.kind, p.z);
 
   // Projectiles
   for (const pr of s.projectiles) {
@@ -361,10 +361,20 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
   ctx.restore();
 }
 
-function drawPiece(ctx: CanvasRenderingContext2D, x: number, y: number, kind: string) {
+function drawPiece(ctx: CanvasRenderingContext2D, x: number, y: number, kind: string, z = 0) {
   const r = kind === "pollen" ? POLLEN_RADIUS : NECTAR_RADIUS; // NECTAR (3.6") > POLLEN (2.8")
+  // When airborne, cast a shadow on the floor and lift the ball toward the viewer.
+  if (z > 0.5) {
+    const shade = Math.max(0.08, 0.32 - z * 0.004);
+    ctx.beginPath();
+    ctx.arc(x, y, r * Math.max(0.5, 1 - z * 0.006), 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(0,0,0,${shade})`;
+    ctx.fill();
+  }
+  const by = y - z * 0.4; // lift up-screen with height
+  const br = r * (1 + Math.min(0.5, z * 0.01));
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.arc(x, by, br, 0, Math.PI * 2);
   ctx.fillStyle = kind === "pollen" ? C.pollen : C.nectarRed;
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.35)";
@@ -372,7 +382,7 @@ function drawPiece(ctx: CanvasRenderingContext2D, x: number, y: number, kind: st
   ctx.stroke();
   // specular highlight so spheres read as 3D
   ctx.beginPath();
-  ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.3, 0, Math.PI * 2);
+  ctx.arc(x - br * 0.3, by - br * 0.3, br * 0.3, 0, Math.PI * 2);
   ctx.fillStyle = kind === "pollen" ? C.pollenHi : "rgba(255,255,255,0.45)";
   ctx.fill();
 }

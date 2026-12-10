@@ -301,7 +301,7 @@ export class Renderer3D {
       m.material = mat;
       m.visible = true;
       const rad = p.kind === "pollen" ? 1.4 : 1.8;
-      m.position.set(wx(p.x), rad, wz(p.y));
+      m.position.set(wx(p.x), rad + (p.z || 0), wz(p.y));
     }
     for (let i = s.pieces.length; i < this.pieceMeshes.length; i++) this.pieceMeshes[i].visible = false;
 

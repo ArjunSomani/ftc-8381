@@ -29,6 +29,8 @@ import {
   GARDEN_START_POLLEN,
   ALLIANCE_NECTAR,
   ROBOT_PRELOAD_POLLEN,
+  POLLEN_RADIUS,
+  NECTAR_RADIUS,
   inRect,
   dist,
   type SpawnPoint,
@@ -74,7 +76,20 @@ export interface Piece {
   x: number;
   y: number;
   kind: PieceKind;
+  /** In-plane roll velocity, inches/second. */
+  vx: number;
+  vy: number;
+  /** Height above the floor and vertical velocity (for hive spills falling). */
+  z: number;
+  vz: number;
 }
+
+/** Physics constants for the loose game pieces. */
+export const GRAVITY = 386; // in/s^2 (~9.8 m/s^2)
+const ROLL_DAMP = 1.9; // rolling friction (per second, exponential)
+const WALL_RESTITUTION = 0.45; // energy kept bouncing off a wall
+const FLOOR_RESTITUTION = 0.35; // bounce when a falling piece lands
+const REST_SPEED = 2.2; // below this the piece is treated as settled
 
 export interface Projectile {
   x: number;
@@ -173,7 +188,7 @@ export function createGame(bot: BotSpec): GameState {
     robot: { x: START_X, y: START_Y, heading: 0, vx: 0, vy: 0 },
     // Robots start the MATCH pre-loaded with 4 POLLEN (manual 10.3.4).
     held: Array(Math.min(ROBOT_PRELOAD_POLLEN, bot.intake.capacity)).fill("pollen") as PieceKind[],
-    pieces: FIELD_PIECES.map((p: SpawnPoint) => ({ ...p })),
+    pieces: FIELD_PIECES.map((p: SpawnPoint) => ({ ...p, vx: 0, vy: 0, z: 0, vz: 0 })),
     projectiles: [],
     // 3 NECTAR staged in each up CELL (Fig 10-2).
     hiveCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
@@ -258,30 +273,188 @@ function parkedInLoadingZone(s: GameState): boolean {
   return inRect(s.robot.x, s.robot.y, LOADING_ZONE);
 }
 
-/** A loose piece drops onto the field (missed shot / tip spill), capped. */
-function dropPiece(s: GameState, x: number, y: number, kind: PieceKind): void {
-  const cx = Math.max(6, Math.min(FIELD - 6, x));
-  const cy = Math.max(6, Math.min(FIELD - 6, y));
-  // Nudge it out of a hive footprint so it stays collectible.
-  let px = cx;
-  let py = cy;
-  for (const h of HIVES) {
-    const d = dist(px, py, h.x, h.y);
-    if (d < h.r + 4 && d > 0.001) {
-      px += ((px - h.x) / d) * (h.r + 5 - d);
-      py += ((py - h.y) / d) * (h.r + 5 - d);
-    }
-  }
-  s.pieces.push({ x: px, y: py, kind });
+const pieceRadius = (p: Piece): number => (p.kind === "pollen" ? POLLEN_RADIUS : NECTAR_RADIUS);
+
+/** The height a HIVE cell sits above the floor, so spilled pieces fall from it. */
+export const HIVE_DROP_HEIGHT = 32;
+/** Front intake arc half-angle: pieces in this cone off the nose are collected. */
+const INTAKE_CONE = 1.0; // radians (~57 deg each side)
+
+/** A loose piece enters play (missed shot / tip spill), with roll + height. */
+function dropPiece(
+  s: GameState,
+  x: number,
+  y: number,
+  kind: PieceKind,
+  vx = 0,
+  vy = 0,
+  z = 0,
+  vz = 0,
+): void {
+  const px = Math.max(3, Math.min(FIELD - 3, x));
+  const py = Math.max(3, Math.min(FIELD - 3, y));
+  s.pieces.push({ x: px, y: py, kind, vx, vy, z, vz });
   while (s.pieces.length > MAX_FIELD_PIECES) s.pieces.shift();
 }
 
-/** When a hive tips, the elements that were in the up cell spill back out. */
+/**
+ * When a hive tips, the elements that were in the up cell fall out: they drop
+ * from the cell height and scatter outward, then roll and settle on the floor.
+ */
 function spill(s: GameState, hx: number, hy: number, contents: PieceKind[]): void {
   for (const kind of contents) {
     const a = Math.random() * Math.PI * 2;
-    const r = 15 + Math.random() * 9;
-    dropPiece(s, hx + Math.cos(a) * r, hy + Math.sin(a) * r, kind);
+    const sp = 16 + Math.random() * 26; // outward roll speed
+    dropPiece(
+      s,
+      hx + Math.cos(a) * 6,
+      hy + Math.sin(a) * 6,
+      kind,
+      Math.cos(a) * sp,
+      Math.sin(a) * sp,
+      HIVE_DROP_HEIGHT,
+      12 + Math.random() * 26, // a little upward pop before gravity takes over
+    );
+  }
+}
+
+/** Push a floor piece out of a circular obstacle and reflect its velocity. */
+function deflectPiece(p: Piece, cx: number, cy: number, minD: number): void {
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  const d = Math.hypot(dx, dy);
+  if (d >= minD || d < 0.001) return;
+  const nx = dx / d;
+  const ny = dy / d;
+  p.x = cx + nx * minD;
+  p.y = cy + ny * minD;
+  const vn = p.vx * nx + p.vy * ny;
+  if (vn < 0) {
+    p.vx -= (1 + WALL_RESTITUTION) * vn * nx;
+    p.vy -= (1 + WALL_RESTITUTION) * vn * ny;
+  }
+}
+
+/**
+ * Integrate the loose pieces: falling (hive spills), rolling friction, wall and
+ * obstacle bounces, piece-to-piece separation, and the robot knocking pieces
+ * with its non-intake sides while collecting with its front.
+ */
+function stepPieces(s: GameState, dt: number): void {
+  const r = s.robot;
+  const rad = botRadius(s.bot);
+  const cap = s.bot.intake.capacity;
+  const robotSpeed = Math.hypot(r.vx, r.vy);
+
+  for (let i = 0; i < s.pieces.length; i++) {
+    const p = s.pieces[i];
+    const pr = pieceRadius(p);
+
+    // Vertical fall (hive spills) with a floor bounce.
+    if (p.z > 0 || p.vz !== 0) {
+      p.vz -= GRAVITY * dt;
+      p.z += p.vz * dt;
+      if (p.z <= 0) {
+        p.z = 0;
+        p.vz = Math.abs(p.vz) > REST_SPEED * 2 ? -p.vz * FLOOR_RESTITUTION : 0;
+      }
+    }
+
+    // In-plane roll.
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    const damp = Math.exp(-ROLL_DAMP * dt);
+    p.vx *= damp;
+    p.vy *= damp;
+    if (p.z === 0 && Math.hypot(p.vx, p.vy) < REST_SPEED) {
+      p.vx = 0;
+      p.vy = 0;
+    }
+
+    // Walls.
+    if (p.x < pr) {
+      p.x = pr;
+      p.vx = Math.abs(p.vx) * WALL_RESTITUTION;
+    } else if (p.x > FIELD - pr) {
+      p.x = FIELD - pr;
+      p.vx = -Math.abs(p.vx) * WALL_RESTITUTION;
+    }
+    if (p.y < pr) {
+      p.y = pr;
+      p.vy = Math.abs(p.vy) * WALL_RESTITUTION;
+    } else if (p.y > FIELD - pr) {
+      p.y = FIELD - pr;
+      p.vy = -Math.abs(p.vy) * WALL_RESTITUTION;
+    }
+
+    // Obstacles deflect pieces rolling on the floor (hives are overhead, so a
+    // still-airborne spill passes over them).
+    if (p.z < 6) {
+      for (const leg of AFRAME_LEGS) deflectPiece(p, leg.x, leg.y, leg.r + pr);
+      for (const fl of FLOWERS) deflectPiece(p, fl.x, fl.y, fl.r + pr);
+      if (p.z < 4) for (const h of HIVES) deflectPiece(p, h.x, h.y, h.r + pr);
+    }
+  }
+
+  // Light piece-to-piece separation so spills do not stack on one point.
+  for (let i = 0; i < s.pieces.length; i++) {
+    for (let j = i + 1; j < s.pieces.length; j++) {
+      const a = s.pieces[i];
+      const b = s.pieces[j];
+      if (Math.abs(a.z - b.z) > 3) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      const min = pieceRadius(a) + pieceRadius(b);
+      if (d < min && d > 0.001) {
+        const push = (min - d) / 2;
+        const nx = dx / d;
+        const ny = dy / d;
+        a.x -= nx * push;
+        a.y -= ny * push;
+        b.x += nx * push;
+        b.y += ny * push;
+      }
+    }
+  }
+
+  // Robot interaction: the front (intake) collects, every other side knocks the
+  // piece away and sends it rolling.
+  let intakeIdx = -1;
+  let intakeBest = Infinity;
+  for (let i = 0; i < s.pieces.length; i++) {
+    const p = s.pieces[i];
+    if (p.z > 8) continue; // airborne, passes over the chassis
+    const pr = pieceRadius(p);
+    const dx = p.x - r.x;
+    const dy = p.y - r.y;
+    const d = Math.hypot(dx, dy) || 0.001;
+    const reach = rad + pr;
+    if (d >= reach) continue;
+    let ang = Math.atan2(dy, dx) - r.heading;
+    while (ang > Math.PI) ang -= 2 * Math.PI;
+    while (ang < -Math.PI) ang += 2 * Math.PI;
+    const inFront = Math.abs(ang) < INTAKE_CONE;
+    if (inFront && s.held.length < cap) {
+      if (s.intakeTimer <= 0 && d < intakeBest) {
+        intakeBest = d;
+        intakeIdx = i;
+      }
+    } else {
+      // Knock it out of the chassis and impart the robot's motion plus a shove.
+      const nx = dx / d;
+      const ny = dy / d;
+      p.x = r.x + nx * reach;
+      p.y = r.y + ny * reach;
+      const knock = Math.max(14, robotSpeed * 1.1);
+      p.vx = r.vx * 0.5 + nx * knock * 0.5;
+      p.vy = r.vy * 0.5 + ny * knock * 0.5;
+    }
+  }
+  if (intakeIdx >= 0) {
+    s.held.push(s.pieces[intakeIdx].kind);
+    s.pieces.splice(intakeIdx, 1);
+    s.intakeTimer = s.bot.intake.cooldown;
   }
 }
 
@@ -438,24 +611,11 @@ export function step(s: GameState, input: Input, dt: number): void {
   s.intakeTimer = Math.max(0, s.intakeTimer - dt);
   s.shootTimer = Math.max(0, s.shootTimer - dt);
 
-  // ---- Intake: loose field pieces, then NECTAR from the loading zone (gated by
-  // tips), then POLLEN extracted from a flower (proboscis).
+  // ---- Intake from fixed sources: NECTAR from the loading zone (gated by tips)
+  // and POLLEN extracted from a flower (proboscis). Loose pieces on the floor are
+  // collected by the robot's front in stepPieces (and knocked by its other sides).
   if (s.intakeTimer <= 0 && s.held.length < b.intake.capacity) {
-    let picked = -1;
-    let best = b.intake.range;
-    for (let i = 0; i < s.pieces.length; i++) {
-      const p = s.pieces[i];
-      const d = dist(r.x, r.y, p.x, p.y);
-      if (d <= best) {
-        best = d;
-        picked = i;
-      }
-    }
-    if (picked >= 0) {
-      s.held.push(s.pieces[picked].kind);
-      s.pieces.splice(picked, 1);
-      s.intakeTimer = b.intake.cooldown;
-    } else if (inRect(r.x, r.y, LOADING_ZONE) && s.nectarEntered < nectarAvailable(s)) {
+    if (inRect(r.x, r.y, LOADING_ZONE) && s.nectarEntered < nectarAvailable(s)) {
       // Human player feeds the next available NECTAR through the loading zone.
       s.held.push("nectar");
       s.nectarEntered += 1;
@@ -571,16 +731,20 @@ export function step(s: GameState, input: Input, dt: number): void {
       s.projectiles.splice(i, 1);
       continue;
     }
-    // Missed or fell short: the piece drops onto the field to be re-collected.
+    // Missed or fell short: the piece drops onto the field carrying some of its
+    // speed, so it rolls on landing instead of teleporting to a stop.
     if (p.ttl <= 0) {
-      dropPiece(s, p.x, p.y, p.kind);
+      dropPiece(s, p.x, p.y, p.kind, p.vx * 0.22, p.vy * 0.22, 6, -4);
       s.projectiles.splice(i, 1);
     } else if (p.x < 0 || p.x > FIELD || p.y < 0 || p.y > FIELD) {
       // bounced off the wall back onto the field
-      dropPiece(s, Math.max(8, Math.min(FIELD - 8, p.x)), Math.max(8, Math.min(FIELD - 8, p.y)), p.kind);
+      dropPiece(s, p.x, p.y, p.kind, -p.vx * 0.3, -p.vy * 0.3, 6, 0);
       s.projectiles.splice(i, 1);
     }
   }
+
+  // ---- Loose-piece physics (falling spills, rolling, robot knock + intake)
+  stepPieces(s, dt);
 
   // ---- Tip animations
   for (let i = 0; i < s.hiveAnim.length; i++) s.hiveAnim[i] = Math.max(0, s.hiveAnim[i] - dt);
@@ -633,25 +797,45 @@ export function autoController(s: GameState): Input {
     ? Math.atan2(r.y - hive.y, r.x - hive.x)
     : aimAt(hive.x, hive.y);
 
-  // Phase 1: leave the left wall, line up near the hive, then shoot.
+  const parkX = LOADING_ZONE.x + LOADING_ZONE.w / 2;
+  const parkY = LOADING_ZONE.y + LOADING_ZONE.h / 2;
   const shootSpot = { x: hive.x - 30, y: hive.y };
-  if (t < 22 && canShoot) {
-    const d = dist(r.x, r.y, shootSpot.x, shootSpot.y);
-    if (d > 6 && t < 10) {
-      const mv = driveTo(shootSpot.x, shootSpot.y);
-      return { ...NO_INPUT, ...mv, aimHeading: shootHeading };
+
+  // Last 6 seconds of AUTO: head back and PARK in the loading zone.
+  if (t >= AUTO_SECONDS - 6) {
+    if (dist(r.x, r.y, parkX, parkY) > 3) return { ...NO_INPUT, ...driveTo(parkX, parkY) };
+    return NO_INPUT;
+  }
+
+  // No shooter: leave the wall, then idle until the park phase.
+  if (!canShoot) {
+    if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 6) {
+      return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y) };
+    }
+    return NO_INPUT;
+  }
+
+  // Have ammo: get within range and shoot the hive (the turret auto-aims).
+  if (s.held.length > 0) {
+    if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 7) {
+      return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y), aimHeading: shootHeading };
     }
     return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
   }
-  if (t < 8 && !canShoot) {
-    // No shooter: just drive off the wall (toward field center) for LEAVE.
-    return { ...NO_INPUT, ...driveTo(r.x + 40, r.y) };
+
+  // Out of ammo: drive to the nearest FLOWER and let the proboscis refill POLLEN
+  // (step() extracts when the robot is up against a flower), then resume shooting.
+  // This keeps the robot busy for the whole AUTO instead of sitting idle.
+  let fi = 0;
+  let fbest = Infinity;
+  for (let i = 0; i < FLOWERS.length; i++) {
+    if (s.flowerPollen[i] <= 0) continue;
+    const d = dist(r.x, r.y, FLOWERS[i].x, FLOWERS[i].y);
+    if (d < fbest) {
+      fbest = d;
+      fi = i;
+    }
   }
-  // Final phase: return to the loading zone and park.
-  const px = LOADING_ZONE.x + LOADING_ZONE.w / 2;
-  const py = LOADING_ZONE.y + LOADING_ZONE.h / 2;
-  if (dist(r.x, r.y, px, py) > 4) {
-    return { ...NO_INPUT, ...driveTo(px, py) };
-  }
-  return NO_INPUT;
+  if (fbest === Infinity) return NO_INPUT; // no pollen left anywhere
+  return { ...NO_INPUT, ...driveTo(FLOWERS[fi].x, FLOWERS[fi].y) };
 }

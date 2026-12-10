@@ -209,8 +209,17 @@ export default function PracticeSim() {
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext("2d");
         if (canvas && ctx) {
-          const px = canvas.width / (window.devicePixelRatio || 1);
-          ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
+          // Self-heal the backing-store size to the element's CSS size. The 2D
+          // canvas only mounts when its view is active, so a one-time sizing can
+          // miss it; keeping it in sync here avoids a cropped/zoomed field.
+          const dpr = window.devicePixelRatio || 1;
+          const cssW = Math.round((canvas.clientWidth || 540) * dpr);
+          if (cssW > 0 && canvas.width !== cssW) {
+            canvas.width = cssW;
+            canvas.height = cssW;
+          }
+          const px = canvas.width / dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, px, px);
           draw(ctx, g, px);
         }
