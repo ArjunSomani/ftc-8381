@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createGame, step, type Input } from "./engine";
-import { HIVES, TIP_THRESHOLD } from "./field";
+import { HIVES, FLOWERS, TIP_THRESHOLD } from "./field";
 import type { BotSpec } from "./bots";
 
 const bot: BotSpec = {
@@ -81,6 +81,39 @@ describe("piece physics", () => {
     expect(rest.x).toBeGreaterThan(46);
     // ...and the mover must have given up speed in the collision.
     expect(mover.vx).toBeLessThan(50);
+  });
+
+  it("cannot drive the chassis through a flower pole", () => {
+    const g = createGame(bot);
+    g.phase = "teleop";
+    g.time = 40;
+    const pole = FLOWERS[3]; // (7, 96), out in the open near the left wall
+    // start just inside the field, heading straight at the pole, and slam it
+    g.robot.x = 40;
+    g.robot.y = pole.y;
+    g.robot.heading = Math.PI; // facing -x, toward the pole
+    const DRIVE: Input = { ...NOOP, fwd: 1 };
+    for (let i = 0; i < 180; i++) step(g, DRIVE, 1 / 60);
+    // the 18" chassis (half 9) plus the pole radius must keep the centre clear;
+    // it must never have crossed to the far side of the pole.
+    const clear = 9 + pole.r;
+    expect(g.robot.x).toBeGreaterThan(pole.x + clear - 0.5);
+  });
+
+  it("keeps a rotated chassis inside the perimeter wall (no corner poke-through)", () => {
+    const g = createGame(bot);
+    g.phase = "teleop";
+    g.time = 40;
+    g.robot.x = 100;
+    g.robot.y = 100;
+    g.robot.heading = Math.PI / 4; // 45deg, so the corners reach farthest
+    const DRIVE: Input = { ...NOOP, fwd: 1, strafe: 1 }; // drive toward +x/+y corner
+    for (let i = 0; i < 240; i++) step(g, DRIVE, 1 / 60);
+    // At 45deg the box half-extent on each axis is 9*cos45 + 9*sin45 ~= 12.73,
+    // so the centre must stop that far from the wall, not at a 9" circle radius.
+    const ext = 9 * Math.SQRT1_2 + 9 * Math.SQRT1_2;
+    expect(g.robot.x).toBeLessThanOrEqual(144 - ext + 0.5);
+    expect(g.robot.y).toBeLessThanOrEqual(144 - ext + 0.5);
   });
 
   it("sucks a front piece into the intake rather than bouncing it off", () => {

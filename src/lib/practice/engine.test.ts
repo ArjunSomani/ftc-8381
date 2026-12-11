@@ -39,11 +39,20 @@ describe("totalScore", () => {
       garden: 5,
       teleopPark: PTS.park,
     };
-    const t = totalScore(s);
-    expect(t.auto).toBe(3 + 5 + 20); // 28, CELL contents do not score in AUTO
-    expect(t.teleop).toBe(2 * 20 + 3 * 2 + 4 * 2 + 5 + 5 + 5); // 69
-    expect(t.total).toBe(97);
-    expect(t.tips).toBe(3);
+    // End-of-match assessment (final = true): the full tally banks in.
+    const f = totalScore(s, true);
+    expect(f.auto).toBe(3 + 5 + 20); // 28, CELL contents do not score in AUTO
+    expect(f.teleop).toBe(2 * 20 + 3 * 2 + 4 * 2 + 5 + 5 + 5); // 69
+    expect(f.total).toBe(97);
+    expect(f.tips).toBe(3);
+
+    // During play (final = false): CELL / FLOWER / GARDEN / bottom-NECTAR /
+    // TELEOP PARK are only assessed at the buzzer, so the banked teleop is just
+    // the live HIVE TIPS, while `projected` still shows the if-buzzer-now total.
+    const live = totalScore(s, false);
+    expect(live.teleop).toBe(2 * 20); // only teleop tips are banked live
+    expect(live.total).toBe(28 + 40); // auto + banked teleop tips
+    expect(live.projected).toBe(97); // same as the final total
   });
 });
 

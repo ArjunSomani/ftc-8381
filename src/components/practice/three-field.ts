@@ -36,6 +36,8 @@ export class Renderer3D {
   private hiveContent: { neg: THREE.Mesh[]; pos: THREE.Mesh[] }[] = [];
   private pieceMeshes: THREE.Mesh[] = [];
   private projMeshes: THREE.Mesh[] = [];
+  /** Up to 4 POLLEN balls staged in each FLOWER's base, toggled by live count. */
+  private flowerPollen: THREE.Mesh[][] = [];
   private pollenGeo: THREE.SphereGeometry;
   private nectarGeo: THREE.SphereGeometry;
   private pollenMat: THREE.MeshStandardMaterial;
@@ -200,14 +202,40 @@ export class Renderer3D {
   private buildFlowers() {
     const stemMat = new THREE.MeshStandardMaterial({ color: 0x3f7d4a, roughness: 0.7 });
     const ringMat = new THREE.MeshStandardMaterial({ color: 0x6fc37f, roughness: 0.6 });
+    const cupMat = new THREE.MeshStandardMaterial({ color: 0x2e6b3b, roughness: 0.7, side: THREE.DoubleSide });
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x24402b, roughness: 0.8 });
+    const pollenMat = new THREE.MeshStandardMaterial({ color: 0xf2d04b, roughness: 0.5 });
+    const pollenGeo = new THREE.SphereGeometry(1.4, 10, 8);
     for (const fl of FLOWERS) {
+      // stem
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 21.5, 10), stemMat);
       pole.position.set(wx(fl.x), 21.5 / 2, wz(fl.y));
+      pole.castShadow = true;
       this.scene.add(pole);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.9, 8, 16), ringMat);
+      // top opening (~4" diameter): a short open cup with a guiding rim, at 21.5"
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.0, 3, 16, 1, true), cupMat);
+      cup.position.set(wx(fl.x), 21.5 + 1, wz(fl.y));
+      this.scene.add(cup);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.5, 8, 16), ringMat);
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(wx(fl.x), 21.5, wz(fl.y));
+      ring.position.set(wx(fl.x), 21.5 + 2.5, wz(fl.y));
       this.scene.add(ring);
+      // lower ring on the floor (where POLLEN sits, retrievable by the robot)
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.8, 16), baseMat);
+      base.position.set(wx(fl.x), 0.4, wz(fl.y));
+      base.receiveShadow = true;
+      this.scene.add(base);
+      // up to 4 POLLEN resting in the base, toggled by the live count
+      const balls: THREE.Mesh[] = [];
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2;
+        const b = new THREE.Mesh(pollenGeo, pollenMat);
+        b.position.set(wx(fl.x) + Math.cos(a) * 1.3, 1.6, wz(fl.y) + Math.sin(a) * 1.3);
+        b.castShadow = true;
+        this.scene.add(b);
+        balls.push(b);
+      }
+      this.flowerPollen.push(balls);
     }
   }
 
@@ -292,6 +320,12 @@ export class Renderer3D {
       });
       downDots.forEach((d) => (d.visible = false));
     });
+
+    // flower base pollen: show as many as remain uncollected
+    for (let i = 0; i < this.flowerPollen.length; i++) {
+      const n = s.flowerPollen[i] ?? 0;
+      this.flowerPollen[i].forEach((b, k) => (b.visible = k < n));
+    }
 
     // pieces
     for (let i = 0; i < s.pieces.length; i++) {

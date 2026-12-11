@@ -58,6 +58,7 @@ interface Hud {
   auto: number;
   teleop: number;
   total: number;
+  projected: number;
   tips: number;
   held: number;
   cap: number;
@@ -227,7 +228,7 @@ export default function PracticeSim() {
 
       hudTick.current++;
       if (hudTick.current % 6 === 0) {
-        const ts = totalScore(g.score);
+        const ts = totalScore(g.score, g.phase === "done");
         const rp = rpState(g.score);
         const snap: Hud = {
           time: g.time,
@@ -235,6 +236,7 @@ export default function PracticeSim() {
           auto: ts.auto,
           teleop: ts.teleop,
           total: ts.total,
+          projected: ts.projected,
           tips: ts.tips,
           held: g.held.length,
           cap: g.bot.intake.capacity,
@@ -830,9 +832,17 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
 
       <div className="rounded-xl border p-3" style={{ background: "var(--bg-elev)" }}>
         <div className="flex items-baseline justify-between">
-          <span className="text-xs uppercase tracking-wide text-[var(--text-faint)]">Total score</span>
+          <span className="text-xs uppercase tracking-wide text-[var(--text-faint)]">
+            {hud?.phase === "done" ? "Final score" : "Banked score"}
+          </span>
           <span className="stat-figure text-3xl">{hud?.total ?? 0}</span>
         </div>
+        {hud?.phase !== "done" && (
+          <div className="mt-0.5 flex items-baseline justify-between text-xs text-[var(--text-dim)]">
+            <span>Projected at buzzer</span>
+            <span className="stat-figure text-base">{hud?.projected ?? 0}</span>
+          </div>
+        )}
         <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
           <Row label="Auto" value={hud?.auto ?? 0} />
           <Row label="Teleop" value={hud?.teleop ?? 0} />
@@ -846,6 +856,10 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
             <Mini label="Bottom-NECTAR bonus" v={s.bottomNectar} />
             <Mini label="Garden" v={s.garden} />
             <Mini label="NECTAR entered" v={`${hud?.nectarEntered ?? 0}/${hud?.nectarAvail ?? 0}`} />
+            <p className="pt-1 text-[10px] text-[var(--text-faint)]">
+              Cells, flowers, garden and park are assessed at the buzzer, so they count toward
+              Projected now and bank into the Final at the end.
+            </p>
           </div>
         )}
       </div>

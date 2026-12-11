@@ -228,20 +228,30 @@ export function createGame(bot: BotSpec): GameState {
   };
 }
 
-export function totalScore(s: Score): { auto: number; teleop: number; total: number; tips: number } {
-  // AUTO (Table 10-2 AUTO column): LEAVE, AUTO PARK, TIPS. CELL contents do NOT
-  // score in AUTO.
+export function totalScore(
+  s: Score,
+  final = false,
+): { auto: number; teleop: number; total: number; tips: number; projected: number } {
+  // Scoring is assessed per the manual's timing (Section 10.4.2):
+  //  - LEAVE and AUTO PARK at the end of AUTO, HIVE TIPS throughout -> these are
+  //    banked live as they happen.
+  //  - POLLEN/NECTAR remaining in a CELL, FLOWER elements, the bottom-NECTAR
+  //    bonus, GARDEN elements, and TELEOP PARK are all assessed only at the END
+  //    of the match. So they do NOT count toward the running score during play;
+  //    they are folded in only once the match is `final` (phase === "done").
   const auto = s.autoLeave + s.autoPark + s.autoTips * PTS.tip;
-  // TELEOP column: TIPS, CELL contents remaining, FLOWER elements, bottom-NECTAR
-  // bonus, GARDEN, TELEOP PARK.
-  const teleop =
-    s.teleopTips * PTS.tip +
+  const teleopLive = s.teleopTips * PTS.tip;
+  const endgame =
     s.cellsRemaining * PTS.cell +
     s.flowerElements * PTS.flower +
     s.bottomNectar * PTS.bottomNectar +
     s.garden * PTS.garden +
     s.teleopPark;
-  return { auto, teleop, total: auto + teleop, tips: s.autoTips + s.teleopTips };
+  const teleop = teleopLive + (final ? endgame : 0);
+  // `projected` is the score if the buzzer sounded now (live points + the
+  // end-of-match tally), shown to the driver as feedback without banking it.
+  const projected = auto + teleopLive + endgame;
+  return { auto, teleop, total: auto + teleop, tips: s.autoTips + s.teleopTips, projected };
 }
 
 export interface RpState {
@@ -277,6 +287,71 @@ function addFlash(s: GameState, x: number, y: number, text: string, color: strin
 
 function parkedInLoadingZone(s: GameState): boolean {
   return inRect(s.robot.x, s.robot.y, LOADING_ZONE);
+}
+
+type RobotState = GameState["robot"];
+
+/** The robot's footprint half-extents (inches), default 18" sizing cube. */
+function botHalf(b: BotSpec): { hw: number; hh: number } {
+  return { hw: (b.footprint?.w ?? 18) / 2, hh: (b.footprint?.h ?? 18) / 2 };
+}
+
+/**
+ * Resolve the robot (an oriented box, hw x hh, rotated to its heading) against a
+ * solid circular post at (cx, cy, radius R): push the box out of the post and
+ * kill the velocity component driving into it. Returns true if they touched.
+ */
+function solveBoxCircle(
+  r: RobotState,
+  hw: number,
+  hh: number,
+  cx: number,
+  cy: number,
+  R: number,
+): boolean {
+  const cos = Math.cos(r.heading);
+  const sin = Math.sin(r.heading);
+  // Post centre in the box's local frame (x along heading, y to its left).
+  const dx = cx - r.x;
+  const dy = cy - r.y;
+  const lx = dx * cos + dy * sin;
+  const ly = -dx * sin + dy * cos;
+  // Closest point on the box to the post centre (local frame).
+  const qx = Math.max(-hw, Math.min(hw, lx));
+  const qy = Math.max(-hh, Math.min(hh, ly));
+  let nlx = lx - qx;
+  let nly = ly - qy;
+  let d = Math.hypot(nlx, nly);
+  if (d > 0.0001) {
+    if (d >= R) return false; // no overlap
+    nlx /= d;
+    nly /= d;
+  } else {
+    // Post centre is inside the box: push out along the shallowest face.
+    const penX = hw - Math.abs(lx);
+    const penY = hh - Math.abs(ly);
+    if (penX < penY) {
+      nlx = lx >= 0 ? 1 : -1;
+      nly = 0;
+      d = -penX;
+    } else {
+      nlx = 0;
+      nly = ly >= 0 ? 1 : -1;
+      d = -penY;
+    }
+  }
+  const pen = R - d; // how deep the post is inside the box
+  // Local outward normal (from post toward the box) is -(nlx, nly).
+  const wnx = -(nlx * cos - nly * sin);
+  const wny = -(nlx * sin + nly * cos);
+  r.x += wnx * pen;
+  r.y += wny * pen;
+  const vn = r.vx * wnx + r.vy * wny;
+  if (vn < 0) {
+    r.vx -= vn * wnx;
+    r.vy -= vn * wny;
+  }
+  return true;
 }
 
 const pieceRadius = (p: Piece): number => (p.kind === "pollen" ? POLLEN_RADIUS : NECTAR_RADIUS);
@@ -554,9 +629,11 @@ function landInCell(s: GameState, kind: PieceKind): void {
     s.hiveAnim[OWN_HIVE] = TIP_ANIM;
     addFlash(s, c.x, c.y - 6, "HIVE TIP +20", "#2dd4bf");
   } else {
-    addFlash(s, c.x, c.y, "+2", "#97a2b8");
+    // A ball in the cell is worth 2 ONLY if it is still there at the buzzer
+    // (a tip spills the cell), so this is a placement, not banked points.
+    addFlash(s, c.x, c.y, `CELL ${cell.length}/${TIP_THRESHOLD}`, "#97a2b8");
   }
-  // Cell-remaining points are assessed at the end but shown as a live projection.
+  // Count of elements in the own up CELL. Assessed for points at the buzzer.
   s.score.cellsRemaining = s.hiveCell[OWN_HIVE].length;
 }
 
@@ -631,33 +708,35 @@ export function step(s: GameState, input: Input, dt: number): void {
     r.heading += input.turn * turnRate * dt;
   }
 
-  // ---- Walls
-  r.x = Math.max(rad, Math.min(FIELD - rad, r.x));
-  r.y = Math.max(rad, Math.min(FIELD - rad, r.y));
-  if (r.x <= rad || r.x >= FIELD - rad) r.vx = 0;
-  if (r.y <= rad || r.y >= FIELD - rad) r.vy = 0;
-
-  // ---- A-frame legs block the floor (the hives themselves are overhead).
-  for (const leg of AFRAME_LEGS) {
-    const d = dist(r.x, r.y, leg.x, leg.y);
-    const minD = leg.r + rad * 0.9;
-    if (d < minD && d > 0.001) {
-      const push = minD - d;
-      r.x += ((r.x - leg.x) / d) * push;
-      r.y += ((r.y - leg.y) / d) * push;
-    }
+  // ---- Walls: the robot is a rotated box, so clamp by the box's real extent
+  // along each axis. This keeps the corners inside the perimeter wall too (a
+  // circle hitbox let an angled chassis poke through).
+  const { hw, hh } = botHalf(b);
+  const ca = Math.abs(Math.cos(r.heading));
+  const sa = Math.abs(Math.sin(r.heading));
+  const ex = hw * ca + hh * sa; // half-width of the box projected on world x
+  const ey = hw * sa + hh * ca; // half-height projected on world y
+  if (r.x < ex) {
+    r.x = ex;
+    if (r.vx < 0) r.vx = 0;
+  } else if (r.x > FIELD - ex) {
+    r.x = FIELD - ex;
+    if (r.vx > 0) r.vx = 0;
+  }
+  if (r.y < ey) {
+    r.y = ey;
+    if (r.vy < 0) r.vy = 0;
+  } else if (r.y > FIELD - ey) {
+    r.y = FIELD - ey;
+    if (r.vy > 0) r.vy = 0;
   }
 
-  // ---- Flower poles are solid: push the robot out of them.
-  for (const fl of FLOWERS) {
-    const d = dist(r.x, r.y, fl.x, fl.y);
-    const minD = fl.r + rad * 0.9;
-    if (d < minD && d > 0.001) {
-      const push = minD - d;
-      r.x += ((r.x - fl.x) / d) * push;
-      r.y += ((r.y - fl.y) / d) * push;
-    }
-  }
+  // ---- Solid field posts: the four A-frame legs and the four flower poles.
+  // (The hive bodies ride overhead on the A-frame, so they are not floor
+  // obstacles.) Resolved as oriented-box-vs-circle so the chassis stops flush
+  // against a post instead of sinking into it.
+  for (const leg of AFRAME_LEGS) solveBoxCircle(r, hw, hh, leg.x, leg.y, leg.r);
+  for (const fl of FLOWERS) solveBoxCircle(r, hw, hh, fl.x, fl.y, fl.r);
 
   // ---- LEAVE (auto only): robot no longer contacting the alliance wall.
   if (s.phase === "auto" && !s.leaveLogged && r.x > START_X + LEAVE_CLEAR) {
@@ -761,9 +840,9 @@ export function step(s: GameState, input: Input, dt: number): void {
         if (hasNectar && !s.flowerBottomDone[fi]) {
           s.flowerBottomDone[fi] = true;
           s.score.bottomNectar += 1;
-          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower + PTS.bottomNectar}`, "#5296ff");
+          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n} +bottom`, "#5296ff");
         } else {
-          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n * PTS.flower}`, "#5296ff");
+          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n}`, "#5296ff");
         }
         s.held = [];
         s.justScored = true;
