@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Card, SectionTitle, Badge } from "@/components/ui";
 import TeamLink from "@/components/TeamLink";
 import {
@@ -16,13 +16,15 @@ import {
   clearAll,
   deleteMatch,
   deletePit,
+  fetchData,
+  isRemote,
   isUnlocked,
-  loadData,
+  loadPicklist,
   loadScout,
-  replaceAll,
+  replaceAllLocal,
   sampleData,
+  savePicklist,
   saveScout,
-  setPicklist as persistPicklist,
   setUnlocked,
   TEAM_PASSPHRASE,
   toCsv,
@@ -38,13 +40,55 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
   const [scout, setScout] = useState("");
   const [data, setData] = useState<ScoutingData>({ matches: [], pits: [], picklist: [] });
   const [tab, setTab] = useState<Tab>("match");
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remote = isRemote();
 
-  // Hydrate from localStorage on mount (client only).
+  // Pull the shared (or local) dataset. Keeps the device-local picklist.
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const next = await fetchData();
+      setData(next);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load scouting data.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Hydrate name + gate on mount (client only), then load data if already in.
   useEffect(() => {
-    setData(loadData());
     setScout(loadScout());
-    setUnlockedState(isUnlocked());
+    const open = isUnlocked();
+    setUnlockedState(open);
+    setData((d) => ({ ...d, picklist: loadPicklist() }));
     setReady(true);
+    if (open) void refresh();
+  }, [refresh]);
+
+  // Run a mutation then re-pull so everyone's latest entries show.
+  const mutate = useCallback(
+    async (op: () => Promise<void>) => {
+      setBusy(true);
+      try {
+        await op();
+        await refresh();
+        setError(null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Save failed.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh],
+  );
+
+  const setPicklist = useCallback((list: number[]) => {
+    savePicklist(list);
+    setData((d) => ({ ...d, picklist: list }));
   }, []);
 
   const nameOf = useMemo(() => {
@@ -60,17 +104,17 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
   if (!unlocked) {
     return (
       <Gate
+        remote={remote}
         onUnlock={(name) => {
           saveScout(name);
           setScout(name);
           setUnlocked(true);
           setUnlockedState(true);
+          void refresh();
         }}
       />
     );
   }
-
-  const update = (next: ScoutingData) => setData(next);
 
   return (
     <div className="space-y-4">
@@ -87,25 +131,38 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
               placeholder="your name"
               className="w-32 rounded-md border bg-[var(--bg)] px-2 py-1 text-sm"
             />
+            <span className="text-[11px]" style={{ color: remote ? "var(--accent)" : "var(--text-faint)" }}>
+              {busy ? "saving…" : loading ? "syncing…" : remote ? "● shared" : "● this device"}
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {remote && (
+              <button onClick={() => void refresh()} className="btn-sm" disabled={loading || busy}>
+                Refresh
+              </button>
+            )}
             <button onClick={() => downloadCsv(data)} className="btn-sm">Export CSV</button>
+            {!remote && (
+              <button
+                onClick={() => {
+                  if (data.matches.length || data.pits.length) {
+                    if (!confirm("Replace current data with sample data?")) return;
+                  }
+                  const s = sampleData(teams.map((t) => t.team));
+                  replaceAllLocal(s);
+                  setData(s);
+                }}
+                className="btn-sm"
+              >
+                Load sample
+              </button>
+            )}
             <button
               onClick={() => {
-                if (data.matches.length || data.pits.length) {
-                  if (!confirm("Replace current data with sample data?")) return;
-                }
-                update(replaceAll(sampleData(teams.map((t) => t.team))));
-              }}
-              className="btn-sm"
-            >
-              Load sample
-            </button>
-            <button
-              onClick={() => {
-                if (confirm("Delete ALL scouting data on this device? This cannot be undone.")) {
-                  update(clearAll());
-                }
+                const msg = remote
+                  ? "Delete ALL shared scouting data for the whole team? This cannot be undone."
+                  : "Delete ALL scouting data on this device? This cannot be undone.";
+                if (confirm(msg)) void mutate(() => clearAll());
               }}
               className="btn-sm text-[var(--bad,#ef6f6c)]"
             >
@@ -122,6 +179,11 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
             </button>
           </div>
         </div>
+        {error && (
+          <p className="mt-2 text-xs text-[var(--bad,#ef6f6c)]">
+            {error}
+          </p>
+        )}
       </Card>
 
       <div className="flex flex-wrap gap-1.5">
@@ -152,10 +214,10 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
         <MatchForm
           teams={teams}
           scout={scout}
-          onSave={(entry) => update(addMatch(data, entry))}
+          onSave={(entry) => void mutate(() => addMatch(entry))}
           recent={data.matches.slice(0, 8)}
           nameOf={nameOf}
-          onDelete={(id) => update(deleteMatch(data, id))}
+          onDelete={(id) => void mutate(() => deleteMatch(id))}
         />
       )}
       {tab === "pit" && (
@@ -163,19 +225,18 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
           teams={teams}
           scout={scout}
           pits={data.pits}
-          onSave={(entry) => update(upsertPit(data, entry))}
-          onDelete={(team) => update(deletePit(data, team))}
+          onSave={(entry) => void mutate(() => upsertPit(entry))}
+          onDelete={(team) => void mutate(() => deletePit(team))}
           nameOf={nameOf}
         />
       )}
-      {tab === "teams" && <TeamsTable data={data} nameOf={nameOf} onPicklist={(list) => update(persistPicklist(data, list))} />}
-      {tab === "picklist" && (
-        <Picklist data={data} nameOf={nameOf} onChange={(list) => update(persistPicklist(data, list))} />
-      )}
+      {tab === "teams" && <TeamsTable data={data} nameOf={nameOf} onPicklist={setPicklist} />}
+      {tab === "picklist" && <Picklist data={data} nameOf={nameOf} onChange={setPicklist} />}
 
       <p className="text-[11px] text-[var(--text-faint)]">
-        Data is saved in this browser only. Share it by exporting CSV, or ask to wire up the shared
-        Supabase backend so every scout&apos;s entries pool together.
+        {remote
+          ? "Match and pit entries are shared with your whole team through Supabase, so every scout sees the same pooled data. The alliance picklist is kept on this device."
+          : "Data is saved in this browser only. Export CSV to share it, or connect the Supabase backend so every scout's entries pool together."}
       </p>
       <style jsx>{`
         .btn-sm {
@@ -200,7 +261,7 @@ function summaryCount(matches: MatchEntry[]): number {
 // ---------------------------------------------------------------------------
 // Gate
 
-function Gate({ onUnlock }: { onUnlock: (name: string) => void }) {
+function Gate({ onUnlock, remote }: { onUnlock: (name: string) => void; remote: boolean }) {
   const [pass, setPass] = useState("");
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
@@ -248,8 +309,9 @@ function Gate({ onUnlock }: { onUnlock: (name: string) => void }) {
         </button>
       </form>
       <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-        This gate is a placeholder that runs in your browser. Real team-only access comes when the
-        Supabase backend is connected.
+        {remote
+          ? "Entries are shared with your whole team. The passphrase keeps casual visitors out and tags each entry with your name."
+          : "This gate runs in your browser and data stays on this device. Connect the Supabase backend to pool every scout's entries."}
       </p>
     </Card>
   );
@@ -646,8 +708,8 @@ function TeamsTable({
     return (
       <Card>
         <p className="text-sm text-[var(--text-dim)]">
-          No match data yet. Add entries on the Match tab, or hit <strong>Load sample</strong> up top
-          to see how this looks.
+          No match data yet. Add entries on the <strong>Match</strong> tab and they&apos;ll roll up
+          here.
         </p>
       </Card>
     );

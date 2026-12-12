@@ -1,26 +1,33 @@
 /**
  * Scouting storage.
  *
- * Today this is backed by the browser's localStorage, so each device keeps its
- * own copy. Every function here is the seam we swap for Supabase later: replace
- * the bodies with Supabase table reads/writes (same shapes in and out) and the
- * UI does not change. Writes are per-record so a future sync can push just the
- * new rows.
+ * When a Supabase project is configured (see supabase.ts) the match and pit
+ * entries live in shared Postgres tables, so every scout's phone/laptop sees the
+ * same pooled data. Otherwise everything falls back to this browser's
+ * localStorage, so the app still works offline or without a backend.
  *
- * All access is wrapped in try/catch: localStorage can throw (private mode,
+ * The data functions (fetchData/addMatch/upsertPit/deleteMatch/deletePit) are
+ * async because the remote path is a network call. The picklist, the scout's
+ * name, the unlock flag, CSV export and sample data stay local-only.
+ *
+ * All localStorage access is wrapped in try/catch: it can throw (private mode,
  * blocked storage) and the app must still render.
  */
-import { EMPTY_DATA, type ScoutingData, type MatchEntry, type PitEntry } from "./types";
+import { EMPTY_DATA, type ScoutingData, type MatchEntry, type PitEntry, type Drivetrain } from "./types";
+import { isRemote, sbSelect, sbInsert, sbUpsert, sbDelete } from "./supabase";
+
+export { isRemote } from "./supabase";
 
 const KEY = "ftc8381.scouting.v1";
 const SCOUT_KEY = "ftc8381.scouting.scout";
 const GATE_KEY = "ftc8381.scouting.unlocked";
+const PICK_KEY = "ftc8381.scouting.picklist";
 
 /**
- * Placeholder team passphrase for the gate. This is a CLIENT-SIDE convenience
- * only (it ships in the bundle, so it is not real security) and exists to build
- * the unlock UX now. Real enforcement arrives with Supabase: writes will be
- * gated server-side by an authenticated session / row-level security.
+ * Team passphrase for the gate. This is a CLIENT-SIDE convenience (it ships in
+ * the bundle, so it is not hard security); it keeps casual visitors out and
+ * tags each entry with a scout name. The data itself is guarded by Supabase Row
+ * Level Security. Change it here if you want a different team phrase.
  */
 export const TEAM_PASSPHRASE = "go8381";
 
@@ -29,73 +36,231 @@ const uid = (): string =>
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-export function loadData(): ScoutingData {
+/* ----------------------------------------------------- snake_case row mapping */
+
+interface MatchRow {
+  id: string;
+  scout: string;
+  team: number;
+  match: number;
+  alliance: string;
+  auto_leave: boolean;
+  auto_park: boolean;
+  auto_tips: number;
+  teleop_tips: number;
+  flowers: number;
+  garden: number;
+  teleop_park: boolean;
+  defense: boolean;
+  broke_down: boolean;
+  driving: number;
+  notes: string | null;
+  created_at: string;
+}
+
+interface PitRow {
+  team: number;
+  scout: string;
+  drivetrain: string;
+  can_pollen: boolean;
+  can_nectar: boolean;
+  can_hive_tips: boolean;
+  can_flowers: boolean;
+  can_garden: boolean;
+  auto_desc: string | null;
+  reliability: number;
+  notes: string | null;
+  created_at: string;
+}
+
+const rowToMatch = (r: MatchRow): MatchEntry => ({
+  id: r.id,
+  scout: r.scout,
+  team: r.team,
+  match: r.match,
+  alliance: r.alliance === "blue" ? "blue" : "red",
+  autoLeave: r.auto_leave,
+  autoPark: r.auto_park,
+  autoTips: r.auto_tips,
+  teleopTips: r.teleop_tips,
+  flowers: r.flowers,
+  garden: r.garden,
+  teleopPark: r.teleop_park,
+  defense: r.defense,
+  brokeDown: r.broke_down,
+  driving: r.driving,
+  notes: r.notes ?? "",
+  ts: Date.parse(r.created_at) || Date.now(),
+});
+
+const matchToRow = (e: Omit<MatchEntry, "id" | "ts">) => ({
+  scout: e.scout,
+  team: e.team,
+  match: e.match,
+  alliance: e.alliance,
+  auto_leave: e.autoLeave,
+  auto_park: e.autoPark,
+  auto_tips: e.autoTips,
+  teleop_tips: e.teleopTips,
+  flowers: e.flowers,
+  garden: e.garden,
+  teleop_park: e.teleopPark,
+  defense: e.defense,
+  broke_down: e.brokeDown,
+  driving: e.driving,
+  notes: e.notes,
+});
+
+const rowToPit = (r: PitRow): PitEntry => ({
+  id: String(r.team),
+  scout: r.scout,
+  team: r.team,
+  drivetrain: r.drivetrain as Drivetrain,
+  canPollen: r.can_pollen,
+  canNectar: r.can_nectar,
+  canHiveTips: r.can_hive_tips,
+  canFlowers: r.can_flowers,
+  canGarden: r.can_garden,
+  autoDesc: r.auto_desc ?? "",
+  reliability: r.reliability,
+  notes: r.notes ?? "",
+  ts: Date.parse(r.created_at) || Date.now(),
+});
+
+const pitToRow = (e: Omit<PitEntry, "id" | "ts">) => ({
+  team: e.team,
+  scout: e.scout,
+  drivetrain: e.drivetrain,
+  can_pollen: e.canPollen,
+  can_nectar: e.canNectar,
+  can_hive_tips: e.canHiveTips,
+  can_flowers: e.canFlowers,
+  can_garden: e.canGarden,
+  auto_desc: e.autoDesc,
+  reliability: e.reliability,
+  notes: e.notes,
+});
+
+/* ------------------------------------------------------------- local fallback */
+
+function loadLocal(): ScoutingData {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...EMPTY_DATA, matches: [], pits: [], picklist: [] };
+    if (!raw) return { ...EMPTY_DATA, matches: [], pits: [], picklist: loadPicklist() };
     const parsed = JSON.parse(raw) as Partial<ScoutingData>;
     return {
       matches: Array.isArray(parsed.matches) ? parsed.matches : [],
       pits: Array.isArray(parsed.pits) ? parsed.pits : [],
-      picklist: Array.isArray(parsed.picklist) ? parsed.picklist : [],
+      picklist: loadPicklist(),
     };
   } catch {
     return { matches: [], pits: [], picklist: [] };
   }
 }
 
-function save(data: ScoutingData): void {
+function saveLocal(data: ScoutingData): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(data));
+    localStorage.setItem(KEY, JSON.stringify({ matches: data.matches, pits: data.pits }));
   } catch {
     /* storage unavailable; keep going with in-memory state */
   }
 }
 
-/** Add a match entry (id/ts filled in) and return the updated data. */
-export function addMatch(data: ScoutingData, entry: Omit<MatchEntry, "id" | "ts">): ScoutingData {
-  const next = { ...data, matches: [{ ...entry, id: uid(), ts: Date.now() }, ...data.matches] };
-  save(next);
-  return next;
+/* --------------------------------------------------------------- data loaders */
+
+/** Load the full dataset: from Supabase when configured, else local storage. */
+export async function fetchData(): Promise<ScoutingData> {
+  const picklist = loadPicklist();
+  if (!isRemote()) return loadLocal();
+  const [matchRows, pitRows] = await Promise.all([
+    sbSelect<MatchRow>("match_entries", "order=created_at.desc"),
+    sbSelect<PitRow>("pit_entries", "order=created_at.desc"),
+  ]);
+  return {
+    matches: matchRows.map(rowToMatch),
+    pits: pitRows.map(rowToPit),
+    picklist,
+  };
 }
 
-/** Add or replace a pit profile (one per team) and return the updated data. */
-export function upsertPit(data: ScoutingData, entry: Omit<PitEntry, "id" | "ts">): ScoutingData {
+/** Add a match entry. Remote: insert a row. Local: prepend and persist. */
+export async function addMatch(entry: Omit<MatchEntry, "id" | "ts">): Promise<void> {
+  if (isRemote()) {
+    await sbInsert<MatchRow>("match_entries", matchToRow(entry));
+    return;
+  }
+  const data = loadLocal();
+  saveLocal({ ...data, matches: [{ ...entry, id: uid(), ts: Date.now() }, ...data.matches] });
+}
+
+/** Add or replace a team's pit profile (one per team). */
+export async function upsertPit(entry: Omit<PitEntry, "id" | "ts">): Promise<void> {
+  if (isRemote()) {
+    await sbUpsert<PitRow>("pit_entries", pitToRow(entry), "team");
+    return;
+  }
+  const data = loadLocal();
   const pits = data.pits.filter((p) => p.team !== entry.team);
-  const next = { ...data, pits: [{ ...entry, id: uid(), ts: Date.now() }, ...pits] };
-  save(next);
-  return next;
+  saveLocal({ ...data, pits: [{ ...entry, id: uid(), ts: Date.now() }, ...pits] });
 }
 
-export function deleteMatch(data: ScoutingData, id: string): ScoutingData {
-  const next = { ...data, matches: data.matches.filter((m) => m.id !== id) };
-  save(next);
-  return next;
+export async function deleteMatch(id: string): Promise<void> {
+  if (isRemote()) {
+    await sbDelete("match_entries", `id=eq.${id}`);
+    return;
+  }
+  const data = loadLocal();
+  saveLocal({ ...data, matches: data.matches.filter((m) => m.id !== id) });
 }
 
-export function deletePit(data: ScoutingData, team: number): ScoutingData {
-  const next = { ...data, pits: data.pits.filter((p) => p.team !== team) };
-  save(next);
-  return next;
+export async function deletePit(team: number): Promise<void> {
+  if (isRemote()) {
+    await sbDelete("pit_entries", `team=eq.${team}`);
+    return;
+  }
+  const data = loadLocal();
+  saveLocal({ ...data, pits: data.pits.filter((p) => p.team !== team) });
 }
 
-export function setPicklist(data: ScoutingData, picklist: number[]): ScoutingData {
-  const next = { ...data, picklist };
-  save(next);
-  return next;
+/** Delete every match and pit row. In remote mode this clears it FOR EVERYONE. */
+export async function clearAll(): Promise<void> {
+  if (isRemote()) {
+    // delete-all needs a filter that matches every row
+    await Promise.all([
+      sbDelete("match_entries", "id=not.is.null"),
+      sbDelete("pit_entries", "team=not.is.null"),
+    ]);
+    return;
+  }
+  saveLocal({ matches: [], pits: [], picklist: [] });
 }
 
-export function clearAll(): ScoutingData {
-  const next = { matches: [], pits: [], picklist: [] };
-  save(next);
-  return next;
+/** Replace the whole LOCAL dataset (sample data / restore; local mode only). */
+export function replaceAllLocal(data: ScoutingData): void {
+  saveLocal(data);
+  savePicklist(data.picklist);
 }
 
-/** Replace the whole dataset (used when loading sample data or a restore). */
-export function replaceAll(data: ScoutingData): ScoutingData {
-  save(data);
-  return data;
+/* ----------------------------------------------------- picklist (per device) */
+
+export function loadPicklist(): number[] {
+  try {
+    const raw = localStorage.getItem(PICK_KEY);
+    return raw ? (JSON.parse(raw) as number[]) : [];
+  } catch {
+    return [];
+  }
 }
+
+export function savePicklist(list: number[]): void {
+  try {
+    localStorage.setItem(PICK_KEY, JSON.stringify(list));
+  } catch {
+    /* ignore */
+  }
+}
+
+/* ----------------------------------------------------------- scout + gate */
 
 /** Remember the current scout's name so they do not retype it every entry. */
 export function loadScout(): string {
@@ -128,6 +293,8 @@ export function setUnlocked(v: boolean): void {
     /* ignore */
   }
 }
+
+/* --------------------------------------------------------------- CSV + sample */
 
 /** Export match + pit rows as CSV text for a spreadsheet / backup. */
 export function toCsv(data: ScoutingData): string {
