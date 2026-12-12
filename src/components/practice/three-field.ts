@@ -38,6 +38,8 @@ export class Renderer3D {
   private projMeshes: THREE.Mesh[] = [];
   /** Up to 4 POLLEN balls staged in each FLOWER's base, toggled by live count. */
   private flowerPollen: THREE.Mesh[][] = [];
+  /** Up to 6 elements stacked in each FLOWER's top (deposited for scoring). */
+  private flowerDeposited: THREE.Mesh[][] = [];
   private pollenGeo: THREE.SphereGeometry;
   private nectarGeo: THREE.SphereGeometry;
   private pollenMat: THREE.MeshStandardMaterial;
@@ -236,6 +238,25 @@ export class Renderer3D {
         balls.push(b);
       }
       this.flowerPollen.push(balls);
+
+      // up to 6 elements stacked in the top scoring volume (deposited pieces).
+      // Each uses its own material so its colour can show POLLEN vs NECTAR.
+      const stack: THREE.Mesh[] = [];
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 3) * Math.PI * 2;
+        const ring = Math.floor(k / 3);
+        const m = new THREE.Mesh(pollenGeo, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
+        m.position.set(
+          wx(fl.x) + Math.cos(a) * 1.1,
+          20 - ring * 1.8,
+          wz(fl.y) + Math.sin(a) * 1.1,
+        );
+        m.visible = false;
+        m.castShadow = true;
+        this.scene.add(m);
+        stack.push(m);
+      }
+      this.flowerDeposited.push(stack);
     }
   }
 
@@ -325,6 +346,19 @@ export class Renderer3D {
     for (let i = 0; i < this.flowerPollen.length; i++) {
       const n = s.flowerPollen[i] ?? 0;
       this.flowerPollen[i].forEach((b, k) => (b.visible = k < n));
+    }
+
+    // flower top: show deposited elements (pollen first, then nectar) up to 6
+    for (let i = 0; i < this.flowerDeposited.length; i++) {
+      const store = s.flowerStore[i] ?? { pollen: 0, nectar: 0 };
+      const total = Math.min(6, store.pollen + store.nectar);
+      this.flowerDeposited[i].forEach((m, k) => {
+        m.visible = k < total;
+        if (m.visible) {
+          const isPollen = k < Math.min(6, store.pollen);
+          (m.material as THREE.MeshStandardMaterial).color.set(isPollen ? 0xf2d04b : 0xef6f6c);
+        }
+      });
     }
 
     // pieces

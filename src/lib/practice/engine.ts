@@ -164,8 +164,11 @@ export interface GameState {
   hiveFlip: number[];
   /** Tip animation timer per hive (counts down). */
   hiveAnim: number[];
-  /** Flowers that have already paid the bottom-NECTAR bonus. */
-  flowerBottomDone: boolean[];
+  /** Elements the robot has placed in each FLOWER's top scoring volume. Scoring
+   * depends on OWNERSHIP: an element only scores if the alliance owns the flower
+   * (its NECTAR is the top-most of its color), so pollen placed with no NECTAR
+   * in the flower earns nothing until a NECTAR is added. */
+  flowerStore: { pollen: number; nectar: number }[];
   /** POLLEN remaining in each flower bottom (proboscis can extract these). */
   flowerPollen: number[];
   /** NECTAR the human player has entered through the LOADING ZONE so far. */
@@ -200,7 +203,7 @@ export function createGame(bot: BotSpec): GameState {
     hiveCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
     hiveFlip: HIVES.map(() => 0),
     hiveAnim: HIVES.map(() => 0),
-    flowerBottomDone: FLOWERS.map(() => false),
+    flowerStore: FLOWERS.map(() => ({ pollen: 0, nectar: 0 })),
     flowerPollen: FLOWERS.map(() => FLOWER_START_POLLEN),
     nectarEntered: 0,
     leaveLogged: false,
@@ -280,6 +283,26 @@ export function nectarAvailable(s: GameState): number {
   return Math.min(ALLIANCE_NECTAR, s.score.autoTips + s.score.teleopTips);
 }
 
+/**
+ * Recompute FLOWER scoring from what has been placed. Per the FLOWER Owner rule
+ * (Section 10.5.2), an alliance only earns points for a FLOWER it owns, i.e. one
+ * holding a NECTAR of its color; then every POLLEN and NECTAR in that flower
+ * scores. The bottom-NECTAR bonus is paid once per owned flower. (Solo red
+ * practice: a red NECTAR makes us both top-most and bottom-most of our color.)
+ */
+function recomputeFlowerScore(s: GameState): void {
+  let elems = 0;
+  let bonus = 0;
+  for (const f of s.flowerStore) {
+    if (f.nectar > 0) {
+      elems += f.pollen + f.nectar;
+      bonus += 1;
+    }
+  }
+  s.score.flowerElements = elems;
+  s.score.bottomNectar = bonus;
+}
+
 function addFlash(s: GameState, x: number, y: number, text: string, color: string) {
   s.flashes.push({ x, y, text, color, ttl: 1.1 });
   if (s.flashes.length > 24) s.flashes.shift();
@@ -355,6 +378,11 @@ function solveBoxCircle(
 }
 
 const pieceRadius = (p: Piece): number => (p.kind === "pollen" ? POLLEN_RADIUS : NECTAR_RADIUS);
+/** Relative mass of a piece: foam balls are ~uniform density, so mass ~ r^3. */
+const pieceMass = (p: Piece): number => {
+  const r = pieceRadius(p);
+  return r * r * r;
+};
 
 /** The height a HIVE cell sits above the floor, so spilled pieces fall from it. */
 export const HIVE_DROP_HEIGHT = 32;
@@ -486,20 +514,23 @@ function collidePieces(s: GameState): void {
       if (d >= min || d < 0.001) continue;
       const nx = dx / d;
       const ny = dy / d;
-      // Push the two apart so they stop overlapping.
-      const push = (min - d) / 2;
-      a.x -= nx * push;
-      a.y -= ny * push;
-      b.x += nx * push;
-      b.y += ny * push;
-      // Trade the velocity along the contact normal (equal masses).
+      // Mass scales with volume (r^3), so a 3.6" NECTAR is ~2x a 2.8" POLLEN.
+      const ma = pieceMass(a);
+      const mb = pieceMass(b);
+      // Separate along the normal, pushing the lighter piece farther.
+      const overlap = min - d;
+      a.x -= nx * overlap * (mb / (ma + mb));
+      a.y -= ny * overlap * (mb / (ma + mb));
+      b.x += nx * overlap * (ma / (ma + mb));
+      b.y += ny * overlap * (ma / (ma + mb));
+      // Trade momentum along the contact normal (mass-weighted elastic impulse).
       const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
       if (vn < 0) {
-        const imp = (-(1 + BALL_RESTITUTION) * vn) / 2;
-        a.vx -= imp * nx;
-        a.vy -= imp * ny;
-        b.vx += imp * nx;
-        b.vy += imp * ny;
+        const imp = (-(1 + BALL_RESTITUTION) * vn) / (1 / ma + 1 / mb);
+        a.vx -= (imp / ma) * nx;
+        a.vy -= (imp / ma) * ny;
+        b.vx += (imp / mb) * nx;
+        b.vy += (imp / mb) * ny;
       }
     }
   }
@@ -834,15 +865,29 @@ export function step(s: GameState, input: Input, dt: number): void {
       if (s.time < FLOWER_UNLOCK) {
         addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, "FLOWERS @ 1:00", "#97a2b8");
       } else {
-        const n = s.held.length;
-        s.score.flowerElements += n;
-        const hasNectar = s.held.includes("nectar");
-        if (hasNectar && !s.flowerBottomDone[fi]) {
-          s.flowerBottomDone[fi] = true;
-          s.score.bottomNectar += 1;
-          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n} +bottom`, "#5296ff");
+        const store = s.flowerStore[fi];
+        const ownedBefore = store.nectar > 0;
+        for (const kind of s.held) {
+          if (kind === "pollen") store.pollen += 1;
+          else store.nectar += 1;
+        }
+        recomputeFlowerScore(s);
+        // Ownership (a NECTAR of our color) is what makes a FLOWER's elements
+        // score; placing the first NECTAR also claims the bottom-NECTAR bonus.
+        const claimed = !ownedBefore && store.nectar > 0;
+        const total = store.pollen + store.nectar;
+        if (store.nectar > 0) {
+          addFlash(
+            s,
+            FLOWERS[fi].x,
+            FLOWERS[fi].y,
+            claimed ? `FLOWER owned (${total}) +bottom` : `FLOWER ${total}`,
+            "#5296ff",
+          );
         } else {
-          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER +${n}`, "#5296ff");
+          // No NECTAR yet: pollen sits in the flower but scores nothing until
+          // the alliance owns it.
+          addFlash(s, FLOWERS[fi].x, FLOWERS[fi].y, `FLOWER ${total} (unowned)`, "#97a2b8");
         }
         s.held = [];
         s.justScored = true;

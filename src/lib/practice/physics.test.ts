@@ -83,6 +83,26 @@ describe("piece physics", () => {
     expect(mover.vx).toBeLessThan(50);
   });
 
+  it("moves a light POLLEN more than a heavy NECTAR on an equal hit", () => {
+    // A NECTAR (3.6") has ~2x the mass of a POLLEN (2.8"), so the same strike
+    // should fling a struck POLLEN farther than a struck NECTAR.
+    const strike = (moverKind: "pollen" | "nectar", restKind: "pollen" | "nectar") => {
+      const g = createGame(bot);
+      g.phase = "teleop";
+      g.time = 40;
+      g.robot.x = 20;
+      g.robot.y = 120;
+      const mover = { x: 40, y: 20, kind: moverKind, vx: 50, vy: 0, z: 0, vz: 0 };
+      const rest = { x: 46, y: 20, kind: restKind, vx: 0, vy: 0, z: 0, vz: 0 };
+      g.pieces = [mover, rest];
+      for (let i = 0; i < 6; i++) step(g, NOOP, 1 / 60);
+      return Math.abs(rest.vx);
+    };
+    const struckPollen = strike("nectar", "pollen"); // heavy hits light
+    const struckNectar = strike("pollen", "nectar"); // light hits heavy
+    expect(struckPollen).toBeGreaterThan(struckNectar + 5);
+  });
+
   it("cannot drive the chassis through a flower pole", () => {
     const g = createGame(bot);
     g.phase = "teleop";

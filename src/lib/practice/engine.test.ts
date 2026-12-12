@@ -6,10 +6,11 @@ import {
   rpState,
   PTS,
   SOLO_SWARM,
+  NO_INPUT,
   type Input,
   type Score,
 } from "./engine";
-import { HIVES, TIP_THRESHOLD } from "./field";
+import { HIVES, FLOWERS, TIP_THRESHOLD } from "./field";
 import type { BotSpec } from "./bots";
 
 const testBot: BotSpec = {
@@ -53,6 +54,49 @@ describe("totalScore", () => {
     expect(live.teleop).toBe(2 * 20); // only teleop tips are banked live
     expect(live.total).toBe(28 + 40); // auto + banked teleop tips
     expect(live.projected).toBe(97); // same as the final total
+  });
+});
+
+describe("FLOWER ownership", () => {
+  const FBOT = {
+    id: "t",
+    name: "T",
+    tier: "Mid" as const,
+    blurb: "",
+    drive: { maxSpeed: 60, accel: 170, drag: 3.6, turnSpeed: 240 },
+    intake: { level: 3, range: 9, cooldown: 0.4, capacity: 10 },
+    shooter: { level: 4, range: 80, spread: 0, cooldown: 0.05, projectileSpeed: 220 },
+    color: "#fff",
+  };
+  const DEPOSIT: Input = { ...NO_INPUT, deposit: true };
+
+  it("scores FLOWER elements only once the alliance owns it (has a NECTAR)", () => {
+    const g = createGame(FBOT);
+    g.phase = "teleop";
+    g.time = 100; // flowers unlocked (last 60s)
+    const fl = FLOWERS[3]; // (7, 96), reachable from open floor
+    g.robot.x = fl.x + 11;
+    g.robot.y = fl.y;
+    g.robot.vx = 0;
+    g.robot.vy = 0;
+    g.pieces = []; // no loose pieces for the intake to grab
+    g.flowerPollen = g.flowerPollen.map(() => 0); // nothing to extract this frame
+
+    // Drop 3 POLLEN with no NECTAR: placed, but the flower is unowned -> 0 pts.
+    g.held = ["pollen", "pollen", "pollen"];
+    step(g, DEPOSIT, 1 / 60);
+    expect(g.flowerStore[3]).toEqual({ pollen: 3, nectar: 0 });
+    expect(g.score.flowerElements).toBe(0);
+    expect(g.score.bottomNectar).toBe(0);
+
+    // Now add a NECTAR: we own the flower, so all 4 elements score + the bonus.
+    g.robot.x = fl.x + 11; // deposit may have nudged nothing, but be explicit
+    g.robot.y = fl.y;
+    g.held = ["nectar"];
+    step(g, DEPOSIT, 1 / 60);
+    expect(g.flowerStore[3]).toEqual({ pollen: 3, nectar: 1 });
+    expect(g.score.flowerElements).toBe(4); // 3 pollen + 1 nectar, all now owned
+    expect(g.score.bottomNectar).toBe(1); // one bottom-NECTAR bonus
   });
 });
 
