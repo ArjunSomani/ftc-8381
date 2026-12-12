@@ -1,0 +1,72 @@
+/**
+ * Scouting data model (BIOBUZZ 2026-27).
+ *
+ * Two record kinds: MATCH scouting (one row per team per match, the volatile
+ * performance data) and PIT scouting (one profile per team). Everything is
+ * plain JSON so it round-trips through localStorage now and a Postgres/Supabase
+ * table later without changing the shape.
+ */
+
+export type Alliance = "red" | "blue";
+
+export const DRIVETRAINS = ["mecanum", "tank", "swerve", "other", "unknown"] as const;
+export type Drivetrain = (typeof DRIVETRAINS)[number];
+
+/** One team's performance in one match, as seen by one scout. */
+export interface MatchEntry {
+  id: string;
+  scout: string;
+  team: number;
+  /** Qualification match number. */
+  match: number;
+  alliance: Alliance;
+  // Autonomous
+  autoLeave: boolean;
+  autoPark: boolean;
+  autoTips: number; // HIVE tips during auto (0-3 typical)
+  // Tele-op (counts the scout can realistically track)
+  teleopTips: number;
+  flowers: number; // elements placed into FLOWERS
+  garden: number; // elements placed into the GARDEN
+  teleopPark: boolean;
+  // Qualitative
+  defense: boolean; // played defense
+  brokeDown: boolean; // disabled / died during the match
+  driving: number; // 1-5 driver skill, 0 = not rated
+  notes: string;
+  ts: number; // created-at (ms)
+}
+
+/** A team's robot profile, gathered once from the pits. */
+export interface PitEntry {
+  id: string;
+  scout: string;
+  team: number;
+  drivetrain: Drivetrain;
+  // What they can score
+  canPollen: boolean;
+  canNectar: boolean;
+  canHiveTips: boolean;
+  canFlowers: boolean;
+  canGarden: boolean;
+  autoDesc: string; // what their autonomous does
+  reliability: number; // 1-5, 0 = not rated
+  notes: string;
+  ts: number;
+}
+
+/** Everything the scouting store holds. */
+export interface ScoutingData {
+  matches: MatchEntry[];
+  pits: PitEntry[];
+  /** Team numbers in alliance-selection pick order. */
+  picklist: number[];
+}
+
+export const EMPTY_DATA: ScoutingData = { matches: [], pits: [], picklist: [] };
+
+/** A league team shown in the picker (number + optional name). */
+export interface ScoutTeam {
+  team: number;
+  name?: string | null;
+}
