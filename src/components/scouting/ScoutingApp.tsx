@@ -26,7 +26,7 @@ import {
   sampleData,
   saveScout,
   setUnlocked,
-  TEAM_PASSPHRASE,
+  TEAM_PASSWORD,
   toCsv,
   upsertPit,
 } from "@/lib/scouting/store";
@@ -273,13 +273,13 @@ function Gate({ onUnlock, remote }: { onUnlock: (name: string) => void; remote: 
     <Card className="mx-auto max-w-sm">
       <SectionTitle>Team scouting</SectionTitle>
       <p className="mb-3 text-sm text-[var(--text-dim)]">
-        Enter the team passphrase and your name to start scouting.
+        Enter the team password and your name to start scouting.
       </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (pass.trim().toLowerCase() !== TEAM_PASSPHRASE) {
-            setErr("Wrong passphrase.");
+          if (pass.trim().toLowerCase() !== TEAM_PASSWORD) {
+            setErr("Wrong password.");
             return;
           }
           if (!name.trim()) {
@@ -300,7 +300,7 @@ function Gate({ onUnlock, remote }: { onUnlock: (name: string) => void; remote: 
           type="password"
           value={pass}
           onChange={(e) => setPass(e.target.value)}
-          placeholder="Team passphrase"
+          placeholder="Team password"
           className="w-full rounded-md border bg-[var(--bg)] px-3 py-2 text-sm"
         />
         {err && <p className="text-xs text-[var(--bad,#ef6f6c)]">{err}</p>}
@@ -314,7 +314,7 @@ function Gate({ onUnlock, remote }: { onUnlock: (name: string) => void; remote: 
       </form>
       <p className="mt-3 text-[11px] text-[var(--text-faint)]">
         {remote
-          ? "Entries are shared with your whole team. The passphrase keeps casual visitors out and tags each entry with your name."
+          ? "Entries are shared with your whole team. The password keeps casual visitors out and tags each entry with your name."
           : "This gate runs in your browser and data stays on this device. Connect the Supabase backend to pool every scout's entries."}
       </p>
     </Card>

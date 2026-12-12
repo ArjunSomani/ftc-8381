@@ -161,7 +161,7 @@ src/
 
 Shared pit + match scouting backed by **Supabase** (PostgREST): match entries,
 pit profiles and the alliance picklist pool across every scout's device in real
-time. A client-side team passphrase gates entry and tags each row with a scout
+time. A client-side team password gates entry and tags each row with a scout
 name; the data itself is guarded by Supabase Row Level Security. With no
 Supabase project configured it falls back to per-device `localStorage`, and CSV
 export works in either mode. See `src/lib/scouting/`.
@@ -177,7 +177,7 @@ arcs into the raised hive cell), and a selectable 1-tip / 2-tip autonomous. See
 
 Structured for, but not yet built: historical OPR snapshots (needs persistence),
 match-video timestamps, per-person scouting logins (Supabase Auth instead of the
-shared passphrase), and push notifications.
+shared password), and push notifications.
 
 ---
 

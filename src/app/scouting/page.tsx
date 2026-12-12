@@ -28,7 +28,7 @@ export default async function ScoutingPage() {
       <Callout title="How this works">
         Match entries, pit profiles and the alliance picklist are <strong>shared with your whole team</strong>{" "}
         through a Supabase backend, so every scout&apos;s phone and laptop sees the same pooled data.
-        Enter the team passphrase once to start, and use Export CSV any time you want a spreadsheet
+        Enter the team password once to start, and use Export CSV any time you want a spreadsheet
         copy or backup.
       </Callout>
       <ScoutingApp teams={teams} />

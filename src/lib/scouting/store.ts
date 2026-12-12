@@ -24,12 +24,12 @@ const GATE_KEY = "ftc8381.scouting.unlocked";
 const PICK_KEY = "ftc8381.scouting.picklist";
 
 /**
- * Team passphrase for the gate. This is a CLIENT-SIDE convenience (it ships in
+ * Team password for the gate. This is a CLIENT-SIDE convenience (it ships in
  * the bundle, so it is not hard security); it keeps casual visitors out and
  * tags each entry with a scout name. The data itself is guarded by Supabase Row
- * Level Security. Change it here if you want a different team phrase.
+ * Level Security. Change it here if you want a different team password.
  */
-export const TEAM_PASSPHRASE = "go8381";
+export const TEAM_PASSWORD = "go8381";
 
 const uid = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
