@@ -309,7 +309,23 @@ function addFlash(s: GameState, x: number, y: number, text: string, color: strin
 }
 
 function parkedInLoadingZone(s: GameState): boolean {
-  return inRect(s.robot.x, s.robot.y, LOADING_ZONE);
+  // PARK needs the ROBOT "at least partially in the LOADING ZONE" (Section
+  // 10.4.4), so test the chassis footprint against the zone, not just its
+  // centre. The footprint is a box rotated to the heading; its axis-aligned
+  // span is a close, slightly generous stand-in for "partially in".
+  const { hw, hh } = botHalf(s.bot);
+  const h = s.robot.heading;
+  const ca = Math.abs(Math.cos(h));
+  const sa = Math.abs(Math.sin(h));
+  const ex = hw * ca + hh * sa;
+  const ey = hw * sa + hh * ca;
+  const z = LOADING_ZONE;
+  return (
+    s.robot.x + ex > z.x &&
+    s.robot.x - ex < z.x + z.w &&
+    s.robot.y + ey > z.y &&
+    s.robot.y - ey < z.y + z.h
+  );
 }
 
 type RobotState = GameState["robot"];

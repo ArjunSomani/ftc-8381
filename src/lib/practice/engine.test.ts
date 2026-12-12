@@ -100,6 +100,34 @@ describe("FLOWER ownership", () => {
   });
 });
 
+describe("PARK footprint", () => {
+  it("awards AUTO PARK when the chassis is only partially in the loading zone", () => {
+    const g = createGame(FBOT_PARK);
+    g.phase = "auto";
+    g.time = 30 - 0.01; // just before the end of AUTO (AUTO_SECONDS = 30)
+    // LOADING_ZONE spans x in [0,11]. Center at x=18 is OUTSIDE the zone, but
+    // the 18" chassis (half 9) reaches x=9, overlapping the zone -> partial park.
+    g.robot.x = 18;
+    g.robot.y = 35; // vertically inside the zone band
+    g.robot.heading = 0;
+    g.held = [];
+    step(g, NO_INPUT, 0.02); // cross into teleop, assessing AUTO PARK
+    expect(g.phase).toBe("teleop");
+    expect(g.score.autoPark).toBe(PTS.park);
+  });
+});
+
+const FBOT_PARK = {
+  id: "p",
+  name: "P",
+  tier: "Mid" as const,
+  blurb: "",
+  drive: { maxSpeed: 60, accel: 170, drag: 3.6, turnSpeed: 240 },
+  intake: { level: 3, range: 9, cooldown: 0.4, capacity: 10 },
+  shooter: { level: 4, range: 80, spread: 0, cooldown: 0.05, projectileSpeed: 220 },
+  color: "#fff",
+};
+
 describe("rpState", () => {
   it("SWARM needs the solo threshold of LEAVE+PARK points", () => {
     const base: Score = {
