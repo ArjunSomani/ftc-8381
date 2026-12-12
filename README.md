@@ -3,7 +3,8 @@
 A public site tracking everything knowable about **FIRST Tech Challenge team 8381**
 (San Mateo, CA · NorCal Peninsula League). OPR and advancement context against the
 league, NorCal, and the world. Built with Next.js (App Router), TypeScript, and
-Tailwind; deploys on Vercel with no database.
+Tailwind; deploys on Vercel. Stats need no database of their own; the shared
+scouting tool uses a managed Supabase project (with a local-only fallback).
 
 Answers four questions in under ten seconds: How good are we? Are we on track to
 advance, and what do we need? What happened last match and why? Who's next?
@@ -44,13 +45,19 @@ This project uses the FIRST **v2.0** API (pinned). All of these live in
 Copy `.env.example` to `.env.local` and fill in:
 
 ```
-FIRST_API_USERNAME=      # your FIRST API username
-FIRST_API_TOKEN=         # your FIRST API authorization token
-SCOUTING_PASSWORD=       # reserved for the future gated scouting section (unused in v1)
+FIRST_API_USERNAME=          # your FIRST API username
+FIRST_API_TOKEN=             # your FIRST API authorization token
+REVALIDATE_SECRET=           # optional: protects /api/revalidate (on-demand cache refresh)
+NEXT_PUBLIC_SUPABASE_URL=    # optional: shared scouting backend (defaults to the committed project)
+NEXT_PUBLIC_SUPABASE_ANON_KEY= # optional: Supabase publishable key (public-safe; defaults committed)
 ```
 
 The FIRST token is read only in server code (`src/lib/first.ts`) and **never**
-reaches the client.
+reaches the client. The Supabase values are optional: the project URL and
+publishable key are embedded with safe defaults, so scouting works without any
+env setup (the publishable key is designed to be public and is guarded by Row
+Level Security). Set the `NEXT_PUBLIC_SUPABASE_*` vars only to point at a
+different project.
 
 ## Local development
 
@@ -78,7 +85,9 @@ output settings**.
    for the **Production** (and Preview, if you want) environments:
    - `FIRST_API_USERNAME`
    - `FIRST_API_TOKEN`
-   - `SCOUTING_PASSWORD` (optional, unused in v1)
+   - `REVALIDATE_SECRET` (optional; enables the `/api/revalidate` refresh route)
+   - `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` (optional; only
+     to override the committed scouting backend)
 
    You can skip these entirely and the site still works on FTCScout data; league
    standings, alliances, and awards will show a "requires FIRST API key" state.
@@ -148,12 +157,27 @@ src/
 - Fouls credit the **opponent** (not deducted from the offender) - which is why
   NP-OPR (excluding fouls) is computed alongside OPR.
 
+## Scouting (`/scouting`)
+
+Shared pit + match scouting backed by **Supabase** (PostgREST): match entries,
+pit profiles and the alliance picklist pool across every scout's device in real
+time. A client-side team passphrase gates entry and tags each row with a scout
+name; the data itself is guarded by Supabase Row Level Security. With no
+Supabase project configured it falls back to per-device `localStorage`, and CSV
+export works in either mode. See `src/lib/scouting/`.
+
+## Driver practice (`/practice`)
+
+A physics sim for driver reps: top-down 2D and a 3D driver-view, a bot roster +
+custom/your-robot builder, a real undershooter ballistic model (65° lob that
+arcs into the raised hive cell), and a selectable 1-tip / 2-tip autonomous. See
+`src/lib/practice/` and `src/components/practice/`.
+
 ## Leaving room for v2
 
-Not built, but the code is structured for: scouting data entry behind
-`SCOUTING_PASSWORD` (Supabase intended), historical OPR snapshots (needs
-persistence), a picklist builder, match-video timestamps, and push
-notifications.
+Structured for, but not yet built: historical OPR snapshots (needs persistence),
+match-video timestamps, per-person scouting logins (Supabase Auth instead of the
+shared passphrase), and push notifications.
 
 ---
 

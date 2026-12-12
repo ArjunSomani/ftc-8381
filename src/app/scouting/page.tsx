@@ -25,10 +25,11 @@ export default async function ScoutingPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Scouting" subtitle={`Pit + match scouting for the ${LEAGUE_NAME}`} />
-      <Callout title="How this works right now">
-        Entries save in <strong>this browser only</strong>, so each device keeps its own copy. Use
-        Export CSV to share or back up. When you&apos;re ready, this can be wired to a shared Supabase
-        backend so every scout&apos;s entries pool into one place with a team password.
+      <Callout title="How this works">
+        Match entries, pit profiles and the alliance picklist are <strong>shared with your whole team</strong>{" "}
+        through a Supabase backend, so every scout&apos;s phone and laptop sees the same pooled data.
+        Enter the team passphrase once to start, and use Export CSV any time you want a spreadsheet
+        copy or backup.
       </Callout>
       <ScoutingApp teams={teams} />
     </div>
