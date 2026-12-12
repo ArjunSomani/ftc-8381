@@ -21,9 +21,9 @@ import {
   isUnlocked,
   loadPicklist,
   loadScout,
+  persistPicklist,
   replaceAllLocal,
   sampleData,
-  savePicklist,
   saveScout,
   setUnlocked,
   TEAM_PASSPHRASE,
@@ -86,9 +86,13 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
     [refresh],
   );
 
+  // Optimistic: update the list on screen now, persist (shared) in the
+  // background, and surface an error without losing the local change.
   const setPicklist = useCallback((list: number[]) => {
-    savePicklist(list);
     setData((d) => ({ ...d, picklist: list }));
+    void persistPicklist(list).catch((e) =>
+      setError(e instanceof Error ? e.message : "Could not save the picklist."),
+    );
   }, []);
 
   const nameOf = useMemo(() => {
@@ -235,7 +239,7 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
 
       <p className="text-[11px] text-[var(--text-faint)]">
         {remote
-          ? "Match and pit entries are shared with your whole team through Supabase, so every scout sees the same pooled data. The alliance picklist is kept on this device."
+          ? "Match entries, pit profiles and the alliance picklist are shared with your whole team through Supabase, so every scout sees the same pooled data in real time (hit Refresh to pull the latest)."
           : "Data is saved in this browser only. Export CSV to share it, or connect the Supabase backend so every scout's entries pool together."}
       </p>
       <style jsx>{`

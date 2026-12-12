@@ -170,11 +170,11 @@ function saveLocal(data: ScoutingData): void {
 
 /** Load the full dataset: from Supabase when configured, else local storage. */
 export async function fetchData(): Promise<ScoutingData> {
-  const picklist = loadPicklist();
   if (!isRemote()) return loadLocal();
-  const [matchRows, pitRows] = await Promise.all([
+  const [matchRows, pitRows, picklist] = await Promise.all([
     sbSelect<MatchRow>("match_entries", "order=created_at.desc"),
     sbSelect<PitRow>("pit_entries", "order=created_at.desc"),
+    fetchPicklist(),
   ]);
   return {
     matches: matchRows.map(rowToMatch),
@@ -241,7 +241,16 @@ export function replaceAllLocal(data: ScoutingData): void {
   savePicklist(data.picklist);
 }
 
-/* ----------------------------------------------------- picklist (per device) */
+/* --------------------------------------------------------------- picklist */
+// The alliance picklist is one shared ordered list for the whole team, stored
+// as a single row (id=1) in the `picklist` table. If that table isn't set up
+// (or the network fails), it degrades to a per-device localStorage copy so the
+// feature still works. A localStorage copy is always kept as a cache/fallback.
+
+interface PicklistRow {
+  id: number;
+  teams: number[];
+}
 
 export function loadPicklist(): number[] {
   try {
@@ -258,6 +267,29 @@ export function savePicklist(list: number[]): void {
   } catch {
     /* ignore */
   }
+}
+
+/** The shared picklist (remote), falling back to the local copy on any error. */
+export async function fetchPicklist(): Promise<number[]> {
+  if (!isRemote()) return loadPicklist();
+  try {
+    const rows = await sbSelect<PicklistRow>("picklist", "id=eq.1&select=teams");
+    const teams = rows[0]?.teams;
+    if (Array.isArray(teams)) {
+      savePicklist(teams); // keep the local cache in sync
+      return teams;
+    }
+    return [];
+  } catch {
+    return loadPicklist(); // table missing or offline: use the local copy
+  }
+}
+
+/** Persist the shared picklist. Always caches locally; upserts the shared row. */
+export async function persistPicklist(list: number[]): Promise<void> {
+  savePicklist(list);
+  if (!isRemote()) return;
+  await sbUpsert<PicklistRow>("picklist", { id: 1, teams: list }, "id");
 }
 
 /* ----------------------------------------------------------- scout + gate */
