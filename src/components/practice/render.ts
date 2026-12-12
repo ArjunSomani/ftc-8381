@@ -214,6 +214,17 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.arc(fl.x, fl.y, fl.r + 0.8, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.fill();
+    const store = s.flowerStore[i] ?? { pollen: 0, nectar: 0 };
+    const owned = store.nectar > 0;
+    // An owned FLOWER (holds our NECTAR) gets a bright rim so you can see which
+    // ones are scoring.
+    if (owned) {
+      ctx.beginPath();
+      ctx.arc(fl.x, fl.y, fl.r + 1.6, 0, Math.PI * 2);
+      ctx.strokeStyle = C.garden;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
     for (const ring of [
       { r: fl.r, c: C.flowerStem },
       { r: fl.r * 0.66, c: C.flowerRing },
@@ -222,6 +233,18 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
       ctx.beginPath();
       ctx.arc(fl.x, fl.y, ring.r, 0, Math.PI * 2);
       ctx.fillStyle = ring.c;
+      ctx.fill();
+    }
+    // Deposited elements sitting in the top (pollen first, then nectar), ringed
+    // around the flower core so a filling flower reads at a glance.
+    const placed = Math.min(8, store.pollen + store.nectar);
+    for (let k = 0; k < placed; k++) {
+      const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
+      const ex = fl.x + Math.cos(a) * (fl.r * 0.62);
+      const ey = fl.y + Math.sin(a) * (fl.r * 0.62);
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.2, 0, Math.PI * 2);
+      ctx.fillStyle = k < store.pollen ? C.pollen : C.nectarRed;
       ctx.fill();
     }
     // POLLEN count badge, nudged toward field center so it's not under the wall
