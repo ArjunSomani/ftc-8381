@@ -24,6 +24,7 @@ import {
   type Input,
   type Phase,
   type Score,
+  type AutoPlan,
 } from "@/lib/practice/engine";
 import { FIELD } from "@/lib/practice/field";
 import {
@@ -85,6 +86,7 @@ export default function PracticeSim() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [done, setDone] = useState<Hud | null>(null);
   const [view, setView] = useState<"2d" | "3d">("3d");
+  const [autoPlan, setAutoPlan] = useState<AutoPlan>("two-tip");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<GameState | null>(null);
@@ -261,7 +263,7 @@ export default function PracticeSim() {
 
   const startGame = useCallback(() => {
     const bot = activeBot();
-    const g = createGame(bot);
+    const g = createGame(bot, autoPlan);
     g.phase = "auto";
     if (bot.sprite) {
       const im = new Image();
@@ -284,7 +286,7 @@ export default function PracticeSim() {
       }
       rafRef.current = requestAnimationFrame(loop);
     });
-  }, [activeBot, loop]);
+  }, [activeBot, loop, autoPlan]);
 
   // 3D driver-view renderer lifecycle (lazy-loaded so 2D doesn't pay for Three)
   useEffect(() => {
@@ -362,6 +364,8 @@ export default function PracticeSim() {
         setProfile={setProfile}
         sprite={sprite}
         setSprite={setSprite}
+        autoPlan={autoPlan}
+        setAutoPlan={setAutoPlan}
         onStart={startGame}
         isTouch={isTouch}
       />
@@ -452,6 +456,8 @@ function Menu({
   setProfile,
   sprite,
   setSprite,
+  autoPlan,
+  setAutoPlan,
   onStart,
   isTouch,
 }: {
@@ -465,6 +471,8 @@ function Menu({
   setProfile: (p: ProfileInputs) => void;
   sprite: string | undefined;
   setSprite: (s: string | undefined) => void;
+  autoPlan: AutoPlan;
+  setAutoPlan: (a: AutoPlan) => void;
   onStart: () => void;
   isTouch: boolean;
 }) {
@@ -522,6 +530,34 @@ function Menu({
           </div>
         </div>
       )}
+
+      {/* Autonomous plan */}
+      <div className="rounded-xl border p-3" style={{ background: "var(--bg-sunken)" }}>
+        <div className="mb-2 flex items-center gap-1.5">
+          <span className="text-sm font-semibold text-[var(--text)]">Autonomous</span>
+          <InfoTip text="The scripted 30-second opening the bot runs before you take over, like a real FTC auto: leave the wall, tip the hive, and park in the loading zone. Pick how many tips it goes for." />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {([
+            { id: "one-tip" as const, label: "1-tip auto", desc: "Leave, one tip, park early. Safe and repeatable." },
+            { id: "two-tip" as const, label: "2-tip auto", desc: "Leave, two tips, then park. Needs a refill cycle." },
+          ]).map((o) => (
+            <button
+              key={o.id}
+              onClick={() => setAutoPlan(o.id)}
+              className="flex-1 rounded-lg border p-2.5 text-left transition-colors"
+              style={{
+                background: "var(--bg-elev)",
+                borderColor: autoPlan === o.id ? "var(--accent)" : "var(--border)",
+                minWidth: "11rem",
+              }}
+            >
+              <div className="text-sm font-medium text-[var(--text)]">{o.label}</div>
+              <div className="mt-0.5 text-xs text-[var(--text-dim)]">{o.desc}</div>
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Controls legend + start */}
       <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">

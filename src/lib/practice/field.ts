@@ -42,6 +42,17 @@ export const OWN_HIVE = 0; // the red driver scores their own hive only
 export const HIVE_CELL_OFFSET = 9.4; // half of 18.84"
 
 /**
+ * Height of the up-facing CELL opening above the floor, inches. The hive is an
+ * A-frame: the raised cell sits well off the floor, so a shot has to arc up and
+ * drop into it. A launcher firing flat can't score; it must lob. Used by the
+ * ballistics in the engine and by the 3D render for cell height.
+ */
+export const HIVE_RIM_HEIGHT = 26;
+
+/** Height of a shooter's muzzle above the floor, inches (where a shot starts). */
+export const MUZZLE_HEIGHT = 10;
+
+/**
  * A HIVE TIP is a weight-driven overbalance of the up-facing CELL, not a fixed
  * count, but the up CELL realistically holds ~6 elements before it pivots. Each
  * CELL is staged with 3 NECTAR (Fig 10-2), so the first tip needs only a few

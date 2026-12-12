@@ -15,6 +15,7 @@ import {
   FIELD,
   HIVES,
   HIVE_CELL_OFFSET,
+  HIVE_RIM_HEIGHT,
   AFRAME_LEGS,
   FLOWERS,
   ROBOT_SIZE,
@@ -138,9 +139,12 @@ export class Renderer3D {
   }
 
   private buildHives() {
-    // A-frame legs converging up to the pivot height
+    // A-frame legs converging up to the pivot. The pivot sits a touch below the
+    // cell rim so the tilted up CELL opening lands at HIVE_RIM_HEIGHT, matching
+    // where the ballistics in the engine score a shot.
     const legMat = new THREE.MeshStandardMaterial({ color: 0x8890a0, roughness: 0.5, metalness: 0.3 });
-    const apex = new THREE.Vector3(0, 44, 0);
+    const PIVOT_Y = HIVE_RIM_HEIGHT - 4;
+    const apex = new THREE.Vector3(0, PIVOT_Y, 0);
     for (const leg of AFRAME_LEGS) {
       const base = new THREE.Vector3(wx(leg.x), 0, wz(leg.y));
       const mid = base.clone().lerp(apex, 0.5);
@@ -155,7 +159,7 @@ export class Renderer3D {
     }
     // crossbar
     const bar = new THREE.Mesh(new THREE.BoxGeometry(HIVES[1].x - HIVES[0].x + 6, 3, 4), legMat);
-    bar.position.set(0, 44, 0);
+    bar.position.set(0, PIVOT_Y, 0);
     this.scene.add(bar);
 
     const nectarGeo = new THREE.SphereGeometry(1.8, 10, 8);
@@ -163,7 +167,7 @@ export class Renderer3D {
       const allianceColor = i === 0 ? 0xef6f6c : 0x5296ff;
       const nectarMat = new THREE.MeshStandardMaterial({ color: allianceColor, roughness: 0.5 });
       const g = new THREE.Group();
-      g.position.set(wx(h.x), 44, 0);
+      g.position.set(wx(h.x), PIVOT_Y, 0);
       const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
       // two cells offset along z (field y)
       for (const sgn of [-1, 1]) {
@@ -381,7 +385,7 @@ export class Renderer3D {
     }
     for (let i = s.pieces.length; i < this.pieceMeshes.length; i++) this.pieceMeshes[i].visible = false;
 
-    // projectiles (arc height from ttl)
+    // projectiles: real ballistic height straight from the physics (z inches)
     for (let i = 0; i < s.projectiles.length; i++) {
       let m = this.projMeshes[i];
       const pr = s.projectiles[i];
@@ -395,9 +399,8 @@ export class Renderer3D {
       m.geometry = geo;
       m.material = mat;
       m.visible = true;
-      const prog = pr.maxTtl > 0 ? 1 - pr.ttl / pr.maxTtl : 0;
-      const height = 16 + Math.sin(prog * Math.PI) * 34; // arc up toward the hive
-      m.position.set(wx(pr.x), height, wz(pr.y));
+      const rad = pr.kind === "pollen" ? 1.4 : 1.8;
+      m.position.set(wx(pr.x), Math.max(rad, pr.z), wz(pr.y));
     }
     for (let i = s.projectiles.length; i < this.projMeshes.length; i++) this.projMeshes[i].visible = false;
   }

@@ -52,10 +52,16 @@ describe("piece physics", () => {
     g.robot.heading = -Math.PI / 2;
     g.held = Array(10).fill("pollen");
     const SHOOT: Input = { ...NOOP, aimHeading: -Math.PI / 2, shoot: true };
+    const HOLD: Input = { ...NOOP, aimHeading: -Math.PI / 2, shoot: false };
     let sawAirborne = false;
-    for (let i = 0; i < 300 && g.score.teleopTips < 1; i++) {
+    // Feed one lob at a time until a tip happens (a 65-degree shot has a real
+    // flight time, so let each land before firing the next).
+    for (let n = 0; n < 10 && g.score.teleopTips < 1; n++) {
       step(g, SHOOT, 1 / 60);
-      if (g.pieces.some((pp) => pp.z > 2)) sawAirborne = true;
+      for (let i = 0; i < 200 && g.projectiles.length > 0 && g.score.teleopTips < 1; i++) {
+        step(g, HOLD, 1 / 60);
+        if (g.pieces.some((pp) => pp.z > 2)) sawAirborne = true;
+      }
     }
     expect(g.score.teleopTips).toBeGreaterThanOrEqual(1);
     // right after a tip there should be pieces in the air (falling out of the cell)

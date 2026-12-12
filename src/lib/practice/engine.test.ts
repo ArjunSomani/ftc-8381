@@ -4,14 +4,31 @@ import {
   step,
   totalScore,
   rpState,
+  autoController,
+  solveLaunchSpeed,
   PTS,
   SOLO_SWARM,
+  AUTO_SECONDS,
+  GRAVITY,
   NO_INPUT,
   type Input,
   type Score,
 } from "./engine";
-import { HIVES, FLOWERS, TIP_THRESHOLD } from "./field";
+import { HIVES, FLOWERS, TIP_THRESHOLD, HIVE_RIM_HEIGHT, MUZZLE_HEIGHT } from "./field";
 import type { BotSpec } from "./bots";
+import { buildProfileBot, DEFAULT_PROFILE } from "./profile";
+
+/** Deterministic PRNG so make-rate driven tests are reproducible. */
+function seedRandom(seed: number) {
+  let a = seed >>> 0;
+  Math.random = () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 const testBot: BotSpec = {
   id: "t",
@@ -164,8 +181,11 @@ describe("step: shooting the hive scores cells and tips", () => {
     g.robot.heading = -Math.PI / 2;
     g.held = Array(10).fill("pollen");
 
-    for (let i = 0; i < 400 && g.held.length > 0; i++) {
+    // Feed one lob at a time (see the turret test for why).
+    const HOLD: Input = { ...SHOOT, shoot: false };
+    for (let n = 0; n < 10 && g.held.length > 0; n++) {
       step(g, SHOOT, 0.02);
+      for (let i = 0; i < 200 && g.projectiles.length > 0; i++) step(g, HOLD, 0.02);
     }
 
     expect(g.score.cellsRemaining + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
@@ -189,7 +209,14 @@ describe("turret auto-aim", () => {
     g.robot.y = HIVES[0].y;
     g.robot.heading = Math.PI; // facing away; the back points at the hive
     g.held = Array(8).fill("pollen");
-    for (let i = 0; i < 200 && g.held.length > 0; i++) step(g, SHOOT_ANY, 0.02);
+    // Feed one ball at a time and let each lob land before the next, the way a
+    // shooter is actually fed (a 65-degree lob has a ~0.5s flight, so firing a
+    // whole magazine into the air at once would just orphan shots on a tip).
+    const HOLD: Input = { ...SHOOT_ANY, shoot: false };
+    for (let n = 0; n < 8 && g.held.length > 0; n++) {
+      step(g, SHOOT_ANY, 0.02);
+      for (let i = 0; i < 200 && g.projectiles.length > 0; i++) step(g, HOLD, 0.02);
+    }
     expect(g.turretLocked).toBe(true);
     expect(g.score.cellsRemaining + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
   });
@@ -247,5 +274,86 @@ describe("step: clock and phase", () => {
     for (let i = 0; i < 160; i++) step(g, noop, 1);
     expect(g.phase).toBe("done");
     expect(g.time).toBe(150);
+  });
+});
+
+describe("undershooter ballistics", () => {
+  it("solveLaunchSpeed returns null when too close for the arc to drop in", () => {
+    const exit = (65 * Math.PI) / 180;
+    const dz = HIVE_RIM_HEIGHT - MUZZLE_HEIGHT;
+    // directly under the hive: an undershooter can't drop a ball in from here
+    expect(solveLaunchSpeed(3, dz, exit)).toBeNull();
+    // at a normal shooting range it solves to a finite, positive ground speed
+    const v = solveLaunchSpeed(41, dz, exit);
+    expect(v).not.toBeNull();
+    expect(v!).toBeGreaterThan(0);
+  });
+
+  it("satisfies the projectile arc equation (lands at rim height)", () => {
+    const exit = (65 * Math.PI) / 180;
+    const dz = HIVE_RIM_HEIGHT - MUZZLE_HEIGHT;
+    const d = 50;
+    const vh = solveLaunchSpeed(d, dz, exit)!;
+    // reconstruct the height at the target from the solved speed
+    const t = d / vh;
+    const vz = vh * Math.tan(exit);
+    const height = MUZZLE_HEIGHT + vz * t - 0.5 * GRAVITY * t * t;
+    expect(height).toBeCloseTo(HIVE_RIM_HEIGHT, 3);
+  });
+
+  it("fires a true lob: the shot climbs above the rim before dropping in", () => {
+    const turretBot: BotSpec = {
+      ...testBot,
+      turret: { arcDeg: 90, makePollen: 1, makeNectar: 1 },
+    };
+    const g = createGame(turretBot);
+    g.phase = "teleop";
+    g.time = 40;
+    g.robot.x = HIVES[0].x - 45;
+    g.robot.y = HIVES[0].y;
+    g.robot.heading = Math.PI; // back toward the hive
+    g.held = ["pollen"];
+    const SHOOT_ANY: Input = { ...NO_INPUT, shoot: true };
+    const HOLD: Input = { ...NO_INPUT };
+    step(g, SHOOT_ANY, 0.02);
+    let apex = 0;
+    for (let i = 0; i < 200 && g.projectiles.length > 0; i++) {
+      step(g, HOLD, 0.02);
+      for (const p of g.projectiles) apex = Math.max(apex, p.z);
+    }
+    // a 65-degree undershooter must arc well above the cell rim, not fire flat
+    expect(apex).toBeGreaterThan(HIVE_RIM_HEIGHT);
+    // and the shot scored (reached the cell on the way down)
+    expect(g.score.cellsRemaining).toBeGreaterThan(3);
+  });
+});
+
+describe("selectable auto plans", () => {
+  const run = (plan: "one-tip" | "two-tip", seed: number) => {
+    seedRandom(seed);
+    const g = createGame(buildProfileBot(DEFAULT_PROFILE), plan);
+    g.phase = "auto";
+    for (let i = 0; i < (AUTO_SECONDS + 1) / 0.02 && g.phase === "auto"; i++) {
+      step(g, autoController(g), 0.02);
+    }
+    return g;
+  };
+
+  it("one-tip auto tips exactly once, then parks", () => {
+    const g = run("one-tip", 1);
+    expect(g.score.autoTips).toBe(1);
+    expect(g.score.autoPark).toBe(PTS.park);
+  });
+
+  it("two-tip auto tips at least twice, then parks", () => {
+    const g = run("two-tip", 1);
+    expect(g.score.autoTips).toBeGreaterThanOrEqual(2);
+    expect(g.score.autoPark).toBe(PTS.park);
+  });
+
+  it("two-tip scores more auto points than one-tip", () => {
+    const one = run("one-tip", 7);
+    const two = run("two-tip", 7);
+    expect(two.score.autoTips).toBeGreaterThan(one.score.autoTips);
   });
 });

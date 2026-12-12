@@ -38,9 +38,22 @@ export interface ShooterSpec {
   spread: number;
   /** Seconds between shots. */
   cooldown: number;
-  /** Projectile speed, inches/second. */
+  /**
+   * Ground-track projectile speed, inches/second: the horizontal component of
+   * the shot. The real exit speed off the flywheel is larger (projectileSpeed /
+   * cos(exitAngle)), since an undershooter sends most of its energy upward.
+   */
   projectileSpeed: number;
+  /**
+   * Launcher exit angle above horizontal, degrees. An "undershooter" lobs the
+   * ball up and over so it drops into the raised cell; 8381 runs ~65 degrees.
+   * Defaults to 65 when omitted.
+   */
+  exitAngleDeg?: number;
 }
+
+/** Default launcher exit angle (undershooter) when a bot doesn't specify one. */
+export const DEFAULT_EXIT_ANGLE = 65;
 
 export interface BotSpec {
   id: string;

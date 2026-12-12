@@ -10,7 +10,7 @@
  * belong to the (absent) opponent. Scoring follows BIOBUZZ Table 10-2 and the
  * Section 10.3 staging exactly.
  */
-import { botRadius, type BotSpec } from "./bots";
+import { botRadius, DEFAULT_EXIT_ANGLE, type BotSpec } from "./bots";
 import {
   FIELD,
   HIVES,
@@ -25,6 +25,8 @@ import {
   LEAVE_CLEAR,
   AFRAME_LEGS,
   upCell,
+  HIVE_RIM_HEIGHT,
+  MUZZLE_HEIGHT,
   FLOWER_START_POLLEN,
   GARDEN_START_POLLEN,
   ALLIANCE_NECTAR,
@@ -72,6 +74,15 @@ export const MAX_FIELD_PIECES = 48;
 export type Phase = "pre" | "auto" | "teleop" | "done";
 export type PieceKind = "pollen" | "nectar";
 
+/**
+ * Which scripted autonomous to run. Real FTC autos are described as "preload +
+ * N cycles": leave the line, score what you can, park. Here that is a choice of
+ * how many HIVE TIPS to go for before parking:
+ *   one-tip  -> leave, tip the hive once, park early (safe, repeatable)
+ *   two-tip  -> leave, tip twice, then park (aggressive, needs a refill cycle)
+ */
+export type AutoPlan = "one-tip" | "two-tip";
+
 export interface Piece {
   x: number;
   y: number;
@@ -100,13 +111,29 @@ const SUCK_ACCEL = 150; // in/s^2 the intake draws a piece toward the mouth
 export interface Projectile {
   x: number;
   y: number;
+  /** Ground-track velocity, inches/second (the horizontal component). */
   vx: number;
   vy: number;
+  /** Height above the floor and vertical velocity: a real ballistic arc. */
+  z: number;
+  vz: number;
   kind: PieceKind;
-  /** Remaining life in seconds (range / speed). */
-  ttl: number;
-  /** Life at spawn, for arc height in 3D. */
-  maxTtl: number;
+}
+
+/**
+ * Ground-track speed (in/s) that lands a shot at horizontal distance `d` in a
+ * target whose rim is `dz` above the muzzle, fired at `angleRad` above level.
+ *
+ * From the arc z(t) = dz: with v_h the horizontal speed, t = d / v_h, so
+ *   dz = d*tan(angle) - g*d^2 / (2*v_h^2)   =>   v_h = d * sqrt(g / (2*(d*tan - dz))).
+ * Returns null when the target can't be reached at this angle (the arc would
+ * still be climbing, or already past its apex, when it gets there) -- i.e. you
+ * are too close for an undershooter to drop the ball in.
+ */
+export function solveLaunchSpeed(d: number, dz: number, angleRad: number): number | null {
+  const denom = d * Math.tan(angleRad) - dz;
+  if (denom <= 0.5) return null;
+  return d * Math.sqrt(GRAVITY / (2 * denom));
 }
 
 export interface Flash {
@@ -153,6 +180,8 @@ export const NO_INPUT: Input = {
 export interface GameState {
   bot: BotSpec;
   phase: Phase;
+  /** The scripted auto to run during the 30s autonomous period. */
+  autoPlan: AutoPlan;
   time: number; // seconds elapsed (0..MATCH_SECONDS)
   robot: { x: number; y: number; heading: number; vx: number; vy: number };
   held: PieceKind[];
@@ -189,10 +218,11 @@ export interface GameState {
   turretLocked: boolean;
 }
 
-export function createGame(bot: BotSpec): GameState {
+export function createGame(bot: BotSpec, autoPlan: AutoPlan = "two-tip"): GameState {
   return {
     bot,
     phase: "pre",
+    autoPlan,
     time: 0,
     robot: { x: START_X, y: START_Y, heading: 0, vx: 0, vy: 0 },
     // Robots start the MATCH pre-loaded with 4 POLLEN (manual 10.3.4).
@@ -400,8 +430,9 @@ const pieceMass = (p: Piece): number => {
   return r * r * r;
 };
 
-/** The height a HIVE cell sits above the floor, so spilled pieces fall from it. */
-export const HIVE_DROP_HEIGHT = 32;
+/** The height a HIVE cell sits above the floor, so spilled pieces fall from it.
+ *  Matches the cell rim so a tip's contents fall from where they actually sat. */
+export const HIVE_DROP_HEIGHT = HIVE_RIM_HEIGHT;
 /** Front intake arc half-angle: pieces in this cone off the nose are collected. */
 const INTAKE_CONE = 1.0; // radians (~57 deg each side)
 
@@ -827,47 +858,64 @@ export function step(s: GameState, input: Input, dt: number): void {
     s.turretAngle = r.heading;
   }
 
-  // ---- Shooting
+  // ---- Shooting (a real ballistic lob: an undershooter fires up at a fixed
+  // exit angle and the ball arcs over and drops into the raised CELL).
   if (input.shoot && s.shootTimer <= 0 && s.held.length > 0 && b.shooter.level > 0) {
-    const speed = b.shooter.projectileSpeed;
+    const exit = ((b.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
+    const tanExit = Math.tan(exit);
+    const dzRim = HIVE_RIM_HEIGHT - MUZZLE_HEIGHT;
+    // The ball leaves the muzzle, which sits a radius out from center in the
+    // firing direction. Ranging is solved from the muzzle (not the center), so
+    // the arc drops exactly into the cell instead of overshooting by a radius.
+    const mx = r.x + Math.cos(s.turretAngle) * rad;
+    const my = r.y + Math.sin(s.turretAngle) * rad;
+    const fire = (azimuth: number, groundSpeed: number, kind: PieceKind) => {
+      s.projectiles.push({
+        x: mx,
+        y: my,
+        z: MUZZLE_HEIGHT,
+        vx: Math.cos(azimuth) * groundSpeed,
+        vy: Math.sin(azimuth) * groundSpeed,
+        vz: groundSpeed * tanExit, // undershooter: most of the energy goes up
+        kind,
+      });
+      s.shootTimer = b.shooter.cooldown;
+      s.justShot = true;
+    };
+    const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
+    const dMuzzle = dist(mx, my, c.x, c.y);
+    const azToCell = Math.atan2(c.y - my, c.x - mx);
+    const solved = solveLaunchSpeed(dMuzzle, dzRim, exit);
     if (b.turret) {
       // Auto-aim turret: only fires with the hive locked; result by make-rate.
       const tgt = findTurretTarget(s);
       if (tgt) {
         const kind = s.held.pop()!;
         const make = kind === "pollen" ? b.turret.makePollen : b.turret.makeNectar;
-        const hitR = Math.atan2(HIVES[tgt.index].r, tgt.dist); // angular size of the cell
-        const ang =
-          Math.random() < make
-            ? tgt.angle + (Math.random() - 0.5) * hitR // inside the cell -> scores
-            : tgt.angle + (Math.random() < 0.5 ? -1 : 1) * (hitR * 2.4 + 0.02); // misses
-        s.projectiles.push({
-          x: r.x + Math.cos(s.turretAngle) * rad,
-          y: r.y + Math.sin(s.turretAngle) * rad,
-          vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed,
-          kind,
-          ttl: (tgt.dist + 12) / speed,
-          maxTtl: (tgt.dist + 12) / speed,
-        });
-        s.shootTimer = b.shooter.cooldown;
-        s.justShot = true;
+        const base = solved ?? b.shooter.projectileSpeed;
+        const hitR = Math.atan2(HIVES[tgt.index].r * 0.8, dMuzzle); // angular half-size
+        if (solved != null && Math.random() < make) {
+          // a make: tiny azimuth + speed jitter, still inside the cell
+          fire(azToCell + (Math.random() - 0.5) * hitR, base * (1 + (Math.random() - 0.5) * 0.03), kind);
+        } else {
+          // a miss: throw it wide or badly over/short so it never enters the cell
+          const wide = Math.random() < 0.5;
+          const azimuth = wide ? azToCell + (Math.random() < 0.5 ? -1 : 1) * (hitR * 2.6 + 0.03) : azToCell;
+          const spd = wide ? base : base * (Math.random() < 0.5 ? 0.82 : 1.2);
+          fire(azimuth, spd, kind);
+        }
       }
     } else {
+      // Fixed shooter: a modern undershooter ranges its flywheel to the hive
+      // automatically (spin up more for a farther shot), so the driver's job is
+      // to AIM -- point the robot at the hive. The ball lobs the solved distance
+      // in whatever direction the robot faces (plus the shooter's aim spread),
+      // so facing the hive scores and facing away lobs the right range but wide.
       const kind = s.held.pop()!;
       const spread = ((Math.random() - 0.5) * b.shooter.spread * 2 * Math.PI) / 180;
-      const ang = r.heading + spread;
-      s.projectiles.push({
-        x: r.x + Math.cos(r.heading) * rad,
-        y: r.y + Math.sin(r.heading) * rad,
-        vx: Math.cos(ang) * speed,
-        vy: Math.sin(ang) * speed,
-        kind,
-        ttl: b.shooter.range / speed,
-        maxTtl: b.shooter.range / speed,
-      });
-      s.shootTimer = b.shooter.cooldown;
-      s.justShot = true;
+      // clamp the ranged speed to what the flywheel can actually do
+      const groundSpeed = Math.min(b.shooter.projectileSpeed, solved ?? b.shooter.projectileSpeed);
+      fire(r.heading + spread, groundSpeed, kind);
     }
   }
 
@@ -917,27 +965,31 @@ export function step(s: GameState, input: Input, dt: number): void {
     }
   }
 
-  // ---- Projectiles
+  // ---- Projectiles: integrate the real arc (gravity on z), then test whether
+  // the ball drops into the OWN up CELL on the way down.
   for (let i = s.projectiles.length - 1; i >= 0; i--) {
     const p = s.projectiles[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.ttl -= dt;
-    // Only the OWN up cell scores.
+    p.z += p.vz * dt;
+    p.vz -= GRAVITY * dt;
+    // Only the OWN up cell scores, and only when the ball is descending through
+    // the cell opening (not while still climbing past it).
     const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-    if (dist(p.x, p.y, c.x, c.y) <= c.r) {
+    const overCell = dist(p.x, p.y, c.x, c.y) <= c.r;
+    if (overCell && p.vz < 0 && p.z <= HIVE_RIM_HEIGHT + 2 && p.z >= HIVE_RIM_HEIGHT - 11) {
       landInCell(s, p.kind);
       s.projectiles.splice(i, 1);
       continue;
     }
-    // Missed or fell short: the piece drops onto the field carrying some of its
-    // speed, so it rolls on landing instead of teleporting to a stop.
-    if (p.ttl <= 0) {
-      dropPiece(s, p.x, p.y, p.kind, p.vx * 0.22, p.vy * 0.22, 6, -4);
+    if (p.z <= 0) {
+      // Fell to the floor without scoring: it lands carrying its ground speed,
+      // so it rolls out instead of teleporting to a stop.
+      dropPiece(s, p.x, p.y, p.kind, p.vx * 0.35, p.vy * 0.35, 0, 0);
       s.projectiles.splice(i, 1);
     } else if (p.x < 0 || p.x > FIELD || p.y < 0 || p.y > FIELD) {
-      // bounced off the wall back onto the field
-      dropPiece(s, p.x, p.y, p.kind, -p.vx * 0.3, -p.vy * 0.3, 6, 0);
+      // bounced off a perimeter wall back onto the field
+      dropPiece(s, p.x, p.y, p.kind, -p.vx * 0.3, -p.vy * 0.3, Math.max(0, p.z), p.vz * 0.4);
       s.projectiles.splice(i, 1);
     }
   }
@@ -1000,8 +1052,13 @@ export function autoController(s: GameState): Input {
   const parkY = LOADING_ZONE.y + LOADING_ZONE.h / 2;
   const shootSpot = { x: hive.x - 30, y: hive.y };
 
-  // Last 6 seconds of AUTO: head back and PARK in the loading zone.
-  if (t >= AUTO_SECONDS - 6) {
+  // How many TIPS this auto is going for before it parks.
+  const targetTips = s.autoPlan === "one-tip" ? 1 : 2;
+  const tipsDone = s.score.autoTips;
+
+  // Park once the plan's tips are in the bank, or in the last 6s as a fallback
+  // (so a bot that can't reach its target still parks for the 5 points).
+  if (tipsDone >= targetTips || t >= AUTO_SECONDS - 6) {
     if (dist(r.x, r.y, parkX, parkY) > 3) return { ...NO_INPUT, ...driveTo(parkX, parkY) };
     return NO_INPUT;
   }

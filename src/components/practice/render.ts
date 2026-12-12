@@ -271,13 +271,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   // Pieces (with a shadow + lift when airborne, so hive spills read as falling)
   for (const p of s.pieces) drawPiece(ctx, p.x, p.y, p.kind, p.z);
 
-  // Projectiles
-  for (const pr of s.projectiles) {
-    ctx.beginPath();
-    ctx.arc(pr.x, pr.y, pr.kind === "pollen" ? POLLEN_RADIUS : NECTAR_RADIUS, 0, Math.PI * 2);
-    ctx.fillStyle = pr.kind === "pollen" ? C.pollen : C.nectarRed;
-    ctx.fill();
-  }
+  // Projectiles: lobbed shots carry real height, so draw them with the same
+  // shadow + lift as airborne pieces to read as arcing over the field.
+  for (const pr of s.projectiles) drawPiece(ctx, pr.x, pr.y, pr.kind, pr.z);
 
   // Robot
   drawRobot(ctx, s);
