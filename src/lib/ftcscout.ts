@@ -18,6 +18,9 @@ export const REVALIDATE = {
   static: 86400, // event lists, league membership
 } as const;
 
+/** Cache tag on every FTCScout fetch, so one revalidateTag refreshes them all. */
+export const FTCSCOUT_TAG = "ftcscout";
+
 async function getJson<T>(
   url: string,
   schema: z.ZodType<T>,
@@ -25,7 +28,10 @@ async function getJson<T>(
 ): Promise<T | null> {
   try {
     const res = await fetch(url, {
-      next: { revalidate },
+      // Tagged so a single revalidateTag("ftcscout") call flushes every cached
+      // FTCScout response at once (used by the on-demand /api/revalidate route,
+      // e.g. right after a competition posts results).
+      next: { revalidate, tags: [FTCSCOUT_TAG] },
       headers: { Accept: "application/json" },
     });
     if (!res.ok) return null;
