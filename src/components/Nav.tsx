@@ -51,20 +51,26 @@ export default function Nav() {
         </Link>
 
         <nav className="hidden items-center gap-0.5 lg:flex">
-          {LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className="rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors"
-              style={
-                isActive(l.href)
-                  ? { background: "var(--accent-soft)", color: "var(--accent)" }
-                  : { color: "var(--text-dim)" }
-              }
-            >
-              {l.label}
-            </Link>
-          ))}
+          {LINKS.map((l) => {
+            const on = isActive(l.href);
+            return (
+              <Link
+                key={l.href}
+                href={l.href}
+                className="relative rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors hover:text-[var(--text)]"
+                style={on ? { background: "var(--accent-soft)", color: "var(--accent)" } : { color: "var(--text-dim)" }}
+              >
+                {l.label}
+                {on && (
+                  <span
+                    aria-hidden
+                    className="absolute inset-x-2.5 -bottom-px h-0.5 rounded-full"
+                    style={{ background: "linear-gradient(90deg, var(--accent), var(--honey-bright))" }}
+                  />
+                )}
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2">

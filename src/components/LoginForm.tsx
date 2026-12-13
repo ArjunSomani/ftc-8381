@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAuth } from "./AuthProvider";
+import { TEAM_ROSTER } from "@/lib/auth";
 
 export default function LoginForm({ onSuccess, compact }: { onSuccess?: () => void; compact?: boolean }) {
   const { login } = useAuth();
@@ -17,8 +18,9 @@ export default function LoginForm({ onSuccess, compact }: { onSuccess?: () => vo
           setErr("Enter your name.");
           return;
         }
-        if (!login(name, pass)) {
-          setErr("Wrong password.");
+        const res = login(name, pass);
+        if (!res.ok) {
+          setErr(res.reason === "name" ? "That name isn't on the team roster." : "Wrong password.");
           return;
         }
         setErr("");
@@ -29,10 +31,16 @@ export default function LoginForm({ onSuccess, compact }: { onSuccess?: () => vo
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="Your name"
+        placeholder="Your full name"
+        list="team-roster"
         className="w-full rounded-md border bg-[var(--bg)] px-3 py-2 text-sm"
         autoComplete="name"
       />
+      <datalist id="team-roster">
+        {TEAM_ROSTER.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
       <input
         type="password"
         value={pass}

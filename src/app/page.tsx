@@ -96,12 +96,10 @@ export default async function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Hero / above-the-fold */}
-      <div className="hero-surface hex-bg relative overflow-hidden rounded-2xl border p-5 sm:p-6">
+      <div className="hero-surface hex-bg fade-rise relative overflow-hidden rounded-2xl border p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--text-faint)]">
-              FIRST Tech Challenge
-            </div>
+            <div className="eyebrow">FIRST Tech Challenge</div>
             <div className="mt-0.5 flex items-baseline gap-2.5">
               <h1 className="stat-figure gradient-text accent-glow text-4xl tracking-tight sm:text-5xl">
                 Team {TEAM_NUMBER}
@@ -146,7 +144,7 @@ export default async function Dashboard() {
             value={fmt(rpPerMatch, 1)}
             sub={`${record.played} qual matches`}
             big
-            tip="Ranking points per qualification match. The League page shows the official figure, which is always divided by 10."
+            tip="Average ranking points per qualification match. See the League page for the official standings."
           />
           <Stat
             label="World percentile"

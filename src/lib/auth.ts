@@ -6,6 +6,33 @@
 
 export const TEAM_PASSWORD = "go8381";
 
+/** Only these team members may sign in (matched case-insensitively). */
+export const TEAM_ROSTER = [
+  "Arjun Somani",
+  "Zoe Sun",
+  "Nakul Patnam",
+  "Andy Countryman",
+  "Anya Simard",
+  "Ayan Chandra",
+  "Brandon Lam",
+  "Ella Trunnell",
+  "Kalin Iyer",
+  "Armaan Kapur",
+  "Niam Iyer",
+  "Vihaan Goyal",
+] as const;
+
+const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * Resolve a typed name to its canonical roster spelling, or null if the name is
+ * not on the roster. Case- and extra-whitespace-insensitive.
+ */
+export function resolveRosterName(input: string): string | null {
+  const n = norm(input);
+  return TEAM_ROSTER.find((name) => norm(name) === n) ?? null;
+}
+
 const AUTH_KEY = "ftc8381.auth";
 
 export interface Auth {

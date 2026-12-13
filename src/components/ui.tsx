@@ -14,7 +14,10 @@ export function Card({
   return (
     <div
       className={`rounded-xl border p-4 sm:p-5 ${className}`}
-      style={{ background: elevated ? "var(--bg-elev)" : "var(--bg-sunken)" }}
+      style={{
+        background: elevated ? "var(--bg-elev)" : "var(--bg-sunken)",
+        boxShadow: elevated ? "var(--shadow-sm)" : undefined,
+      }}
     >
       {children}
     </div>
@@ -44,15 +47,22 @@ export function SectionTitle({
 export function PageHeader({
   title,
   subtitle,
+  eyebrow,
   children,
 }: {
   title: string;
   subtitle?: ReactNode;
+  eyebrow?: string;
   children?: ReactNode;
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
+        {eyebrow ? (
+          <div className="eyebrow mb-1.5">{eyebrow}</div>
+        ) : (
+          <div className="accent-rule mb-2.5" aria-hidden />
+        )}
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-[var(--text-dim)]">{subtitle}</p>}
       </div>
@@ -118,7 +128,7 @@ export function Badge({
   const s = styles[tone];
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tnum"
+      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tnum"
       style={{ background: s.bg, color: s.fg }}
     >
       {children}
@@ -135,12 +145,16 @@ export function Callout({
   tone?: "default" | "warn" | "good";
   title?: string;
 }) {
-  const border =
-    tone === "warn" ? "var(--warn)" : tone === "good" ? "var(--good)" : "var(--border)";
+  const c =
+    tone === "warn" ? "var(--warn)" : tone === "good" ? "var(--good)" : "var(--accent)";
+  const bg =
+    tone === "default"
+      ? "var(--bg-sunken)"
+      : `color-mix(in srgb, ${c} 9%, var(--bg-elev))`;
   return (
     <div
-      className="rounded-lg border-l-4 px-4 py-3 text-sm text-[var(--text-dim)]"
-      style={{ background: "var(--bg-sunken)", borderLeftColor: border }}
+      className="rounded-xl border-l-[3px] px-4 py-3 text-sm text-[var(--text-dim)]"
+      style={{ background: bg, borderLeftColor: c, boxShadow: "var(--shadow-sm)" }}
     >
       {title && <div className="mb-1 font-semibold text-[var(--text)]">{title}</div>}
       {children}
@@ -160,9 +174,15 @@ export function NavCard({
   return (
     <Link
       href={href}
-      className="group lift rounded-xl border p-4 hover:border-[var(--accent)]"
-      style={{ background: "var(--bg-elev)" }}
+      className="group lift relative overflow-hidden rounded-xl border p-4 hover:border-[var(--accent)]"
+      style={{ background: "var(--bg-elev)", boxShadow: "var(--shadow-sm)" }}
     >
+      {/* accent edge that lights up on hover */}
+      <span
+        aria-hidden
+        className="absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 transition-transform duration-200 group-hover:scale-x-100"
+        style={{ background: "linear-gradient(90deg, var(--accent), var(--honey-bright))" }}
+      />
       <div className="flex items-center justify-between">
         <span className="font-semibold">{title}</span>
         <span className="text-[var(--text-faint)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--accent)]">
