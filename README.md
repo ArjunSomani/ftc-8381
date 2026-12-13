@@ -173,11 +173,26 @@ custom/your-robot builder, a real undershooter ballistic model (65° lob that
 arcs into the raised hive cell), and a selectable 1-tip / 2-tip autonomous. See
 `src/lib/practice/` and `src/components/practice/`.
 
+## Telemetry analyzer (`/telemetry`)
+
+A native rebuild of our offline FTC telemetry analyzer, gated behind the same
+team password as scouting. Loads 8381's logged match telemetry (pose, drive
+commands, velocity/current, loop timing, turret aim, shooter, up sensor, intake)
+and plots it across linked canvas panels with a field-path trajectory and an
+activity breakdown. Hover for a shared cursor, drag to pan, scroll to zoom, click
+to lock a moment across every panel. League Meet 1's five matches are preloaded
+(mapped to Quals 1/5/11/13/16 with the correct alliance frame); you can also drop
+in any CSV to review it on-device (not saved). Each match with telemetry also
+embeds a collapsed analyzer on its `/matches/...` page. The pure parsing/analysis
+logic is in `src/lib/telemetry/` (unit-tested); the canvas panels are in
+`src/components/telemetry/`.
+
 ## Leaving room for v2
 
 Structured for, but not yet built: historical OPR snapshots (needs persistence),
-match-video timestamps, per-person scouting logins (Supabase Auth instead of the
-shared password), and push notifications.
+synchronized match video in the telemetry analyzer, shared/uploaded telemetry
+beyond Meet 1, per-person scouting logins (Supabase Auth instead of the shared
+password), and push notifications.
 
 ---
 

@@ -1,0 +1,92 @@
+[
+  {
+    "slug": "meet1-m1-auto",
+    "matchN": 1,
+    "matchId": 1,
+    "alliance": "red",
+    "segment": "auto",
+    "rows": 1763,
+    "kb": 224
+  },
+  {
+    "slug": "meet1-m1-teleop",
+    "matchN": 1,
+    "matchId": 1,
+    "alliance": "red",
+    "segment": "teleop",
+    "rows": 6081,
+    "kb": 800
+  },
+  {
+    "slug": "meet1-m2-auto",
+    "matchN": 2,
+    "matchId": 5,
+    "alliance": "blue",
+    "segment": "auto",
+    "rows": 1789,
+    "kb": 237
+  },
+  {
+    "slug": "meet1-m2-teleop",
+    "matchN": 2,
+    "matchId": 5,
+    "alliance": "blue",
+    "segment": "teleop",
+    "rows": 6586,
+    "kb": 857
+  },
+  {
+    "slug": "meet1-m3-auto",
+    "matchN": 3,
+    "matchId": 11,
+    "alliance": "blue",
+    "segment": "auto",
+    "rows": 1801,
+    "kb": 238
+  },
+  {
+    "slug": "meet1-m3-teleop",
+    "matchN": 3,
+    "matchId": 11,
+    "alliance": "blue",
+    "segment": "teleop",
+    "rows": 5658,
+    "kb": 757
+  },
+  {
+    "slug": "meet1-m4-auto",
+    "matchN": 4,
+    "matchId": 13,
+    "alliance": "blue",
+    "segment": "auto",
+    "rows": 1750,
+    "kb": 234
+  },
+  {
+    "slug": "meet1-m4-teleop",
+    "matchN": 4,
+    "matchId": 13,
+    "alliance": "blue",
+    "segment": "teleop",
+    "rows": 5754,
+    "kb": 765
+  },
+  {
+    "slug": "meet1-m5-auto",
+    "matchN": 5,
+    "matchId": 16,
+    "alliance": "red",
+    "segment": "auto",
+    "rows": 1793,
+    "kb": 238
+  },
+  {
+    "slug": "meet1-m5-teleop",
+    "matchN": 5,
+    "matchId": 16,
+    "alliance": "red",
+    "segment": "teleop",
+    "rows": 5486,
+    "kb": 731
+  }
+]

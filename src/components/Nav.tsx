@@ -17,6 +17,7 @@ const LINKS: { href: string; label: string }[] = [
   { href: "/scoring", label: "Scoring" },
   { href: "/compare", label: "Compare" },
   { href: "/scouting", label: "Scouting" },
+  { href: "/telemetry", label: "Telemetry" },
   { href: "/practice", label: "Practice" },
 ];
 

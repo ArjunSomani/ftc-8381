@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { getEventMatchList, getEventMeta } from "@/lib/loaders";
 import { PageHeader, Card, Badge, Callout, SectionTitle } from "@/components/ui";
 import ScoreBreakdown from "@/components/ScoreBreakdown";
+import MatchTelemetry from "@/components/telemetry/MatchTelemetry";
 import TeamLink from "@/components/TeamLink";
+import { preloadedMatchById } from "@/lib/telemetry/matches";
 import { TEAM_NUMBER } from "@/lib/constants";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { viewForTeam } from "@/lib/matches";
@@ -32,6 +34,8 @@ export default async function MatchDetail({
   ]);
   const match = matches?.find((m) => m.id === id);
   if (!match) notFound();
+
+  const telemetryMatch = preloadedMatchById(eventCode, id);
 
   const ourView = viewForTeam(match, TEAM_NUMBER);
   const red = match.scores?.red;
@@ -141,6 +145,8 @@ export default async function MatchDetail({
           results post.
         </Callout>
       )}
+
+      {telemetryMatch && <MatchTelemetry matchId={id} />}
 
       {event?.liveStreamURL && (
         <a
