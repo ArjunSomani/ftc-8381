@@ -49,7 +49,6 @@ export default async function TeamPage({ params }: { params: Promise<{ team: str
     <div className="space-y-6">
       <div className="flex items-center gap-3 text-xs font-semibold text-[var(--accent)]">
         <Link href="/league">← League</Link>
-        {!isUs && <Link href={`/compare?team=${team}`}>Compare vs {TEAM_NUMBER} →</Link>}
       </div>
 
       <PageHeader
