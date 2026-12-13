@@ -8,6 +8,7 @@
  * angle) -> mesh yaw = -h, so a mesh's local +x points along the field heading.
  */
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { GameState } from "@/lib/practice/engine";
 import { TIP_ANIM } from "@/lib/practice/engine";
 import type { BotSpec } from "@/lib/practice/bots";
@@ -48,6 +49,7 @@ export class Renderer3D {
   private nectarGeo: THREE.SphereGeometry;
   private pollenMat: THREE.MeshStandardMaterial;
   private nectarMat: THREE.MeshStandardMaterial;
+  private envMap: THREE.Texture;
   private bot: BotSpec;
   private container: HTMLElement;
 
@@ -61,27 +63,52 @@ export class Renderer3D {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
+    // Soft, physically plausible shadows + filmic tone mapping so bright metal
+    // and emissive highlights roll off naturally instead of clipping to white.
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0a0e17);
-    this.scene.fog = new THREE.Fog(0x0a0e17, 220, 400);
+    this.scene.fog = new THREE.Fog(0x0a0e17, 240, 440);
+
+    // Image-based lighting: a PMREM-prefiltered room environment gives every
+    // metal and glass surface real reflections and soft ambient occlusion-like
+    // fill, which is what sells the "photo" look more than any single light.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new RoomEnvironment();
+    this.envMap = pmrem.fromScene(envScene, 0.04).texture;
+    this.scene.environment = this.envMap;
+    pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(56, w / h, 1, 1200);
     this.setDriverCamera();
 
-    // Lights
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.75));
-    const key = new THREE.DirectionalLight(0xffffff, 1.0);
+    // Lights: a low ambient (the env map supplies most of the fill), a warm key
+    // with soft shadows, and a cool hemisphere rim so the field reads as a lit
+    // arena rather than a flat render.
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+    this.scene.add(new THREE.HemisphereLight(0xbcd3ff, 0x202430, 0.5));
+    const key = new THREE.DirectionalLight(0xfff2e0, 2.6);
     key.position.set(-40, 120, 60);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.left = -120;
-    key.shadow.camera.right = 120;
-    key.shadow.camera.top = 120;
-    key.shadow.camera.bottom = -120;
-    key.shadow.camera.far = 400;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.5;
+    key.shadow.camera.left = -140;
+    key.shadow.camera.right = 140;
+    key.shadow.camera.top = 140;
+    key.shadow.camera.bottom = -140;
+    key.shadow.camera.far = 420;
     this.scene.add(key);
+    // A dimmer fill from the opposite side softens the shadow terminator.
+    const fill = new THREE.DirectionalLight(0x9fb8ff, 0.6);
+    fill.position.set(80, 70, -50);
+    this.scene.add(fill);
 
     this.buildFloor();
     this.buildWalls();
@@ -94,8 +121,9 @@ export class Renderer3D {
     // piece / projectile pools
     this.pollenGeo = new THREE.SphereGeometry(1.4, 12, 10);
     this.nectarGeo = new THREE.SphereGeometry(1.8, 12, 10);
-    this.pollenMat = new THREE.MeshStandardMaterial({ color: 0xf2d04b, roughness: 0.5 });
-    this.nectarMat = new THREE.MeshStandardMaterial({ color: 0xef6f6c, roughness: 0.5 });
+    // Game pieces are foam balls: matte, no metal, a hint of sheen from the env.
+    this.pollenMat = new THREE.MeshStandardMaterial({ color: 0xf2d04b, roughness: 0.82, metalness: 0, envMapIntensity: 0.4 });
+    this.nectarMat = new THREE.MeshStandardMaterial({ color: 0xef6f6c, roughness: 0.82, metalness: 0, envMapIntensity: 0.4 });
   }
 
   /** Camera in the RED alliance zone (behind the left wall), driver eye height. */
@@ -114,7 +142,9 @@ export class Renderer3D {
     tex.anisotropy = 4;
     tex.colorSpace = THREE.SRGBColorSpace;
     const geo = new THREE.PlaneGeometry(FIELD, FIELD);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+    // Foam field tiles: very rough, non-metallic, with only a faint environment
+    // contribution so the markings stay readable and the surface reads as matte.
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0, envMapIntensity: 0.25 });
     const floor = new THREE.Mesh(geo, mat);
     floor.rotation.x = -Math.PI / 2;
     // align texture: field x -> world x, field y -> world z
@@ -129,9 +159,11 @@ export class Renderer3D {
     const add = (x: number, z: number, w: number, d: number, color: number) => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(w, hH, d),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.6 }),
+        // Field perimeter: coated aluminum extrusion, lightly glossy.
+        new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.35, envMapIntensity: 0.8 }),
       );
       m.position.set(x, hH / 2, z);
+      m.receiveShadow = true;
       this.scene.add(m);
     };
     const half = FIELD / 2;
@@ -145,7 +177,13 @@ export class Renderer3D {
     // Manual 9.6: a welded metal A-FRAME carries a pivot axis; two bi-stable
     // CELLS tilt on it. The pivot is set so the tilted-up cell's opening lands at
     // HIVE_RIM_HEIGHT, where the engine ballistics score a shot.
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x9aa3b2, roughness: 0.45, metalness: 0.55 });
+    // Brushed aluminum A-frame: high metalness, mid roughness, env reflections.
+    const legMat = new THREE.MeshStandardMaterial({
+      color: 0xb9c0cc,
+      roughness: 0.34,
+      metalness: 0.92,
+      envMapIntensity: 1.1,
+    });
     const PIVOT_Y = HIVE_RIM_HEIGHT - 9.5;
     const apex = new THREE.Vector3(0, PIVOT_Y, 0);
     for (const leg of AFRAME_LEGS) {
@@ -158,6 +196,7 @@ export class Renderer3D {
         new THREE.Vector3(0, 1, 0),
         apex.clone().sub(base).normalize(),
       );
+      cyl.castShadow = true;
       this.scene.add(cyl);
     }
     // pivot crossbar spanning the two hives
@@ -167,6 +206,7 @@ export class Renderer3D {
     );
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, PIVOT_Y, 0);
+    bar.castShadow = true;
     this.scene.add(bar);
 
     // Opening 20" x 14" (manual), cell 12" deep. Local cell frame: x = opening
@@ -177,24 +217,38 @@ export class Renderer3D {
     const PANEL = 0.4;
     const nectarGeo = new THREE.SphereGeometry(1.8, 12, 10);
 
+    // Real clear polycarbonate, shared across all four cells: physical glass with
+    // transmission + a touch of thickness so it refracts and picks up the env,
+    // and clearcoat for the wet sheen of molded plastic.
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xeaf2fb,
+      roughness: 0.06,
+      metalness: 0,
+      transmission: 0.92,
+      ior: 1.49,
+      thickness: 1.2,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.15,
+      transparent: true,
+      opacity: 1,
+      envMapIntensity: 1.2,
+      side: THREE.DoubleSide,
+    });
+
     HIVES.forEach((h, i) => {
       const allianceColor = i === 0 ? 0xef6f6c : 0x5296ff;
-      const nectarMat = new THREE.MeshStandardMaterial({ color: allianceColor, roughness: 0.5 });
-      // Clear polycarbonate: a faint cool tint, mostly transparent, lit on both
-      // faces so you can see the elements resting inside the bin.
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0xcfe0ef,
-        roughness: 0.08,
+      const nectarMat = new THREE.MeshStandardMaterial({
+        color: allianceColor,
+        roughness: 0.82,
         metalness: 0,
-        transparent: true,
-        opacity: 0.2,
-        side: THREE.DoubleSide,
+        envMapIntensity: 0.4,
       });
-      // Thin metal frame edging the clear bin (alliance-tinted anodized look).
+      // Thin anodized-aluminum frame edging the clear bin (alliance-tinted).
       const edgeMat = new THREE.MeshStandardMaterial({
         color: allianceColor,
-        roughness: 0.35,
-        metalness: 0.6,
+        roughness: 0.3,
+        metalness: 0.85,
+        envMapIntensity: 1.0,
       });
       const g = new THREE.Group();
       g.position.set(wx(h.x), PIVOT_Y, 0);
@@ -225,6 +279,7 @@ export class Renderer3D {
         rimLZ.position.set(OW / 2, DEP / 2, 0);
         const rimLZ2 = rimLZ.clone();
         rimLZ2.position.set(-OW / 2, DEP / 2, 0);
+        for (const b of [rimLX, rimLX2, rimLZ, rimLZ2]) b.castShadow = true;
         cell.add(rimLX, rimLX2, rimLZ, rimLZ2);
 
         // AprilTag plate on the underside of the bin floor (manual: tags under
@@ -324,7 +379,13 @@ export class Renderer3D {
     const fh = bot.footprint?.h ?? ROBOT_SIZE;
     const chassis = new THREE.Mesh(
       new THREE.BoxGeometry(fw, 13, fh),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(bot.color), roughness: 0.5, metalness: 0.2 }),
+      // Anodized aluminum chassis: glossy metal that catches the arena lights.
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(bot.color),
+        roughness: 0.38,
+        metalness: 0.75,
+        envMapIntensity: 1.0,
+      }),
     );
     chassis.position.y = 7;
     chassis.castShadow = true;
@@ -342,8 +403,9 @@ export class Renderer3D {
     turret.position.y = 14;
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(4, 4, 3, 16),
-      new THREE.MeshStandardMaterial({ color: 0x11151f, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.35, metalness: 0.8, envMapIntensity: 1.0 }),
     );
+    base.castShadow = true;
     turret.add(base);
     const barrel = new THREE.Mesh(
       new THREE.BoxGeometry(12, 2.4, 2.4),
@@ -479,6 +541,7 @@ export class Renderer3D {
   }
 
   dispose() {
+    this.envMap?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
