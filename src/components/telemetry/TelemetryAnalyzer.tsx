@@ -11,6 +11,8 @@ import {
 import { deriveSeries, type Derived } from "@/lib/telemetry/analyze";
 import {
   PRELOADED_MATCHES,
+  PRELOADED_EVENTS,
+  preloadedMatchById,
   loadSegmentCsv,
   type PreloadedMatch,
   type Segment,
@@ -32,11 +34,33 @@ interface PanelSpec {
 
 const MIN_WINDOW = 0.5;
 
-export default function TelemetryAnalyzer({ fixedMatchId }: { fixedMatchId?: number }) {
+export default function TelemetryAnalyzer({
+  fixedEventCode,
+  fixedMatchId,
+  initialEventCode,
+  initialMatchId,
+}: {
+  // When set, the match picker is hidden and locked to this match (used by the
+  // per-match embed).
+  fixedEventCode?: string;
+  fixedMatchId?: number;
+  // When set, preselects a match but still lets the user change it (deep-link
+  // from the match page into the full analyzer).
+  initialEventCode?: string;
+  initialMatchId?: number;
+}) {
   const matches = PRELOADED_MATCHES;
-  const initialMatch = fixedMatchId != null ? matches.find((m) => m.matchId === fixedMatchId) ?? matches[0] : matches[0];
+  const fixed =
+    fixedMatchId != null && fixedEventCode != null
+      ? preloadedMatchById(fixedEventCode, fixedMatchId)
+      : undefined;
+  const preselect =
+    initialMatchId != null && initialEventCode != null
+      ? preloadedMatchById(initialEventCode, initialMatchId)
+      : undefined;
+  const initialMatch = fixed ?? preselect ?? matches[0];
 
-  const [matchN, setMatchN] = useState(initialMatch?.matchN ?? 1);
+  const [selectedId, setSelectedId] = useState(initialMatch?.id ?? matches[0]?.id);
   const [segment, setSegment] = useState<Segment>("teleop");
   const [data, setData] = useState<TelemetryData | null>(null);
   const [derived, setDerived] = useState<Derived | null>(null);
@@ -51,7 +75,7 @@ export default function TelemetryAnalyzer({ fixedMatchId }: { fixedMatchId?: num
   const [stateBands, setStateBands] = useState(true);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
 
-  const match = matches.find((m) => m.matchN === matchN) ?? matches[0];
+  const match = matches.find((m) => m.id === selectedId) ?? matches[0];
   const alliance: Alliance = match?.alliance ?? "red";
   const reqRef = useRef(0);
 
@@ -91,7 +115,7 @@ export default function TelemetryAnalyzer({ fixedMatchId }: { fixedMatchId?: num
       .finally(() => {
         if (token === reqRef.current) setLoading(false);
       });
-  }, [matchN, segment, uploadName, match, alliance, applyData]);
+  }, [selectedId, segment, uploadName, match, alliance, applyData]);
 
   const onUpload = useCallback(
     (file: File) => {
@@ -269,19 +293,23 @@ export default function TelemetryAnalyzer({ fixedMatchId }: { fixedMatchId?: num
       {/* Source controls */}
       <Card elevated={false}>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          {fixedMatchId == null && (
+          {fixed == null && (
             <label className="flex items-center gap-2 text-sm">
               <span className="text-[var(--text-faint)]">Match</span>
               <select
                 className="rounded-md border bg-[var(--bg)] px-2 py-1.5 text-sm"
-                value={matchN}
+                value={selectedId}
                 disabled={!!uploadName}
-                onChange={(e) => setMatchN(Number(e.target.value))}
+                onChange={(e) => setSelectedId(e.target.value)}
               >
-                {matches.map((m) => (
-                  <option key={m.matchN} value={m.matchN}>
-                    {m.label} ({m.alliance})
-                  </option>
+                {PRELOADED_EVENTS.map((ev) => (
+                  <optgroup key={ev.eventCode} label={ev.eventName}>
+                    {ev.matches.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label} ({m.alliance})
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>

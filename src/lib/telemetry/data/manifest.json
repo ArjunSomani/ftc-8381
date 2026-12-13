@@ -1,6 +1,8 @@
 [
   {
     "slug": "meet1-m1-auto",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 1,
     "matchId": 1,
     "alliance": "red",
@@ -10,6 +12,8 @@
   },
   {
     "slug": "meet1-m1-teleop",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 1,
     "matchId": 1,
     "alliance": "red",
@@ -19,6 +23,8 @@
   },
   {
     "slug": "meet1-m2-auto",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 2,
     "matchId": 5,
     "alliance": "blue",
@@ -28,6 +34,8 @@
   },
   {
     "slug": "meet1-m2-teleop",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 2,
     "matchId": 5,
     "alliance": "blue",
@@ -37,6 +45,8 @@
   },
   {
     "slug": "meet1-m3-auto",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 3,
     "matchId": 11,
     "alliance": "blue",
@@ -46,6 +56,8 @@
   },
   {
     "slug": "meet1-m3-teleop",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 3,
     "matchId": 11,
     "alliance": "blue",
@@ -55,6 +67,8 @@
   },
   {
     "slug": "meet1-m4-auto",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 4,
     "matchId": 13,
     "alliance": "blue",
@@ -64,6 +78,8 @@
   },
   {
     "slug": "meet1-m4-teleop",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 4,
     "matchId": 13,
     "alliance": "blue",
@@ -73,6 +89,8 @@
   },
   {
     "slug": "meet1-m5-auto",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 5,
     "matchId": 16,
     "alliance": "red",
@@ -82,11 +100,123 @@
   },
   {
     "slug": "meet1-m5-teleop",
+    "eventCode": "USCANOPNM1",
+    "eventName": "League Meet 1",
     "matchN": 5,
     "matchId": 16,
     "alliance": "red",
     "segment": "teleop",
     "rows": 5486,
     "kb": 731
+  },
+  {
+    "slug": "meet2-m1-auto",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 1,
+    "matchId": 3,
+    "alliance": "blue",
+    "segment": "auto",
+    "rows": 1549,
+    "kb": 219
+  },
+  {
+    "slug": "meet2-m1-teleop",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 1,
+    "matchId": 3,
+    "alliance": "blue",
+    "segment": "teleop",
+    "rows": 6069,
+    "kb": 794
+  },
+  {
+    "slug": "meet2-m2-auto",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 2,
+    "matchId": 8,
+    "alliance": "red",
+    "segment": "auto",
+    "rows": 1583,
+    "kb": 223
+  },
+  {
+    "slug": "meet2-m2-teleop",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 2,
+    "matchId": 8,
+    "alliance": "red",
+    "segment": "teleop",
+    "rows": 5619,
+    "kb": 753
+  },
+  {
+    "slug": "meet2-m3-auto",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 3,
+    "matchId": 12,
+    "alliance": "red",
+    "segment": "auto",
+    "rows": 1580,
+    "kb": 226
+  },
+  {
+    "slug": "meet2-m3-teleop",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 3,
+    "matchId": 12,
+    "alliance": "red",
+    "segment": "teleop",
+    "rows": 5425,
+    "kb": 720
+  },
+  {
+    "slug": "meet2-m4-auto",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 4,
+    "matchId": 16,
+    "alliance": "blue",
+    "segment": "auto",
+    "rows": 1578,
+    "kb": 222
+  },
+  {
+    "slug": "meet2-m4-teleop",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 4,
+    "matchId": 16,
+    "alliance": "blue",
+    "segment": "teleop",
+    "rows": 5101,
+    "kb": 686
+  },
+  {
+    "slug": "meet2-m5-auto",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 5,
+    "matchId": 20,
+    "alliance": "blue",
+    "segment": "auto",
+    "rows": 1847,
+    "kb": 236
+  },
+  {
+    "slug": "meet2-m5-teleop",
+    "eventCode": "USCANOPNM2",
+    "eventName": "League Meet 2",
+    "matchN": 5,
+    "matchId": 20,
+    "alliance": "blue",
+    "segment": "teleop",
+    "rows": 5497,
+    "kb": 733
   }
 ]

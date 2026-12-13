@@ -146,7 +146,7 @@ export default async function MatchDetail({
         </Callout>
       )}
 
-      {telemetryMatch && <MatchTelemetry matchId={id} />}
+      {telemetryMatch && <MatchTelemetry eventCode={eventCode} matchId={id} />}
 
       {event?.liveStreamURL && (
         <a

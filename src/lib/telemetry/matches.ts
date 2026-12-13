@@ -1,6 +1,6 @@
-// Preloaded telemetry catalog for League Meet 1. The CSV payloads live in
+// Preloaded telemetry catalog across all league meets. The CSV payloads live in
 // ./data/<slug>.json and are dynamically imported only when a segment is
-// selected, so the gated page never ships all 5 MB up front.
+// selected, so the gated page never ships the full ~10 MB up front.
 import manifest from "./data/manifest.json";
 
 export type Segment = "auto" | "teleop";
@@ -8,6 +8,8 @@ export type Alliance = "red" | "blue";
 
 export interface SegmentEntry {
   slug: string;
+  eventCode: string;
+  eventName: string;
   matchN: number;
   matchId: number;
   alliance: Alliance;
@@ -17,49 +19,79 @@ export interface SegmentEntry {
 }
 
 export interface PreloadedMatch {
-  matchN: number; // chronological order we played (1..5)
-  matchId: number; // FTCScout quals matchId
+  /** Unique across events, e.g. "USCANOPNM2-m4". */
+  id: string;
+  matchN: number; // chronological order we played at that meet (1..5)
+  matchId: number; // FTCScout quals matchId (NOT unique across events)
   eventCode: string;
   eventName: string;
   alliance: Alliance;
-  label: string; // "Match 1 - Quals 1"
+  label: string; // "Quals 16"
   auto?: SegmentEntry;
   teleop?: SegmentEntry;
 }
 
-export const TELEMETRY_EVENT_CODE = "USCANOPNM1";
-export const TELEMETRY_EVENT_NAME = "League Meet 1";
+export interface PreloadedEvent {
+  eventCode: string;
+  eventName: string;
+  matches: PreloadedMatch[];
+}
+
 export const TELEMETRY_SEASON = 2026;
 
 const entries = manifest as SegmentEntry[];
 
+const matchKey = (eventCode: string, matchN: number) => `${eventCode}:${matchN}`;
+const matchUid = (eventCode: string, matchN: number) => `${eventCode}-m${matchN}`;
+
 export const PRELOADED_MATCHES: PreloadedMatch[] = (() => {
-  const byMatch = new Map<number, PreloadedMatch>();
+  const byKey = new Map<string, PreloadedMatch>();
   for (const entry of entries) {
-    let match = byMatch.get(entry.matchN);
+    const key = matchKey(entry.eventCode, entry.matchN);
+    let match = byKey.get(key);
     if (!match) {
       match = {
+        id: matchUid(entry.eventCode, entry.matchN),
         matchN: entry.matchN,
         matchId: entry.matchId,
-        eventCode: TELEMETRY_EVENT_CODE,
-        eventName: TELEMETRY_EVENT_NAME,
+        eventCode: entry.eventCode,
+        eventName: entry.eventName,
         alliance: entry.alliance,
-        label: `Match ${entry.matchN} · Quals ${entry.matchId}`,
+        label: `Quals ${entry.matchId}`,
       };
-      byMatch.set(entry.matchN, match);
+      byKey.set(key, match);
     }
     if (entry.segment === "auto") match.auto = entry;
     else match.teleop = entry;
   }
-  return [...byMatch.values()].sort((a, b) => a.matchN - b.matchN);
+  // Newest event first, then chronological match order within the event.
+  return [...byKey.values()].sort(
+    (a, b) => b.eventCode.localeCompare(a.eventCode) || a.matchN - b.matchN,
+  );
 })();
 
-/** Matches (by FTCScout matchId) that have preloaded telemetry, for the event. */
-export const TELEMETRY_MATCH_IDS: number[] = PRELOADED_MATCHES.map((m) => m.matchId);
+/** Matches grouped by event, for a grouped picker. Newest event first. */
+export const PRELOADED_EVENTS: PreloadedEvent[] = (() => {
+  const byEvent = new Map<string, PreloadedEvent>();
+  for (const m of PRELOADED_MATCHES) {
+    let ev = byEvent.get(m.eventCode);
+    if (!ev) {
+      ev = { eventCode: m.eventCode, eventName: m.eventName, matches: [] };
+      byEvent.set(m.eventCode, ev);
+    }
+    ev.matches.push(m);
+  }
+  return [...byEvent.values()].sort((a, b) => b.eventCode.localeCompare(a.eventCode));
+})();
 
+export function preloadedMatchByUid(id: string): PreloadedMatch | undefined {
+  return PRELOADED_MATCHES.find((m) => m.id === id);
+}
+
+/** Look up a preloaded match by its event + FTCScout matchId (matchId alone is
+ * not unique across events). */
 export function preloadedMatchById(eventCode: string, matchId: number): PreloadedMatch | undefined {
-  if (eventCode !== TELEMETRY_EVENT_CODE) return undefined;
-  return PRELOADED_MATCHES.find((m) => m.matchId === matchId);
+  return PRELOADED_MATCHES.find((m) => m.eventCode === eventCode && m.matchId === matchId);
 }
 
 const segmentCache = new Map<string, string>();
