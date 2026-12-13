@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Card, SectionTitle, Badge } from "@/components/ui";
 import TeamLink from "@/components/TeamLink";
 import {
@@ -26,15 +26,29 @@ import {
   sampleData,
   toCsv,
   upsertPit,
+  type ScoutContext,
 } from "@/lib/scouting/store";
 import { pickScore, summarizeAll } from "@/lib/scouting/aggregate";
 import { useAuth } from "@/components/AuthProvider";
+import { LEAGUE_NAME } from "@/lib/constants";
 
 type Tab = "match" | "pit" | "teams" | "picklist";
 
-export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
+const CONTEXTS: { key: ScoutContext; label: string }[] = [
+  { key: "league", label: "League" },
+  { key: "norcal", label: "NorCal" },
+];
+
+export default function ScoutingApp({
+  teams,
+  norcalTeams,
+}: {
+  teams: ScoutTeam[];
+  norcalTeams: ScoutTeam[];
+}) {
   const { name } = useAuth();
   const scout = name ?? "";
+  const [ctx, setCtx] = useState<ScoutContext>("league");
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<ScoutingData>({ matches: [], pits: [], picklist: [] });
   const [tab, setTab] = useState<Tab>("match");
@@ -43,11 +57,13 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
   const [error, setError] = useState<string | null>(null);
   const remote = isRemote();
 
-  // Pull the shared (or local) dataset. Keeps the device-local picklist.
+  const teamsFor = ctx === "norcal" ? norcalTeams : teams;
+
+  // Pull the shared (or local) dataset for the active context.
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const next = await fetchData();
+      const next = await fetchData(ctx);
       setData(next);
       setError(null);
     } catch (e) {
@@ -55,15 +71,16 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [ctx]);
 
   // The page is gated by RequireLogin, so by here the user is logged in. Load
-  // the device-local picklist and the shared dataset on mount.
+  // the device-local picklist and the shared dataset on mount and whenever the
+  // context (League / NorCal) changes.
   useEffect(() => {
-    setData((d) => ({ ...d, picklist: loadPicklist() }));
+    setData({ matches: [], pits: [], picklist: loadPicklist(ctx) });
     setReady(true);
     void refresh();
-  }, [refresh]);
+  }, [refresh, ctx]);
 
   // Run a mutation then re-pull so everyone's latest entries show.
   const mutate = useCallback(
@@ -84,18 +101,21 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
 
   // Optimistic: update the list on screen now, persist (shared) in the
   // background, and surface an error without losing the local change.
-  const setPicklist = useCallback((list: number[]) => {
-    setData((d) => ({ ...d, picklist: list }));
-    void persistPicklist(list).catch((e) =>
-      setError(e instanceof Error ? e.message : "Could not save the picklist."),
-    );
-  }, []);
+  const setPicklist = useCallback(
+    (list: number[]) => {
+      setData((d) => ({ ...d, picklist: list }));
+      void persistPicklist(list, ctx).catch((e) =>
+        setError(e instanceof Error ? e.message : "Could not save the picklist."),
+      );
+    },
+    [ctx],
+  );
 
   const nameOf = useMemo(() => {
     const m = new Map<number, string>();
-    for (const t of teams) if (t.name) m.set(t.team, t.name);
+    for (const t of teamsFor) if (t.name) m.set(t.team, t.name);
     return m;
-  }, [teams]);
+  }, [teamsFor]);
 
   if (!ready) {
     return <Card>Loading scouting data…</Card>;
@@ -103,6 +123,31 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
 
   return (
     <div className="space-y-4">
+      {/* League vs NorCal: two fully separate datasets. */}
+      <div className="flex items-center gap-2">
+        <div className="inline-flex rounded-lg border p-0.5" style={{ background: "var(--bg-elev)" }}>
+          {CONTEXTS.map((c) => (
+            <button
+              key={c.key}
+              onClick={() => setCtx(c.key)}
+              className="rounded-md px-4 py-1.5 text-sm font-semibold transition-colors"
+              style={
+                ctx === c.key
+                  ? { background: "var(--accent)", color: "var(--on-accent,#fff)" }
+                  : { color: "var(--text-dim)" }
+              }
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-[var(--text-faint)]">
+          {ctx === "norcal"
+            ? "Regional scouting across all NorCal teams"
+            : `${LEAGUE_NAME} scouting`}
+        </span>
+      </div>
+
       <Card elevated={false}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm">
@@ -125,8 +170,8 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
                   if (data.matches.length || data.pits.length) {
                     if (!confirm("Replace current data with sample data?")) return;
                   }
-                  const s = sampleData(teams.map((t) => t.team));
-                  replaceAllLocal(s);
+                  const s = sampleData(teamsFor.map((t) => t.team));
+                  replaceAllLocal(s, ctx);
                   setData(s);
                 }}
                 className="btn-sm"
@@ -136,10 +181,11 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
             )}
             <button
               onClick={() => {
+                const where = ctx === "norcal" ? "NorCal" : "League";
                 const msg = remote
-                  ? "Delete ALL shared scouting data for the whole team? This cannot be undone."
-                  : "Delete ALL scouting data on this device? This cannot be undone.";
-                if (confirm(msg)) void mutate(() => clearAll());
+                  ? `Delete ALL shared ${where} scouting data for the whole team? This cannot be undone.`
+                  : `Delete ALL ${where} scouting data on this device? This cannot be undone.`;
+                if (confirm(msg)) void mutate(() => clearAll(ctx));
               }}
               className="btn-sm text-[var(--bad,#ef6f6c)]"
             >
@@ -180,21 +226,21 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
 
       {tab === "match" && (
         <MatchForm
-          teams={teams}
+          teams={teamsFor}
           scout={scout}
-          onSave={(entry) => void mutate(() => addMatch(entry))}
+          onSave={(entry) => void mutate(() => addMatch(entry, ctx))}
           recent={data.matches.slice(0, 8)}
           nameOf={nameOf}
-          onDelete={(id) => void mutate(() => deleteMatch(id))}
+          onDelete={(id) => void mutate(() => deleteMatch(id, ctx))}
         />
       )}
       {tab === "pit" && (
         <PitForm
-          teams={teams}
+          teams={teamsFor}
           scout={scout}
           pits={data.pits}
-          onSave={(entry) => void mutate(() => upsertPit(entry))}
-          onDelete={(team) => void mutate(() => deletePit(team))}
+          onSave={(entry) => void mutate(() => upsertPit(entry, ctx))}
+          onDelete={(team) => void mutate(() => deletePit(team, ctx))}
           nameOf={nameOf}
         />
       )}
@@ -202,6 +248,9 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
       {tab === "picklist" && <Picklist data={data} nameOf={nameOf} onChange={setPicklist} />}
 
       <p className="text-[11px] text-[var(--text-faint)]">
+        <strong>{ctx === "norcal" ? "NorCal" : "League"}</strong> and{" "}
+        <strong>{ctx === "norcal" ? "League" : "NorCal"}</strong> scouting are kept as separate
+        datasets.{" "}
         {remote
           ? "Match entries, pit profiles and the alliance picklist are shared with your whole team through Supabase, so every scout sees the same pooled data in real time (hit Refresh to pull the latest)."
           : "Data is saved in this browser only. Export CSV to share it, or connect the Supabase backend so every scout's entries pool together."}
@@ -239,6 +288,11 @@ function TeamSelect({
   value: number | "";
   onChange: (team: number) => void;
 }) {
+  // A plain dropdown is fine for a league's ~30 teams; for the ~500-team NorCal
+  // region it becomes a searchable combobox so scouts can type a number or name.
+  if (teams.length > 60) {
+    return <TeamCombobox teams={teams} value={value} onChange={onChange} />;
+  }
   return (
     <select
       value={value}
@@ -253,6 +307,53 @@ function TeamSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+// Searchable team picker backed by a <datalist>. Accepts a typed number or a
+// pick from the list ("1234 - Name"); only resolves to teams that exist in the
+// region list. Clears to 0 (no selection) when the text does not match.
+function TeamCombobox({
+  teams,
+  value,
+  onChange,
+}: {
+  teams: ScoutTeam[];
+  value: number | "";
+  onChange: (team: number) => void;
+}) {
+  const listId = useId();
+  const [text, setText] = useState("");
+  const valid = useMemo(() => new Set(teams.map((t) => t.team)), [teams]);
+
+  // Reflect an externally cleared value (e.g. after a save resets the form).
+  useEffect(() => {
+    if (value === 0 || value === "") setText("");
+  }, [value]);
+
+  const resolve = (raw: string) => {
+    setText(raw);
+    const m = raw.match(/\d+/);
+    const n = m ? Number(m[0]) : NaN;
+    onChange(valid.has(n) ? n : 0);
+  };
+
+  return (
+    <>
+      <input
+        list={listId}
+        value={text}
+        onChange={(e) => resolve(e.target.value)}
+        placeholder="Type a team number or name…"
+        inputMode="numeric"
+        className="w-full rounded-md border bg-[var(--bg)] px-2 py-2 text-sm"
+      />
+      <datalist id={listId}>
+        {teams.map((t) => (
+          <option key={t.team} value={`${t.team}${t.name ? ` - ${t.name}` : ""}`} />
+        ))}
+      </datalist>
+    </>
   );
 }
 

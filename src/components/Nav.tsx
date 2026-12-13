@@ -12,6 +12,7 @@ const LINKS: { href: string; label: string }[] = [
   { href: "/matches", label: "Matches" },
   { href: "/stats", label: "Stats" },
   { href: "/league", label: "League" },
+  { href: "/norcal", label: "NorCal" },
   { href: "/playbook", label: "Playbook" },
   { href: "/scouting", label: "Scouting" },
   { href: "/telemetry", label: "Telemetry" },

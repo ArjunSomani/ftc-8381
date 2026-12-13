@@ -18,8 +18,39 @@ import { isRemote, sbSelect, sbInsert, sbUpsert, sbDelete } from "./supabase";
 
 export { isRemote } from "./supabase";
 
-const KEY = "ftc8381.scouting.v1";
-const PICK_KEY = "ftc8381.scouting.picklist";
+/**
+ * Scouting is kept as two fully separate datasets: league play and the NorCal
+ * regional. Each context has its own Supabase tables and its own localStorage
+ * keys, so entries never mix between them.
+ */
+export type ScoutContext = "league" | "norcal";
+
+interface Backend {
+  match: string; // Supabase match table
+  pit: string; // Supabase pit table
+  picklist: string; // Supabase picklist table
+  localKey: string; // localStorage key for match+pit
+  pickKey: string; // localStorage key for the picklist
+}
+
+const BACKENDS: Record<ScoutContext, Backend> = {
+  league: {
+    match: "match_entries",
+    pit: "pit_entries",
+    picklist: "picklist",
+    localKey: "ftc8381.scouting.v1",
+    pickKey: "ftc8381.scouting.picklist",
+  },
+  norcal: {
+    match: "norcal_match_entries",
+    pit: "norcal_pit_entries",
+    picklist: "norcal_picklist",
+    localKey: "ftc8381.scouting.norcal.v1",
+    pickKey: "ftc8381.scouting.norcal.picklist",
+  },
+};
+
+const be = (ctx: ScoutContext): Backend => BACKENDS[ctx];
 
 const uid = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -152,24 +183,24 @@ const pitToRow = (e: Omit<PitEntry, "id" | "ts">) => ({
 
 /* ------------------------------------------------------------- local fallback */
 
-function loadLocal(): ScoutingData {
+function loadLocal(ctx: ScoutContext): ScoutingData {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...EMPTY_DATA, matches: [], pits: [], picklist: loadPicklist() };
+    const raw = localStorage.getItem(be(ctx).localKey);
+    if (!raw) return { ...EMPTY_DATA, matches: [], pits: [], picklist: loadPicklist(ctx) };
     const parsed = JSON.parse(raw) as Partial<ScoutingData>;
     return {
       matches: Array.isArray(parsed.matches) ? parsed.matches : [],
       pits: Array.isArray(parsed.pits) ? parsed.pits : [],
-      picklist: loadPicklist(),
+      picklist: loadPicklist(ctx),
     };
   } catch {
     return { matches: [], pits: [], picklist: [] };
   }
 }
 
-function saveLocal(data: ScoutingData): void {
+function saveLocal(ctx: ScoutContext, data: ScoutingData): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ matches: data.matches, pits: data.pits }));
+    localStorage.setItem(be(ctx).localKey, JSON.stringify({ matches: data.matches, pits: data.pits }));
   } catch {
     /* storage unavailable; keep going with in-memory state */
   }
@@ -178,76 +209,85 @@ function saveLocal(data: ScoutingData): void {
 /* --------------------------------------------------------------- data loaders */
 
 /** Load the full dataset: from Supabase when configured, else local storage. */
-export async function fetchData(): Promise<ScoutingData> {
-  if (!isRemote()) return loadLocal();
-  const [matchRows, pitRows, picklist] = await Promise.all([
-    sbSelect<MatchRow>("match_entries", "order=created_at.desc"),
-    sbSelect<PitRow>("pit_entries", "order=created_at.desc"),
-    fetchPicklist(),
-  ]);
-  return {
-    matches: matchRows.map(rowToMatch),
-    pits: pitRows.map(rowToPit),
-    picklist,
-  };
+export async function fetchData(ctx: ScoutContext = "league"): Promise<ScoutingData> {
+  if (!isRemote()) return loadLocal(ctx);
+  const b = be(ctx);
+  try {
+    const [matchRows, pitRows, picklist] = await Promise.all([
+      sbSelect<MatchRow>(b.match, "order=created_at.desc"),
+      sbSelect<PitRow>(b.pit, "order=created_at.desc"),
+      fetchPicklist(ctx),
+    ]);
+    return {
+      matches: matchRows.map(rowToMatch),
+      pits: pitRows.map(rowToPit),
+      picklist,
+    };
+  } catch {
+    // The context's tables may not exist yet (e.g. NorCal before its SQL is
+    // run), or the network is down. Fall back to the local copy so the page
+    // still renders; writes will surface a clear error until the tables exist.
+    return loadLocal(ctx);
+  }
 }
 
 /** Add a match entry. Remote: insert a row. Local: prepend and persist. */
-export async function addMatch(entry: Omit<MatchEntry, "id" | "ts">): Promise<void> {
+export async function addMatch(entry: Omit<MatchEntry, "id" | "ts">, ctx: ScoutContext = "league"): Promise<void> {
   if (isRemote()) {
-    await sbInsert<MatchRow>("match_entries", matchToRow(entry));
+    await sbInsert<MatchRow>(be(ctx).match, matchToRow(entry));
     return;
   }
-  const data = loadLocal();
-  saveLocal({ ...data, matches: [{ ...entry, id: uid(), ts: Date.now() }, ...data.matches] });
+  const data = loadLocal(ctx);
+  saveLocal(ctx, { ...data, matches: [{ ...entry, id: uid(), ts: Date.now() }, ...data.matches] });
 }
 
 /** Add or replace a team's pit profile (one per team). */
-export async function upsertPit(entry: Omit<PitEntry, "id" | "ts">): Promise<void> {
+export async function upsertPit(entry: Omit<PitEntry, "id" | "ts">, ctx: ScoutContext = "league"): Promise<void> {
   if (isRemote()) {
-    await sbUpsert<PitRow>("pit_entries", pitToRow(entry), "team");
+    await sbUpsert<PitRow>(be(ctx).pit, pitToRow(entry), "team");
     return;
   }
-  const data = loadLocal();
+  const data = loadLocal(ctx);
   const pits = data.pits.filter((p) => p.team !== entry.team);
-  saveLocal({ ...data, pits: [{ ...entry, id: uid(), ts: Date.now() }, ...pits] });
+  saveLocal(ctx, { ...data, pits: [{ ...entry, id: uid(), ts: Date.now() }, ...pits] });
 }
 
-export async function deleteMatch(id: string): Promise<void> {
+export async function deleteMatch(id: string, ctx: ScoutContext = "league"): Promise<void> {
   if (isRemote()) {
-    await sbDelete("match_entries", `id=eq.${id}`);
+    await sbDelete(be(ctx).match, `id=eq.${id}`);
     return;
   }
-  const data = loadLocal();
-  saveLocal({ ...data, matches: data.matches.filter((m) => m.id !== id) });
+  const data = loadLocal(ctx);
+  saveLocal(ctx, { ...data, matches: data.matches.filter((m) => m.id !== id) });
 }
 
-export async function deletePit(team: number): Promise<void> {
+export async function deletePit(team: number, ctx: ScoutContext = "league"): Promise<void> {
   if (isRemote()) {
-    await sbDelete("pit_entries", `team=eq.${team}`);
+    await sbDelete(be(ctx).pit, `team=eq.${team}`);
     return;
   }
-  const data = loadLocal();
-  saveLocal({ ...data, pits: data.pits.filter((p) => p.team !== team) });
+  const data = loadLocal(ctx);
+  saveLocal(ctx, { ...data, pits: data.pits.filter((p) => p.team !== team) });
 }
 
-/** Delete every match and pit row. In remote mode this clears it FOR EVERYONE. */
-export async function clearAll(): Promise<void> {
+/** Delete every match and pit row in this context. Remote mode clears it FOR EVERYONE. */
+export async function clearAll(ctx: ScoutContext = "league"): Promise<void> {
   if (isRemote()) {
+    const b = be(ctx);
     // delete-all needs a filter that matches every row
     await Promise.all([
-      sbDelete("match_entries", "id=not.is.null"),
-      sbDelete("pit_entries", "team=not.is.null"),
+      sbDelete(b.match, "id=not.is.null"),
+      sbDelete(b.pit, "team=not.is.null"),
     ]);
     return;
   }
-  saveLocal({ matches: [], pits: [], picklist: [] });
+  saveLocal(ctx, { matches: [], pits: [], picklist: [] });
 }
 
 /** Replace the whole LOCAL dataset (sample data / restore; local mode only). */
-export function replaceAllLocal(data: ScoutingData): void {
-  saveLocal(data);
-  savePicklist(data.picklist);
+export function replaceAllLocal(data: ScoutingData, ctx: ScoutContext = "league"): void {
+  saveLocal(ctx, data);
+  savePicklist(data.picklist, ctx);
 }
 
 /* --------------------------------------------------------------- picklist */
@@ -261,44 +301,44 @@ interface PicklistRow {
   teams: number[];
 }
 
-export function loadPicklist(): number[] {
+export function loadPicklist(ctx: ScoutContext = "league"): number[] {
   try {
-    const raw = localStorage.getItem(PICK_KEY);
+    const raw = localStorage.getItem(be(ctx).pickKey);
     return raw ? (JSON.parse(raw) as number[]) : [];
   } catch {
     return [];
   }
 }
 
-export function savePicklist(list: number[]): void {
+export function savePicklist(list: number[], ctx: ScoutContext = "league"): void {
   try {
-    localStorage.setItem(PICK_KEY, JSON.stringify(list));
+    localStorage.setItem(be(ctx).pickKey, JSON.stringify(list));
   } catch {
     /* ignore */
   }
 }
 
 /** The shared picklist (remote), falling back to the local copy on any error. */
-export async function fetchPicklist(): Promise<number[]> {
-  if (!isRemote()) return loadPicklist();
+export async function fetchPicklist(ctx: ScoutContext = "league"): Promise<number[]> {
+  if (!isRemote()) return loadPicklist(ctx);
   try {
-    const rows = await sbSelect<PicklistRow>("picklist", "id=eq.1&select=teams");
+    const rows = await sbSelect<PicklistRow>(be(ctx).picklist, "id=eq.1&select=teams");
     const teams = rows[0]?.teams;
     if (Array.isArray(teams)) {
-      savePicklist(teams); // keep the local cache in sync
+      savePicklist(teams, ctx); // keep the local cache in sync
       return teams;
     }
     return [];
   } catch {
-    return loadPicklist(); // table missing or offline: use the local copy
+    return loadPicklist(ctx); // table missing or offline: use the local copy
   }
 }
 
 /** Persist the shared picklist. Always caches locally; upserts the shared row. */
-export async function persistPicklist(list: number[]): Promise<void> {
-  savePicklist(list);
+export async function persistPicklist(list: number[], ctx: ScoutContext = "league"): Promise<void> {
+  savePicklist(list, ctx);
   if (!isRemote()) return;
-  await sbUpsert<PicklistRow>("picklist", { id: 1, teams: list }, "id");
+  await sbUpsert<PicklistRow>(be(ctx).picklist, { id: 1, teams: list }, "id");
 }
 
 /* --------------------------------------------------------------- CSV + sample */

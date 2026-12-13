@@ -151,6 +151,7 @@ export const EventSchema = z
     end: z.string().nullable().optional(),
     timezone: z.string().nullable().optional(),
     liveStreamURL: z.string().nullable().optional(),
+    published: z.boolean().optional(),
     started: z.boolean().optional(),
     ongoing: z.boolean().optional(),
     finished: z.boolean().optional(),
