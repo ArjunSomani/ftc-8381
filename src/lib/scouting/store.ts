@@ -13,7 +13,7 @@
  * All localStorage access is wrapped in try/catch: it can throw (private mode,
  * blocked storage) and the app must still render.
  */
-import { EMPTY_DATA, type ScoutingData, type MatchEntry, type PitEntry, type Drivetrain } from "./types";
+import { EMPTY_DATA, type ScoutingData, type MatchEntry, type PitEntry, type Drivetrain, type Collects } from "./types";
 import { isRemote, sbSelect, sbInsert, sbUpsert, sbDelete } from "./supabase";
 
 export { isRemote } from "./supabase";
@@ -52,12 +52,18 @@ interface PitRow {
   team: number;
   scout: string;
   drivetrain: string;
+  collects: string | null;
+  intake_mech: string | null;
+  shooting_mech: string | null;
+  flower_mech: string | null;
   can_pollen: boolean;
   can_nectar: boolean;
   can_hive_tips: boolean;
   can_flowers: boolean;
   can_garden: boolean;
   auto_desc: string | null;
+  defense_cap: string | null;
+  mesh_notes: string | null;
   reliability: number;
   notes: string | null;
   created_at: string;
@@ -106,12 +112,18 @@ const rowToPit = (r: PitRow): PitEntry => ({
   scout: r.scout,
   team: r.team,
   drivetrain: r.drivetrain as Drivetrain,
-  canPollen: r.can_pollen,
-  canNectar: r.can_nectar,
+  // `collects` is the new source of truth; legacy rows fall back to the old
+  // can_pollen / can_nectar booleans so pre-migration data still reads sensibly.
+  collects: (r.collects as Collects | null) ?? (r.can_nectar && !r.can_pollen ? "nectar" : r.can_pollen && !r.can_nectar ? "pollen" : "both"),
+  intakeMech: r.intake_mech ?? "",
+  shootingMech: r.shooting_mech ?? "",
+  flowerMech: r.flower_mech ?? "",
   canHiveTips: r.can_hive_tips,
   canFlowers: r.can_flowers,
   canGarden: r.can_garden,
   autoDesc: r.auto_desc ?? "",
+  defenseCap: r.defense_cap ?? "",
+  meshNotes: r.mesh_notes ?? "",
   reliability: r.reliability,
   notes: r.notes ?? "",
   ts: Date.parse(r.created_at) || Date.now(),
@@ -121,12 +133,19 @@ const pitToRow = (e: Omit<PitEntry, "id" | "ts">) => ({
   team: e.team,
   scout: e.scout,
   drivetrain: e.drivetrain,
-  can_pollen: e.canPollen,
-  can_nectar: e.canNectar,
+  collects: e.collects,
+  intake_mech: e.intakeMech,
+  shooting_mech: e.shootingMech,
+  flower_mech: e.flowerMech,
+  // Keep the legacy booleans coherent with `collects` for any tooling that reads them.
+  can_pollen: e.collects !== "nectar",
+  can_nectar: e.collects !== "pollen",
   can_hive_tips: e.canHiveTips,
   can_flowers: e.canFlowers,
   can_garden: e.canGarden,
   auto_desc: e.autoDesc,
+  defense_cap: e.defenseCap,
+  mesh_notes: e.meshNotes,
   reliability: e.reliability,
   notes: e.notes,
 });
@@ -311,11 +330,19 @@ export function toCsv(data: ScoutingData): string {
   lines.push("");
   lines.push("# PIT SCOUTING");
   lines.push(
-    ["team", "scout", "drivetrain", "canPollen", "canNectar", "canHiveTips", "canFlowers", "canGarden", "reliability", "autoDesc", "notes"].join(","),
+    [
+      "team", "scout", "drivetrain", "collects", "intakeMech", "shootingMech",
+      "flowerMech", "canHiveTips", "canFlowers", "canGarden", "currentAutos",
+      "defenseCap", "meshWithUs", "reliability", "notes",
+    ].join(","),
   );
   for (const p of data.pits) {
     lines.push(
-      [p.team, p.scout, p.drivetrain, p.canPollen, p.canNectar, p.canHiveTips, p.canFlowers, p.canGarden, p.reliability, p.autoDesc, p.notes].map(esc).join(","),
+      [
+        p.team, p.scout, p.drivetrain, p.collects, p.intakeMech, p.shootingMech,
+        p.flowerMech, p.canHiveTips, p.canFlowers, p.canGarden, p.autoDesc,
+        p.defenseCap, p.meshNotes, p.reliability, p.notes,
+      ].map(esc).join(","),
     );
   }
   return lines.join("\n");
@@ -363,12 +390,16 @@ export function sampleData(teams: number[]): ScoutingData {
     scout: "sample",
     team,
     drivetrain: (["mecanum", "tank", "swerve", "mecanum"] as const)[i % 4],
-    canPollen: true,
-    canNectar: i < 3,
+    collects: (["both", "pollen", "nectar", "both"] as const)[i % 4],
+    intakeMech: i === 0 ? "Active roller intake, full-width" : "Surgical/claw intake",
+    shootingMech: i < 2 ? "Flywheel undershooter, fixed hood" : "Linkage flick",
+    flowerMech: i % 2 === 0 ? "Telescoping arm, passive gripper" : "No flower mechanism",
     canHiveTips: i < 2,
     canFlowers: i % 2 === 0,
     canGarden: true,
     autoDesc: i === 0 ? "Leaves, 1 tip, parks" : "Leaves and parks",
+    defenseCap: i === 3 ? "Can play strong defense" : "",
+    meshNotes: i === 0 ? "Strong partner, complements our auto" : "",
     reliability: 5 - i,
     notes: "",
     ts: Date.now() - i,

@@ -12,6 +12,10 @@ export type Alliance = "red" | "blue";
 export const DRIVETRAINS = ["mecanum", "tank", "swerve", "other", "unknown"] as const;
 export type Drivetrain = (typeof DRIVETRAINS)[number];
 
+/** Which game element a robot primarily collects / scores. */
+export const COLLECTS = ["pollen", "nectar", "both"] as const;
+export type Collects = (typeof COLLECTS)[number];
+
 /** One team's performance in one match, as seen by one scout. */
 export interface MatchEntry {
   id: string;
@@ -43,15 +47,20 @@ export interface PitEntry {
   scout: string;
   team: number;
   drivetrain: Drivetrain;
-  // What they can score
-  canPollen: boolean;
-  canNectar: boolean;
+  // Core mechanisms (free text, from the pit interview). Required in the form.
+  collects: Collects; // pollen / nectar / both
+  intakeMech: string; // how they intake
+  shootingMech: string; // how they shoot / score into the HIVE
+  flowerMech: string; // flower extraction and placement mechanism
+  // Additional capabilities
   canHiveTips: boolean;
   canFlowers: boolean;
   canGarden: boolean;
-  autoDesc: string; // what their autonomous does
+  autoDesc: string; // current auto(s)
+  defenseCap: string; // defense capabilities
+  meshNotes: string; // would they mesh well with our bot?
   reliability: number; // 1-5, 0 = not rated
-  notes: string;
+  notes: string; // additional notes
   ts: number;
 }
 

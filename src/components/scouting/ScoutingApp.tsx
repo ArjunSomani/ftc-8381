@@ -5,7 +5,9 @@ import { Card, SectionTitle, Badge } from "@/components/ui";
 import TeamLink from "@/components/TeamLink";
 import {
   DRIVETRAINS,
+  COLLECTS,
   type Drivetrain,
+  type Collects,
   type MatchEntry,
   type PitEntry,
   type ScoutingData,
@@ -306,6 +308,38 @@ function Rating({ label, value, set }: { label: string; value: number; set: (n: 
   );
 }
 
+// A labelled text / textarea field for the pit interview. `required` shows a
+// marker; `rows` > 1 renders a textarea.
+function PitField({
+  label,
+  value,
+  set,
+  placeholder,
+  required = false,
+  rows = 1,
+}: {
+  label: string;
+  value: string;
+  set: (v: string) => void;
+  placeholder?: string;
+  required?: boolean;
+  rows?: number;
+}) {
+  const cls = "mt-1 w-full rounded-md border bg-[var(--bg)] px-2 py-2 text-sm";
+  return (
+    <div className="mt-3">
+      <label className="mb-1 block text-xs text-[var(--text-faint)]">
+        {label} {required && <span className="text-[var(--accent)]">*</span>}
+      </label>
+      {rows > 1 ? (
+        <textarea value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} rows={rows} className={cls} />
+      ) : (
+        <input value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} className={cls} />
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Match form
 
@@ -456,12 +490,16 @@ const emptyPit = (scout: string): Omit<PitEntry, "id" | "ts"> => ({
   scout,
   team: 0,
   drivetrain: "unknown",
-  canPollen: false,
-  canNectar: false,
+  collects: "both",
+  intakeMech: "",
+  shootingMech: "",
+  flowerMech: "",
   canHiveTips: false,
   canFlowers: false,
   canGarden: false,
   autoDesc: "",
+  defenseCap: "",
+  meshNotes: "",
   reliability: 0,
   notes: "",
 });
@@ -509,35 +547,59 @@ function PitForm({
           </div>
         </div>
 
-        <p className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-faint)]">Can score</p>
+        <div className="mt-3">
+          <label className="mb-1 block text-xs text-[var(--text-faint)]">
+            Pollen / nectar / both <span className="text-[var(--accent)]">*</span>
+          </label>
+          <div className="flex gap-1.5">
+            {COLLECTS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => set("collects", c as Collects)}
+                className="flex-1 rounded-md border px-2 py-1.5 text-sm capitalize"
+                style={
+                  f.collects === c
+                    ? { background: "var(--accent)", color: "var(--on-accent,#fff)", borderColor: "var(--accent)" }
+                    : { background: "var(--bg)" }
+                }
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <PitField label="Intake mechanic" required value={f.intakeMech} set={(v) => set("intakeMech", v)} placeholder="How do they intake? (e.g. full-width active roller)" />
+        <PitField label="Shooting mechanic" required value={f.shootingMech} set={(v) => set("shootingMech", v)} placeholder="How do they shoot / score the HIVE? (e.g. flywheel undershooter)" />
+        <PitField label="Flower extraction and placement mechanic" required value={f.flowerMech} set={(v) => set("flowerMech", v)} placeholder="How do they get and place flowers? (or 'none')" />
+        <PitField label="Current auto(s)" required value={f.autoDesc} set={(v) => set("autoDesc", v)} placeholder="What does their autonomous do? (e.g. leaves, 1 tip, parks)" />
+
+        <p className="mt-4 mb-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-faint)]">Also capable of</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Toggle label="Pollen" value={f.canPollen} set={(b) => set("canPollen", b)} />
-          <Toggle label="Nectar" value={f.canNectar} set={(b) => set("canNectar", b)} />
           <Toggle label="HIVE tips" value={f.canHiveTips} set={(b) => set("canHiveTips", b)} />
           <Toggle label="Flowers" value={f.canFlowers} set={(b) => set("canFlowers", b)} />
           <Toggle label="Garden" value={f.canGarden} set={(b) => set("canGarden", b)} />
         </div>
 
-        <div className="mt-2">
+        <div className="mt-3">
           <Rating label="Reliability" value={f.reliability} set={(n) => set("reliability", n)} />
         </div>
-        <input
-          value={f.autoDesc}
-          onChange={(e) => set("autoDesc", e.target.value)}
-          placeholder="Auto routine (e.g. leaves, 1 tip, parks)"
-          className="mt-2 w-full rounded-md border bg-[var(--bg)] px-2 py-2 text-sm"
-        />
-        <textarea
-          value={f.notes}
-          onChange={(e) => set("notes", e.target.value)}
-          placeholder="Notes (mechanism, speed, concerns)…"
-          rows={2}
-          className="mt-2 w-full rounded-md border bg-[var(--bg)] px-2 py-2 text-sm"
-        />
+
+        <PitField label="Defense capabilities" value={f.defenseCap} set={(v) => set("defenseCap", v)} placeholder="Can they play defense? How well?" />
+        <PitField label="Would they mesh well with our bot?" value={f.meshNotes} set={(v) => set("meshNotes", v)} placeholder="Alliance fit: complements or conflicts with 8381" />
+        <PitField label="Additional notes" value={f.notes} set={(v) => set("notes", v)} placeholder="Anything else worth remembering" rows={2} />
+
         <button
           onClick={() => {
-            if (!f.team) {
-              alert("Pick a team first.");
+            const missing: string[] = [];
+            if (!f.team) missing.push("team");
+            if (!f.intakeMech.trim()) missing.push("intake mechanic");
+            if (!f.shootingMech.trim()) missing.push("shooting mechanic");
+            if (!f.flowerMech.trim()) missing.push("flower mechanic");
+            if (!f.autoDesc.trim()) missing.push("current auto(s)");
+            if (missing.length) {
+              alert(`Please fill in: ${missing.join(", ")}.`);
               return;
             }
             onSave({ ...f, scout });
