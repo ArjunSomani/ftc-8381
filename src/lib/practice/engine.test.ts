@@ -10,11 +10,22 @@ import {
   SOLO_SWARM,
   AUTO_SECONDS,
   GRAVITY,
+  minLobRange,
   NO_INPUT,
   type Input,
   type Score,
 } from "./engine";
-import { HIVES, FLOWERS, TIP_THRESHOLD, HIVE_RIM_HEIGHT, MUZZLE_HEIGHT } from "./field";
+import {
+  HIVES,
+  FLOWERS,
+  TIP_THRESHOLD,
+  MUZZLE_HEIGHT,
+  cellMouth,
+  insideMouth,
+  CELL_OPEN_W,
+  CELL_OPEN_SLOPE,
+  CELL_SHOULDER,
+} from "./field";
 import type { BotSpec } from "./bots";
 import { buildProfileBot, DEFAULT_PROFILE } from "./profile";
 
@@ -175,15 +186,17 @@ describe("step: shooting the hive scores cells and tips", () => {
     const g = createGame(testBot);
     g.phase = "teleop";
     g.time = 40;
-    // An undershooter must lob from a realistic distance (a point-blank shot
-    // can't arc down into the raised cell), so stand off ~36" and face the hive.
-    g.robot.x = HIVES[0].x - 36;
-    g.robot.y = HIVES[0].y - 9.4; // lined up with the up cell
-    g.robot.heading = 0; // facing +x, toward the hive
+    // The CELL mouth only opens toward one half of the FIELD, so line up on
+    // that side and lob from a realistic distance.
+    const m = cellMouth(0, g.hiveFlip[0]);
+    g.robot.x = m.cx;
+    g.robot.y = m.cy + m.side * 40;
+    g.robot.heading = -Math.PI / 2; // facing -y, back toward the cell
     g.held = Array(10).fill("pollen");
 
-    // Aim at the hive (+x) and feed one lob at a time (see the turret test for why).
-    const AIM: Input = { fwd: 0, strafe: 0, turn: 0, aimHeading: 0, shoot: true, deposit: false };
+    const AIM: Input = {
+      fwd: 0, strafe: 0, turn: 0, aimHeading: -Math.PI / 2, shoot: true, deposit: false,
+    };
     const HOLD: Input = { ...AIM, shoot: false };
     for (let n = 0; n < 10 && g.held.length > 0; n++) {
       step(g, AIM, 0.02);
@@ -207,9 +220,10 @@ describe("turret auto-aim", () => {
     const g = createGame(turretBot);
     g.phase = "teleop";
     g.time = 40;
-    g.robot.x = HIVES[0].x - 40;
-    g.robot.y = HIVES[0].y;
-    g.robot.heading = Math.PI; // facing away; the back points at the hive
+    const m = cellMouth(0, g.hiveFlip[0]);
+    g.robot.x = m.cx;
+    g.robot.y = m.cy + m.side * 40;
+    g.robot.heading = Math.PI / 2; // facing away; the back points at the cell
     g.held = Array(8).fill("pollen");
     // Feed one ball at a time and let each lob land before the next, the way a
     // shooter is actually fed (a 65-degree lob has a ~0.5s flight, so firing a
@@ -219,17 +233,21 @@ describe("turret auto-aim", () => {
       step(g, SHOOT_ANY, 0.02);
       for (let i = 0; i < 200 && g.projectiles.length > 0; i++) step(g, HOLD, 0.02);
     }
-    expect(g.turretLocked).toBe(true);
+    // Note the lock is only expected while the mouth still faces us: a TIP
+    // swings it to the other half of the FIELD and the turret correctly drops
+    // the target until the robot drives round.
     expect(g.score.cellsRemaining + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
+    expect(g.score.teleopTips).toBeGreaterThanOrEqual(1);
   });
 
   it("does not fire when the hive is in front (outside the rear arc)", () => {
     const g = createGame(turretBot);
     g.phase = "teleop";
     g.time = 40;
-    g.robot.x = HIVES[0].x - 40;
-    g.robot.y = HIVES[0].y;
-    g.robot.heading = 0; // facing the hive; its back points away from it
+    const m = cellMouth(0, g.hiveFlip[0]);
+    g.robot.x = m.cx;
+    g.robot.y = m.cy + m.side * 40;
+    g.robot.heading = -Math.PI / 2; // facing the cell; its back points away
     g.held = Array(8).fill("pollen");
     for (let i = 0; i < 60; i++) step(g, SHOOT_ANY, 0.02);
     expect(g.turretLocked).toBe(false);
@@ -280,10 +298,12 @@ describe("step: clock and phase", () => {
 });
 
 describe("undershooter ballistics", () => {
+  const AIM_Z = 57.82; // a shade below the mouth centre, where the engine aims
+
   it("solveLaunchSpeed returns null when too close for the arc to drop in", () => {
     const exit = (65 * Math.PI) / 180;
-    const dz = HIVE_RIM_HEIGHT - MUZZLE_HEIGHT;
-    // directly under the hive: an undershooter can't drop a ball in from here
+    const dz = AIM_Z - MUZZLE_HEIGHT;
+    // directly under the hive: an undershooter can't reach the cell from here
     expect(solveLaunchSpeed(3, dz, exit)).toBeNull();
     // at a normal shooting range it solves to a finite, positive ground speed
     const v = solveLaunchSpeed(41, dz, exit);
@@ -291,19 +311,34 @@ describe("undershooter ballistics", () => {
     expect(v!).toBeGreaterThan(0);
   });
 
-  it("satisfies the projectile arc equation (lands at rim height)", () => {
+  it("satisfies the projectile arc equation (passes through the mouth height)", () => {
     const exit = (65 * Math.PI) / 180;
-    const dz = HIVE_RIM_HEIGHT - MUZZLE_HEIGHT;
+    const dz = AIM_Z - MUZZLE_HEIGHT;
     const d = 50;
     const vh = solveLaunchSpeed(d, dz, exit)!;
-    // reconstruct the height at the target from the solved speed
     const t = d / vh;
     const vz = vh * Math.tan(exit);
     const height = MUZZLE_HEIGHT + vz * t - 0.5 * GRAVITY * t * t;
-    expect(height).toBeCloseTo(HIVE_RIM_HEIGHT, 3);
+    expect(height).toBeCloseTo(AIM_Z, 3);
   });
 
-  it("fires a true lob: the shot climbs above the rim before dropping in", () => {
+  it("knows the shortest range at which a lob can still enter the tilted mouth", () => {
+    const exit = (65 * Math.PI) / 180;
+    const dz = AIM_Z - MUZZLE_HEIGHT;
+    const dMin = minLobRange(dz, exit);
+    // the mouth leans 30 degrees off vertical, so the ball has to arrive at
+    // less than 60 degrees of climb: that puts the floor in the mid-20s of
+    // inches for our 65-degree shooter.
+    expect(dMin).toBeGreaterThan(20);
+    expect(dMin).toBeLessThan(30);
+    // at exactly that range the arrival angle is 60 degrees from horizontal
+    const vh = solveLaunchSpeed(dMin, dz, exit)!;
+    const t = dMin / vh;
+    const vzAt = vh * Math.tan(exit) - GRAVITY * t;
+    expect(Math.atan2(vzAt, vh) * (180 / Math.PI)).toBeCloseTo(60, 4);
+  });
+
+  it("fires a true lob: the shot climbs high and drops through the mouth", () => {
     const turretBot: BotSpec = {
       ...testBot,
       turret: { arcDeg: 90, makePollen: 1, makeNectar: 1 },
@@ -311,9 +346,10 @@ describe("undershooter ballistics", () => {
     const g = createGame(turretBot);
     g.phase = "teleop";
     g.time = 40;
-    g.robot.x = HIVES[0].x - 45;
-    g.robot.y = HIVES[0].y;
-    g.robot.heading = Math.PI; // back toward the hive
+    const m = cellMouth(0, g.hiveFlip[0]);
+    g.robot.x = m.cx;
+    g.robot.y = m.cy + m.side * 45;
+    g.robot.heading = Math.PI / 2; // back toward the cell
     g.held = ["pollen"];
     const SHOOT_ANY: Input = { ...NO_INPUT, shoot: true };
     const HOLD: Input = { ...NO_INPUT };
@@ -323,10 +359,63 @@ describe("undershooter ballistics", () => {
       step(g, HOLD, 0.02);
       for (const p of g.projectiles) apex = Math.max(apex, p.z);
     }
-    // a 65-degree undershooter must arc well above the cell rim, not fire flat
-    expect(apex).toBeGreaterThan(HIVE_RIM_HEIGHT);
-    // and the shot scored (reached the cell on the way down)
+    // the manual puts the bottom lip of the mouth 53.5" up, so a scoring shot
+    // has to climb well past that, not fire flat
+    expect(apex).toBeGreaterThan(53.5);
     expect(g.score.cellsRemaining).toBeGreaterThan(3);
+  });
+
+  it("will not score from behind the cell: the other faces are solid", () => {
+    const turretBot: BotSpec = {
+      ...testBot,
+      turret: { arcDeg: 180, makePollen: 1, makeNectar: 1 },
+    };
+    const g = createGame(turretBot);
+    g.phase = "teleop";
+    g.time = 40;
+    const m = cellMouth(0, g.hiveFlip[0]);
+    // stand on the WRONG half of the field: the mouth faces away from us
+    g.robot.x = m.cx;
+    g.robot.y = HIVES[0].y - m.side * 40;
+    g.robot.heading = m.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.held = Array(8).fill("pollen");
+    const before = g.score.cellsRemaining;
+    for (let i = 0; i < 300; i++) step(g, { ...NO_INPUT, shoot: true }, 0.02);
+    expect(g.turretLocked).toBe(false);
+    expect(g.score.cellsRemaining).toBe(before);
+    expect(g.score.teleopTips).toBe(0);
+  });
+});
+
+describe("CELL mouth outline (manual Fig 9-11)", () => {
+  it("is 20 inches wide below the shoulder and tapers to a point at the apex", () => {
+    const half = CELL_OPEN_W / 2;
+    const bottom = -CELL_OPEN_SLOPE / 2;
+    // full width anywhere in the straight-sided part
+    expect(insideMouth(half - 0.01, bottom + 1)).toBe(true);
+    expect(insideMouth(half + 0.01, bottom + 1)).toBe(false);
+    expect(insideMouth(half - 0.01, bottom + CELL_SHOULDER - 0.01)).toBe(true);
+    // the gable narrows: a corner that fits low does not fit high up
+    const nearApex = bottom + CELL_OPEN_SLOPE - 1;
+    expect(insideMouth(half - 0.01, nearApex)).toBe(false);
+    expect(insideMouth(0, nearApex)).toBe(true);
+    // nothing outside the slope range
+    expect(insideMouth(0, bottom - 0.01)).toBe(false);
+    expect(insideMouth(0, bottom + CELL_OPEN_SLOPE + 0.01)).toBe(false);
+  });
+});
+
+describe("HIVE tip swaps which half of the field can score", () => {
+  it("moves the mouth to the opposite side and empties the cell", () => {
+    const g = createGame(testBot);
+    const before = cellMouth(0, g.hiveFlip[0]);
+    expect(g.hiveCell[0].length).toBe(3); // 3 staged NECTAR, Fig 10-2
+    expect(g.hiveDownCell[0].length).toBe(0); // the down cell holds nothing
+    g.hiveFlip[0] = g.hiveFlip[0] === 0 ? 1 : 0;
+    const after = cellMouth(0, g.hiveFlip[0]);
+    expect(Math.sign(after.side)).toBe(-Math.sign(before.side));
+    expect(Math.sign(after.cy - HIVES[0].y)).toBe(-Math.sign(before.cy - HIVES[0].y));
+    expect(after.cz).toBeCloseTo(before.cz, 6); // same height, other side
   });
 });
 
@@ -357,5 +446,34 @@ describe("selectable auto plans", () => {
     const one = run("one-tip", 7);
     const two = run("two-tip", 7);
     expect(two.score.autoTips).toBeGreaterThan(one.score.autoTips);
+  });
+});
+
+describe("HIVE geometry matches the Competition Manual", () => {
+  it("puts the CELL mouth lips exactly where Figure 9-10 does", () => {
+    const m = cellMouth(0, 0);
+    const half = CELL_OPEN_SLOPE / 2;
+    // the two ends of the 14" opening, measured down and up the slope
+    const lowZ = m.cz - half * m.tz;
+    const highZ = m.cz + half * m.tz;
+    const lowY = m.cy - half * m.ty;
+    const highY = m.cy + half * m.ty;
+    expect(lowZ).toBeCloseTo(53.5, 1); // "Bottom of HIVE Opening above TILES"
+    expect(highZ).toBeCloseTo(65.6, 1); // "Top of HIVE Opening above TILES"
+    expect(Math.abs(lowY - HIVES[0].y)).toBeCloseTo(16.54, 1);
+    expect(Math.abs(highY - HIVES[0].y)).toBeCloseTo(9.54, 1);
+    // the mouth plane leans 30 degrees off vertical, so its normal is 30
+    // degrees above horizontal, pointing up and out of the HIVE
+    expect(Math.atan2(m.nz, Math.abs(m.ny)) * (180 / Math.PI)).toBeCloseTo(30, 4);
+    expect(Math.hypot(m.ny, m.nz)).toBeCloseTo(1, 7);
+    expect(m.ny * m.ty + m.nz * m.tz).toBeCloseTo(0, 7); // orthonormal frame
+  });
+
+  it("stands the two HIVES 25.5 inches apart on the FIELD centre", () => {
+    expect(HIVES[1].x - HIVES[0].x).toBeCloseTo(25.5, 6);
+    expect((HIVES[0].x + HIVES[1].x) / 2).toBeCloseTo(72, 6);
+    // Fig 10-2 tips them opposite ways at the start: red up toward +y, blue -y
+    expect(cellMouth(0, 0).side).toBe(1);
+    expect(cellMouth(1, 0).side).toBe(-1);
   });
 });

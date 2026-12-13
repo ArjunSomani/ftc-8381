@@ -555,7 +555,9 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
               style={{ background: hud.locked ? "var(--good)" : "var(--text-faint)" }}
             />
             <span style={{ color: hud.locked ? "var(--good)" : "var(--text-faint)" }}>
-              {hud.locked ? "Turret locked, fire away" : "Turret seeking: put a hive behind you"}
+              {hud.locked
+                ? "Turret locked, fire away"
+                : "No shot: get on the side the CELL mouth faces, about 3 feet out, back to it"}
             </span>
           </div>
         )}

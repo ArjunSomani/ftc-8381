@@ -44,47 +44,154 @@ export const OWN_HIVE = 0; // the red driver scores their own hive only
 export const HIVE_CELL_OFFSET = 9.4; // half of 18.8" (manual 9.6.2)
 
 /**
- * HIVE Structure dimensions, straight from the Competition Manual (Section 9.6):
+ * HIVE Structure dimensions, straight from the Competition Manual (Section 9.6
+ * and Figures 9-9, 9-10, 9-11):
  *   - Frame 49.46" wide x 38.95" deep at the base.
- *   - Pivot axis 43.95" above the TILES.
- *   - Each CELL opening is ~20" wide x 14" tall x 12" deep.
- * The CELL opening half-extents below are for the up-facing cell's mouth, which
- * lies in a horizontal plane (20" along the hive's x, 14" along y). A shot only
- * scores by dropping through this rectangle; anything that strikes the cell
- * walls or body bounces off (see the engine's projectile step).
+ *   - Pivot axis 43.95" above the TILES, bottom of the HIVE 30.6".
+ *   - Each CELL is a closed tub with ONE open face. That opening is 20" wide,
+ *     14" along its slope and 12" deep, and it is a house/pentagon outline:
+ *     straight sides up to 7.61", then a gable to the apex at 14" (Fig 9-11).
+ *   - The opening is tilted 30 degrees off vertical (Fig 9-10), so its outward
+ *     normal points up and outward at 30 degrees above horizontal. Its bottom
+ *     lip sits 53.5" above the TILES and its top lip 65.6".
+ * Every other face of the CELL is solid (clear polycarbonate walls plus the
+ * AprilTag-bearing bottom), so a shot can only score through the mouth and only
+ * from the side the mouth faces. Shots at the back or sides bounce off.
  */
 export const FRAME_WIDTH = 49.46;
 export const FRAME_DEPTH = 38.95;
 export const HIVE_PIVOT_HEIGHT = 43.95;
-export const CELL_OPEN_HALF_W = 10; // 20" opening width (along x)
-export const CELL_OPEN_HALF_L = 7; // 14" opening length (along y, cell-offset axis)
-export const CELL_DEPTH = 12; // how deep the cell box is below its opening
+export const HIVE_BOTTOM_HEIGHT = 30.6;
+
+/** Opening outline, inches (Fig 9-11). */
+export const CELL_OPEN_W = 20; // across the hive-to-hive axis
+export const CELL_OPEN_SLOPE = 14; // bottom lip to apex, measured in the tilted plane
+export const CELL_SHOULDER = 7.61; // straight-sided height before the gable starts
+export const CELL_DEPTH = 12; // how far the tub extends behind the opening
+
+/** Opening lips above the TILES, and their horizontal offset from the pivot axis. */
+export const CELL_LIP_LOW_Z = 53.5;
+export const CELL_LIP_HIGH_Z = 65.6;
+export const CELL_LIP_LOW_OFF = 16.54; // 9.55" above the pivot on the 30-degree arm
+export const CELL_LIP_HIGH_OFF = 9.54; // 16.54 - 14*cos(30 deg)
+
+/** Opening-plane angles. The plane is 60 degrees off horizontal; its normal 30. */
+export const CELL_TILT_SIN = 0.8660254; // sin(60 deg): vertical rise per slope inch
+export const CELL_TILT_COS = 0.5; // cos(60 deg): horizontal run per slope inch
+
+/** Centre of the opening: midway between the two lips. */
+export const CELL_OPEN_OFF = (CELL_LIP_LOW_OFF + CELL_LIP_HIGH_OFF) / 2; // 13.04"
+export const CELL_OPEN_Z = (CELL_LIP_LOW_Z + CELL_LIP_HIGH_Z) / 2; // 59.55"
 
 /**
- * Height of the up-facing CELL opening above the floor, inches. The cell sits
- * below the 43.95" pivot and well off the floor, so a shot must arc up and drop
- * in through the opening; a launcher firing flat cannot score. Used by the
- * ballistics in the engine and by the 3D render for cell height.
+ * Which way the up-facing CELL of a HIVE points, along the y axis.
+ * Fig 10-2 stages the RED hive with its up CELL toward +y and the BLUE hive
+ * toward -y (they are tipped opposite ways). Each TIP swaps the sides, so the
+ * ROBOT has to cross the FIELD to keep scoring: that is the whole shape of a
+ * two-tip AUTO.
  */
-export const HIVE_RIM_HEIGHT = 34;
+export const HIVE_UP_SIDE0 = [1, -1];
+export function upSide(hiveIndex: number, flip: number): number {
+  return HIVE_UP_SIDE0[hiveIndex] * (flip === 0 ? 1 : -1);
+}
+
+/** The full frame of a CELL mouth: where it is and which way it faces. */
+export interface CellMouth {
+  /** Centre of the opening in field space. */
+  cx: number;
+  cy: number;
+  cz: number;
+  /** +1 if the mouth faces +y, -1 if -y. */
+  side: number;
+  /** Outward unit normal, (y, z) components (x is always 0). */
+  ny: number;
+  nz: number;
+  /** Up-slope unit vector inside the plane, (y, z) components. */
+  ty: number;
+  tz: number;
+}
+
+export function cellMouth(hiveIndex: number, flip: number): CellMouth {
+  const h = HIVES[hiveIndex];
+  const side = upSide(hiveIndex, flip);
+  return {
+    cx: h.x,
+    cy: h.y + side * CELL_OPEN_OFF,
+    cz: CELL_OPEN_Z,
+    side,
+    // normal: 30 degrees above horizontal, pointing outward
+    ny: side * CELL_TILT_SIN,
+    nz: CELL_TILT_COS,
+    // up the slope: perpendicular to the normal, leaning back over the tub
+    ty: -side * CELL_TILT_COS,
+    tz: CELL_TILT_SIN,
+  };
+}
+
+/**
+ * Is a point in the mouth plane inside the pentagon opening? `u` is the offset
+ * across the mouth (field x) and `v` the offset up the slope from the centre,
+ * both in inches.
+ */
+export function insideMouth(u: number, v: number): boolean {
+  const s = v + CELL_OPEN_SLOPE / 2; // 0 at the bottom lip, 14 at the apex
+  if (s < 0 || s > CELL_OPEN_SLOPE) return false;
+  const half =
+    s <= CELL_SHOULDER
+      ? CELL_OPEN_W / 2
+      : (CELL_OPEN_W / 2) * ((CELL_OPEN_SLOPE - s) / (CELL_OPEN_SLOPE - CELL_SHOULDER));
+  return Math.abs(u) <= half;
+}
+
+/**
+ * The down-facing CELL: the same tub reflected through the pivot, so its mouth
+ * points down and outward on the opposite side. Nothing can be scored in it,
+ * but it is solid and a stray lob can hit it.
+ */
+export function downMouth(hiveIndex: number, flip: number): CellMouth {
+  const up = cellMouth(hiveIndex, flip);
+  const h = HIVES[hiveIndex];
+  return {
+    cx: up.cx,
+    cy: 2 * h.y - up.cy,
+    cz: 2 * HIVE_PIVOT_HEIGHT - up.cz,
+    side: -up.side,
+    ny: -up.ny,
+    nz: -up.nz,
+    ty: -up.ty,
+    tz: -up.tz,
+  };
+}
+
+/**
+ * The HIVE rocks between two stable states 60 degrees apart: the arm through
+ * both CELLS sits 30 degrees above horizontal on one side or the other. A TIP
+ * swings it across, so the up CELL's mouth ends up facing the OTHER half of the
+ * FIELD and the ROBOT has to drive over there to keep scoring.
+ */
+export const HIVE_TIP_SWING = Math.PI / 3;
 
 /** Height of a shooter's muzzle above the floor, inches (where a shot starts). */
 export const MUZZLE_HEIGHT = 10;
 
 /**
- * A HIVE TIP is a weight-driven overbalance of the up-facing CELL, not a fixed
- * count, but the up CELL realistically holds ~6 elements before it pivots. Each
- * CELL is staged with 3 NECTAR (Fig 10-2), so the first tip needs only a few
- * launches and later tips (starting from an empty up CELL) need the full count.
+ * A HIVE TIP is a weight-driven overbalance of the up-facing CELL. Each CELL is
+ * staged with 3 NECTAR (Fig 10-2) and holds ~6 elements before it pivots, so a
+ * tip takes 3 more launches. After a tip the other CELL rotates up, bringing its
+ * own 3 staged NECTAR with it, and now faces the opposite side of the FIELD.
  */
 export const TIP_THRESHOLD = 6;
 
 /** The up-facing cell of a hive for the current bi-stable state (flip 0/1). */
 export function upCell(hive: Circle, flip: number): Circle {
-  return { x: hive.x, y: hive.y + (flip === 0 ? -HIVE_CELL_OFFSET : HIVE_CELL_OFFSET), r: hive.r };
+  const i = HIVES.indexOf(hive);
+  const side = upSide(i < 0 ? 0 : i, flip);
+  return { x: hive.x, y: hive.y + side * CELL_OPEN_OFF, r: hive.r };
 }
 export function downCell(hive: Circle, flip: number): Circle {
-  return { x: hive.x, y: hive.y + (flip === 0 ? HIVE_CELL_OFFSET : -HIVE_CELL_OFFSET), r: hive.r };
+  const i = HIVES.indexOf(hive);
+  const side = -upSide(i < 0 ? 0 : i, flip);
+  return { x: hive.x, y: hive.y + side * CELL_OPEN_OFF, r: hive.r };
 }
 
 /** A-frame legs splay to the frame base corners (49.46" x 38.95"), on the floor. */

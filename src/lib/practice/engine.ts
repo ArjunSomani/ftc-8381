@@ -25,9 +25,13 @@ import {
   LEAVE_CLEAR,
   AFRAME_LEGS,
   upCell,
-  HIVE_RIM_HEIGHT,
-  CELL_OPEN_HALF_W,
-  CELL_OPEN_HALF_L,
+  cellMouth,
+  downMouth,
+  insideMouth,
+  type CellMouth,
+  CELL_OPEN_W,
+  CELL_OPEN_SLOPE,
+  CELL_OPEN_Z,
   CELL_DEPTH,
   MUZZLE_HEIGHT,
   FLOWER_START_POLLEN,
@@ -195,6 +199,11 @@ export interface GameState {
   /** Contents of each HIVE's DOWN-facing CELL. Staged with 3 NECTAR at the start
    * and rotated up (keeping its elements) the next time the hive tips, so a
    * second tip only needs 3 more elements, not a full 6. */
+  /**
+   * Contents of each HIVE's DOWN-facing CELL. Always empty: the CELL mouth
+   * leans 30 degrees past vertical when it is down, so nothing stays in it.
+   * Kept so the renderers can show it, and so a TIP visibly empties the hive.
+   */
   hiveDownCell: PieceKind[][];
   /** Which bi-stable state each hive is tilted to (0/1), toggles on every TIP. */
   hiveFlip: number[];
@@ -238,7 +247,9 @@ export function createGame(bot: BotSpec, autoPlan: AutoPlan = "two-tip"): GameSt
     projectiles: [],
     // 3 NECTAR staged in each up CELL (Fig 10-2).
     hiveCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
-    hiveDownCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
+    // Fig 10-2 stages 3 NECTAR in each UPWARD-facing CELL only (6 total). The
+    // down-facing CELL starts empty, so the second TIP needs a full load.
+    hiveDownCell: HIVES.map(() => [] as PieceKind[]),
     hiveFlip: HIVES.map(() => 0),
     hiveAnim: HIVES.map(() => 0),
     flowerStore: FLOWERS.map(() => ({ pollen: 0, nectar: 0 })),
@@ -440,7 +451,7 @@ const pieceMass = (p: Piece): number => {
 
 /** The height a HIVE cell sits above the floor, so spilled pieces fall from it.
  *  Matches the cell rim so a tip's contents fall from where they actually sat. */
-export const HIVE_DROP_HEIGHT = HIVE_RIM_HEIGHT;
+export const HIVE_DROP_HEIGHT = CELL_OPEN_Z;
 /** Front intake arc half-angle: pieces in this cone off the nose are collected. */
 const INTAKE_CONE = 1.0; // radians (~57 deg each side)
 
@@ -679,6 +690,18 @@ function stepPieces(s: GameState, dt: number): void {
 }
 
 /** The OWN hive within shooter range and within the turret's rear arc. */
+/**
+ * Where to put the ball. Aim a couple of inches below the middle of the mouth,
+ * inside the full-width (pre-gable) part of the pentagon: that is the biggest
+ * target, and the arc still clears the bottom lip on the way in. It lands at a
+ * plan offset of ~14" from the pivot axis, which is right where our own robot's
+ * AimX/AimY telemetry puts it (Meet 1 used 17.5", Meet 2 used 15.5").
+ */
+export function cellAimPoint(m: CellMouth): { x: number; y: number; z: number } {
+  const v = -2;
+  return { x: m.cx, y: m.cy + m.ty * v, z: m.cz + m.tz * v };
+}
+
 function findTurretTarget(
   s: GameState,
 ): { index: number; angle: number; dist: number } | null {
@@ -687,10 +710,19 @@ function findTurretTarget(
   const r = s.robot;
   const back = r.heading + Math.PI;
   const halfArc = ((b.turret.arcDeg / 2) * Math.PI) / 180;
-  const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-  const d = dist(r.x, r.y, c.x, c.y);
+  const m = cellMouth(OWN_HIVE, s.hiveFlip[OWN_HIVE]);
+  const aim = cellAimPoint(m);
+  // You cannot score from behind or from the sides: the mouth leans 30 degrees
+  // off vertical and every other face of the CELL is solid, so the shot has to
+  // come from the half of the FIELD the up CELL is facing.
+  if ((r.y - HIVES[OWN_HIVE].y) * m.side <= 0) return null;
+  const d = dist(r.x, r.y, aim.x, aim.y);
   if (d > b.shooter.range) return null;
-  const ang = Math.atan2(c.y - r.y, c.x - r.x);
+  // Too close and the lob is still climbing steeply when it reaches the plane,
+  // so it slaps the outside of the gable instead of dropping in.
+  const exit = ((b.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
+  if (d < minLobRange(aim.z - MUZZLE_HEIGHT, exit)) return null;
+  const ang = Math.atan2(aim.y - r.y, aim.x - r.x);
   let diff = ang - back;
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
@@ -711,8 +743,10 @@ function landInCell(s: GameState, kind: PieceKind): void {
     if (s.phase === "auto") s.score.autoTips += 1;
     else s.score.teleopTips += 1;
     spill(s, c.x, c.y, cell);
-    s.hiveCell[OWN_HIVE] = s.hiveDownCell[OWN_HIVE]; // the staged cell rotates up
-    s.hiveDownCell[OWN_HIVE] = []; // the spilled cell is now empty and facing down
+    // The HIVE turns half a turn: the empty down CELL comes up facing the OTHER
+    // half of the FIELD, and the CELL that just spilled is now pointing down.
+    s.hiveCell[OWN_HIVE] = [];
+    s.hiveDownCell[OWN_HIVE] = [];
     s.hiveFlip[OWN_HIVE] ^= 1;
     s.hiveAnim[OWN_HIVE] = TIP_ANIM;
     addFlash(s, c.x, c.y - 6, "HIVE TIP +20", "#2dd4bf");
@@ -726,42 +760,107 @@ function landInCell(s: GameState, kind: PieceKind): void {
 }
 
 /**
- * A shot that reaches a HIVE but is not dropping through the up CELL's opening
- * strikes the structure. Reflect it off the up-cell box (walls / closed top)
- * and push it clear, so a side hit bounces away instead of scoring. Returns
- * true if the projectile struck the structure this step.
+ * A CELL is a closed tub with exactly ONE open face: the 20" x 14" pentagon
+ * mouth, tilted 30 degrees off vertical (manual Fig 9-10 / 9-11). The other
+ * faces are solid clear polycarbonate plus the AprilTag-bearing bottom, so a
+ * ball can only score by passing through the mouth, and only from the side the
+ * mouth faces. Anything else strikes the structure and bounces away.
+ *
+ * These helpers work in the mouth's own frame:
+ *   u = across the mouth (field x), v = up the slope, w = out of the opening.
  */
-function bounceOffHive(p: Projectile, cx: number, cy: number): boolean {
-  const halfW = CELL_OPEN_HALF_W + 1; // outer wall sits just beyond the opening
-  const halfL = CELL_OPEN_HALF_L + 2;
-  // A proper lob clears the rim and drops through the opening; only a ball that
-  // arrives BELOW the rim lip is striking a wall, so the collidable top sits a
-  // couple inches under the rim. Higher balls pass over and are scored (or sail
-  // past) by the opening test.
-  const top = HIVE_RIM_HEIGHT - 2;
-  const bot = HIVE_RIM_HEIGHT - CELL_DEPTH - 4;
-  const dx = p.x - cx;
-  const dy = p.y - cy;
-  if (Math.abs(dx) > halfW || Math.abs(dy) > halfL || p.z > top || p.z < bot) return false;
-  // Inside the cell box but not through the opening: reflect on the axis of
-  // least penetration (standard AABB resolution) and damp with restitution.
+interface CellLocal {
+  u: number;
+  v: number;
+  w: number;
+}
+function cellLocal(m: CellMouth, x: number, y: number, z: number): CellLocal {
+  const dy = y - m.cy;
+  const dz = z - m.cz;
+  return { u: x - m.cx, v: dy * m.ty + dz * m.tz, w: dy * m.ny + dz * m.nz };
+}
+
+const MOUTH_HALF_U = CELL_OPEN_W / 2; // 10"
+const MOUTH_HALF_V = CELL_OPEN_SLOPE / 2; // 7"
+
+/**
+ * Did this step's segment pass inward through the mouth? Solves the plane
+ * crossing exactly (so a fast ball cannot tunnel through the opening) and then
+ * tests the pentagon outline at the crossing point.
+ */
+function crossedMouth(m: CellMouth, prev: CellLocal, now: CellLocal): boolean {
+  if (prev.w <= 0 || now.w > 0) return false;
+  const f = prev.w / (prev.w - now.w);
+  const u = prev.u + (now.u - prev.u) * f;
+  const v = prev.v + (now.v - prev.v) * f;
+  return insideMouth(u, v);
+}
+
+/**
+ * Strike the solid body of a CELL and bounce off it. Returns true if the ball
+ * hit the structure this step. A ball lined up with the mouth and still in
+ * front of it is on its way in and passes untouched.
+ */
+function hitCellBody(p: Projectile, m: CellMouth, radius: number): boolean {
+  const l = cellLocal(m, p.x, p.y, p.z);
+  if (l.w > 0 && insideMouth(l.u, l.v)) return false; // flying into the mouth
+  const hu = MOUTH_HALF_U + radius;
+  const hv = MOUTH_HALF_V + radius;
+  const hw = CELL_DEPTH / 2 + radius;
+  const wc = -CELL_DEPTH / 2; // the tub spans w from -CELL_DEPTH to 0
+  const dw = l.w - wc;
+  if (Math.abs(l.u) > hu || Math.abs(l.v) > hv || Math.abs(dw) > hw) return false;
+
   const E = 0.42;
-  const penX = halfW - Math.abs(dx);
-  const penY = halfL - Math.abs(dy);
-  const penTop = top - p.z;
-  if (penTop <= penX && penTop <= penY) {
-    p.z = top; // struck the rim / closed top from above
-    p.vz = Math.abs(p.vz) * E;
-  } else if (penX <= penY) {
-    p.x = cx + Math.sign(dx || 1) * halfW; // struck a side wall (x)
-    p.vx = Math.abs(p.vx) * E * Math.sign(dx || 1);
+  const penU = hu - Math.abs(l.u);
+  const penV = hv - Math.abs(l.v);
+  const penW = hw - Math.abs(dw);
+  if (penU <= penV && penU <= penW) {
+    // struck an end wall (across the mouth)
+    const sgn = Math.sign(l.u || 1);
+    p.x = m.cx + sgn * hu;
+    p.vx = Math.abs(p.vx) * E * sgn;
+    p.vy *= 0.85;
     p.vz *= 0.85;
-  } else {
-    p.y = cy + Math.sign(dy || 1) * halfL; // struck a side wall (y)
-    p.vy = Math.abs(p.vy) * E * Math.sign(dy || 1);
-    p.vz *= 0.85;
+    return true;
   }
+  // The other two faces live in the tilted plane, so reflect along their axis.
+  const [ay, az, pen, sgn] =
+    penV <= penW
+      ? [m.ty, m.tz, penV, Math.sign(l.v || 1)]
+      : [m.ny, m.nz, penW, Math.sign(dw || 1)];
+  p.y += ay * sgn * pen;
+  p.z += az * sgn * pen;
+  const vn = p.vy * ay + p.vz * az;
+  if (vn * sgn < 0) {
+    p.vy -= (1 + E) * vn * ay;
+    p.vz -= (1 + E) * vn * az;
+  }
+  p.vx *= 0.85;
   return true;
+}
+
+/** Every CELL body on the FIELD: both hives, both of their cells. */
+function allCellBodies(s: GameState): CellMouth[] {
+  return [
+    cellMouth(0, s.hiveFlip[0]),
+    downMouth(0, s.hiveFlip[0]),
+    cellMouth(1, s.hiveFlip[1]),
+    downMouth(1, s.hiveFlip[1]),
+  ];
+}
+
+/**
+ * Shortest horizontal range at which a lob can still enter the mouth. The ball
+ * must be travelling INTO the opening when it crosses the plane, and the plane
+ * leans 30 degrees off vertical, so a ball still climbing more steeply than 60
+ * degrees bounces off the outside of the gable instead of dropping in. For a
+ * launch angle L and a rise dz, the arrival angle is atan(2*dz/d - tan L), so
+ * the ball enters once d >= 2*dz / (tan 60 + tan L).
+ */
+export function minLobRange(dz: number, exitRad: number): number {
+  const TAN60 = Math.sqrt(3);
+  return (2 * dz) / (TAN60 + Math.tan(exitRad));
 }
 
 /** Advance the simulation by dt seconds under the given input. */
@@ -912,7 +1011,9 @@ export function step(s: GameState, input: Input, dt: number): void {
   if (input.shoot && s.shootTimer <= 0 && s.held.length > 0 && b.shooter.level > 0) {
     const exit = ((b.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
     const tanExit = Math.tan(exit);
-    const dzRim = HIVE_RIM_HEIGHT - MUZZLE_HEIGHT;
+    const ownM = cellMouth(OWN_HIVE, s.hiveFlip[OWN_HIVE]);
+    const aimPt = cellAimPoint(ownM);
+    const dzRim = aimPt.z - MUZZLE_HEIGHT;
     // The ball leaves the muzzle, which sits a radius out from center in the
     // firing direction. Ranging is solved from the muzzle (not the center), so
     // the arc drops exactly into the cell instead of overshooting by a radius.
@@ -931,9 +1032,8 @@ export function step(s: GameState, input: Input, dt: number): void {
       s.shootTimer = b.shooter.cooldown;
       s.justShot = true;
     };
-    const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-    const dMuzzle = dist(mx, my, c.x, c.y);
-    const azToCell = Math.atan2(c.y - my, c.x - mx);
+    const dMuzzle = dist(mx, my, aimPt.x, aimPt.y);
+    const azToCell = Math.atan2(aimPt.y - my, aimPt.x - mx);
     const solved = solveLaunchSpeed(dMuzzle, dzRim, exit);
     if (b.turret) {
       // Auto-aim turret: only fires with the hive locked; result by make-rate.
@@ -942,7 +1042,8 @@ export function step(s: GameState, input: Input, dt: number): void {
         const kind = s.held.pop()!;
         const make = kind === "pollen" ? b.turret.makePollen : b.turret.makeNectar;
         const base = solved ?? b.shooter.projectileSpeed;
-        const hitR = Math.atan2(HIVES[tgt.index].r * 0.8, dMuzzle); // angular half-size
+        // angular half-size of the mouth as seen from the muzzle
+        const hitR = Math.atan2(CELL_OPEN_W * 0.3, dMuzzle);
         if (solved != null && Math.random() < make) {
           // a make: tiny azimuth + speed jitter, still inside the cell
           fire(azToCell + (Math.random() - 0.5) * hitR, base * (1 + (Math.random() - 0.5) * 0.03), kind);
@@ -1015,36 +1116,32 @@ export function step(s: GameState, input: Input, dt: number): void {
   }
 
   // ---- Projectiles: integrate the real arc (gravity on z), then test whether
-  // the ball drops into the OWN up CELL on the way down.
+  // the ball passes through the OWN up CELL's tilted mouth. Everything else on
+  // the HIVE structure is solid and bounces the ball away with no score.
+  const ownMouth = cellMouth(OWN_HIVE, s.hiveFlip[OWN_HIVE]);
+  const bodies = allCellBodies(s);
   for (let i = s.projectiles.length - 1; i >= 0; i--) {
     const p = s.projectiles[i];
+    const before = cellLocal(ownMouth, p.x, p.y, p.z);
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.z += p.vz * dt;
     p.vz -= GRAVITY * dt;
-    // The OWN up cell scores only when the ball is DESCENDING through the
-    // rectangular opening (20" x 14") near the rim height. A ball that reaches
-    // the cell but is outside that rectangle hits the walls/rim and bounces.
-    const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-    const inOpening =
-      Math.abs(p.x - c.x) <= CELL_OPEN_HALF_W && Math.abs(p.y - c.y) <= CELL_OPEN_HALF_L;
-    if (
-      inOpening &&
-      p.vz < 0 &&
-      p.z <= HIVE_RIM_HEIGHT + 2 &&
-      p.z >= HIVE_RIM_HEIGHT - CELL_DEPTH
-    ) {
+    const after = cellLocal(ownMouth, p.x, p.y, p.z);
+    if (crossedMouth(ownMouth, before, after)) {
       landInCell(s, p.kind);
       s.projectiles.splice(i, 1);
       continue;
     }
-    // Strike the OWN or BLUE hive structure (walls / rim / body) -> bounce off,
-    // no score. Checked after the opening test so a clean drop still counts.
-    const ownCell = c;
-    const blueCell = upCell(HIVES[1 - OWN_HIVE], s.hiveFlip[1 - OWN_HIVE]);
-    if (bounceOffHive(p, ownCell.x, ownCell.y) || bounceOffHive(p, blueCell.x, blueCell.y)) {
-      continue;
+    const radius = p.kind === "nectar" ? NECTAR_RADIUS : POLLEN_RADIUS;
+    let struck = false;
+    for (const body of bodies) {
+      if (hitCellBody(p, body, radius)) {
+        struck = true;
+        break;
+      }
     }
+    if (struck) continue;
     if (p.z <= 0) {
       // Fell to the floor without scoring: it lands carrying its ground speed,
       // so it rolls out instead of teleporting to a stop.
@@ -1098,44 +1195,85 @@ export function autoController(s: GameState): Input {
     const dx = tx - r.x;
     const dy = ty - r.y;
     const d = Math.hypot(dx, dy) || 1;
-    const vx = dx / d;
-    const vy = dy / d;
+    let vx = dx / d;
+    let vy = dy / d;
+    // Steer around the A-FRAME legs instead of grinding into them. A leg that
+    // is in the way gets a sideways (tangential) nudge, so the robot slides
+    // past the post rather than stalling nose-on against it.
+    const reach = botRadius(s.bot) + 10;
+    for (const leg of AFRAME_LEGS) {
+      const ax = r.x - leg.x;
+      const ay = r.y - leg.y;
+      const ld = Math.hypot(ax, ay);
+      const lim = leg.r + reach;
+      if (ld >= lim || ld < 0.001) continue;
+      const ux = ax / ld;
+      const uy = ay / ld;
+      // how far off the straight line to the target the leg sits
+      const along = -(ux * vx + uy * vy); // >0 when the leg is ahead of us
+      if (along <= 0) continue;
+      let tx2 = ux + vx * (ux * vx + uy * vy) * -1;
+      let ty2 = uy + vy * (ux * vx + uy * vy) * -1;
+      const tn = Math.hypot(tx2, ty2);
+      if (tn < 0.05) {
+        // dead ahead: break the tie by going left of the post
+        tx2 = -vy;
+        ty2 = vx;
+      } else {
+        tx2 /= tn;
+        ty2 /= tn;
+      }
+      const push = ((lim - ld) / lim) * along * 2.2;
+      vx += tx2 * push;
+      vy += ty2 * push;
+    }
+    const n = Math.hypot(vx, vy) || 1;
+    vx /= n;
+    vy /= n;
     const ch = Math.cos(r.heading);
     const sh = Math.sin(r.heading);
     return { fwd: vx * ch + vy * sh, strafe: -vx * sh + vy * ch };
   };
   const aimAt = (tx: number, ty: number) => Math.atan2(ty - r.y, tx - r.x);
-  // A turret bot points its BACK at the hive so auto-aim can lock; a fixed
-  // shooter points its front at the hive.
-  const shootHeading = s.bot.turret
-    ? Math.atan2(r.y - hive.y, r.x - hive.x)
-    : aimAt(hive.x, hive.y);
 
   const parkX = LOADING_ZONE.x + LOADING_ZONE.w / 2;
   const parkY = LOADING_ZONE.y + LOADING_ZONE.h / 2;
-  // Shoot from a standoff on the alliance side of the hive, far enough that the
-  // 65-degree lob clears the rim and drops in. The muzzle sits ~a robot-radius
-  // toward the hive, so the standoff is measured to keep the MUZZLE comfortably
-  // past the lob's minimum range (otherwise the arc arrives still climbing).
-  const shootSpot = { x: hive.x - 36, y: hive.y };
+
+  // The up CELL faces one half of the FIELD, and every TIP swaps it to the
+  // other half (manual Fig 9-10: the two CELLS sit 180 degrees apart on the
+  // pivot). Since the mouth is the only opening, a two-tip AUTO has to cross
+  // the FIELD between tips. That is exactly the shape of our real Meet 2 auto:
+  // eat, shoot one side, "transfer", then shoot the other side, then park.
+  const mouth = cellMouth(OWN_HIVE, s.hiveFlip[OWN_HIVE]);
+  const aim = cellAimPoint(mouth);
+  const exit = ((s.bot.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
+  // Stand off far enough that the lob is past its minimum range with margin,
+  // but inside the shooter's reach. Measured from the AIM POINT, and the muzzle
+  // sits a robot radius closer, so add that back in.
+  const minRange = minLobRange(aim.z - MUZZLE_HEIGHT, exit) + botRadius(s.bot);
+  const standoff = Math.min(Math.max(minRange + 14, 34), s.bot.shooter.range - 6);
+  const shootSpot = {
+    x: hive.x,
+    y: Math.min(FIELD - 12, Math.max(12, aim.y + mouth.side * standoff)),
+  };
+  // A turret bot points its BACK at the cell so auto-aim can lock; a fixed
+  // shooter points its front at it.
+  const shootHeading = s.bot.turret
+    ? Math.atan2(r.y - aim.y, r.x - aim.x)
+    : aimAt(aim.x, aim.y);
   const cap = s.bot.intake.capacity;
 
-  // How many TIPS this auto is going for. This mirrors our real autos from the
-  // Meet 1/2 telemetry: leave the wall, run shoot-from-flower cycles into the
-  // hive, and PARK last. The conservative "one-tip" plan scores its guaranteed
-  // tip and tucks into the loading zone early (safe, repeatable); the aggressive
-  // "two-tip" plan keeps cycling pollen into the hive for the whole period and
-  // only parks in the final wind-down.
+  // How many TIPS this auto is going for. The conservative "one-tip" plan banks
+  // its tip and tucks into the LOADING ZONE early (safe, repeatable); the
+  // aggressive "two-tip" plan crosses the FIELD after the first tip and keeps
+  // cycling, parking only in the final wind-down.
   const targetTips = s.autoPlan === "one-tip" ? 1 : 2;
   const tipsDone = s.score.autoTips;
 
-  // PARK: one-tip tucks away as soon as its tip is banked; both plans always
-  // park at the end (the engine assesses AUTO PARK at the buzzer). The wind-down
-  // is based on how long it would take to drive back to the zone from here, plus
-  // a buffer, so a bot cycling far out still gets home in time.
-  // Use ~half of top speed as the effective pace to allow for acceleration,
-  // deceleration, and steering around the hive/flowers on the way home.
-  const returnTime = dist(r.x, r.y, parkX, parkY) / Math.max(1, s.bot.drive.maxSpeed * 0.5) + 2;
+  // PARK: both plans always park (the engine assesses AUTO PARK at the buzzer).
+  // The wind-down is based on how long it would take to drive back from here,
+  // using ~half of top speed to allow for acceleration and steering.
+  const returnTime = dist(r.x, r.y, parkX, parkY) / Math.max(1, s.bot.drive.maxSpeed * 0.45) + 2.5;
   const windDown = t >= AUTO_SECONDS - returnTime;
   const safeEarlyPark = s.autoPlan === "one-tip" && tipsDone >= targetTips;
   if (windDown || safeEarlyPark) {
@@ -1144,8 +1282,7 @@ export function autoController(s: GameState): Input {
   }
 
   // LEAVE first: drive clear of the launch line so the 3-point LEAVE is banked
-  // before anything else (the real auto always leaves the wall first), then the
-  // shoot/refill cycle can settle back at its standoff.
+  // before anything else (the real auto always leaves the wall first).
   if (!s.leaveLogged) {
     return { ...NO_INPUT, ...driveTo(START_X + LEAVE_CLEAR + 10, START_Y) };
   }
@@ -1158,44 +1295,45 @@ export function autoController(s: GameState): Input {
     return NO_INPUT;
   }
 
-  // Nearest FLOWER that still has POLLEN to extract.
+  // Nearest FLOWER that still has POLLEN, preferring one on the half of the
+  // FIELD we are about to shoot from so the refill is on the way.
   let fi = -1;
   let fbest = Infinity;
   for (let i = 0; i < FLOWERS.length; i++) {
     if (s.flowerPollen[i] <= 0) continue;
-    const d = dist(r.x, r.y, FLOWERS[i].x, FLOWERS[i].y);
+    const f = FLOWERS[i];
+    const onOurSide = (f.y - hive.y) * mouth.side > 0;
+    const d = dist(r.x, r.y, f.x, f.y) + (onOurSide ? 0 : 40);
     if (d < fbest) {
       fbest = d;
       fi = i;
     }
   }
-  const atFlower = fi >= 0 && fbest <= FLOWERS[fi].r + botRadius(s.bot) + 2;
+  const atFlower =
+    fi >= 0 && dist(r.x, r.y, FLOWERS[fi].x, FLOWERS[fi].y) <= FLOWERS[fi].r + botRadius(s.bot) + 2;
   const full = s.held.length >= cap;
 
-  // Top up fully at a flower before heading back (an "eat from flower" burst,
-  // like the telemetry), rather than ferrying one ball at a time. Keep eating
-  // while parked up against the flower until full or it runs dry.
-  const refilling = !full && fi >= 0 && (s.held.length === 0 || atFlower);
+  // How many more elements this CELL needs before it tips. Only bother topping
+  // up at a flower if we are short; otherwise go shoot.
+  const need = Math.max(0, TIP_THRESHOLD - s.hiveCell[OWN_HIVE].length);
+  const enoughForTip = s.held.length >= need;
 
-  if (s.held.length > 0 && !refilling) {
-    // Have ammo and not topping up: get to the shoot spot and fire (turret auto-aims).
+  // Top up fully at a flower before heading back (an "eat from flower" burst,
+  // like the telemetry) rather than ferrying one ball at a time.
+  const refilling = !full && !enoughForTip && fi >= 0 && (s.held.length === 0 || atFlower);
+
+  const goShoot = (): Input => {
     if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 7) {
       return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y), aimHeading: shootHeading };
     }
     return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
-  }
+  };
 
+  if (s.held.length > 0 && !refilling) return goShoot();
   if (fi >= 0) {
     // Drive to (and sit against) the flower so the proboscis extracts POLLEN.
     return { ...NO_INPUT, ...driveTo(FLOWERS[fi].x, FLOWERS[fi].y) };
   }
-
-  // No pollen left to collect: shoot whatever is held, else hold position.
-  if (s.held.length > 0) {
-    if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 7) {
-      return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y), aimHeading: shootHeading };
-    }
-    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
-  }
+  if (s.held.length > 0) return goShoot();
   return NO_INPUT;
 }

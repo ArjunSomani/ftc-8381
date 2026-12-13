@@ -15,10 +15,16 @@ import type { BotSpec } from "@/lib/practice/bots";
 import {
   FIELD,
   HIVES,
-  HIVE_CELL_OFFSET,
-  HIVE_RIM_HEIGHT,
-  CELL_OPEN_HALF_W,
-  CELL_OPEN_HALF_L,
+  HIVE_PIVOT_HEIGHT,
+  CELL_OPEN_W,
+  CELL_OPEN_SLOPE,
+  CELL_SHOULDER,
+  CELL_LIP_LOW_Z,
+  CELL_LIP_LOW_OFF,
+  CELL_TILT_SIN,
+  CELL_TILT_COS,
+  HIVE_TIP_SWING,
+  upSide,
   CELL_DEPTH,
   AFRAME_LEGS,
   FLOWERS,
@@ -174,17 +180,19 @@ export class Renderer3D {
   }
 
   private buildHives() {
-    // Manual 9.6: a welded metal A-FRAME carries a pivot axis; two bi-stable
-    // CELLS tilt on it. The pivot is set so the tilted-up cell's opening lands at
-    // HIVE_RIM_HEIGHT, where the engine ballistics score a shot.
-    // Brushed aluminum A-frame: high metalness, mid roughness, env reflections.
+    // Manual 9.6 + Figures 9-9/9-10/9-11. A welded A-FRAME carries a pivot axis
+    // 43.95" above the TILES. Two bi-stable CELLS hang 180 degrees apart on it,
+    // so a TIP turns the HIVE half a turn and the up CELL ends up facing the
+    // OTHER half of the FIELD. Each CELL is a closed tub with one open face: a
+    // 20" x 14" house-shaped mouth tilted 30 degrees off vertical, its bottom
+    // lip 53.5" up and its top lip 65.6".
     const legMat = new THREE.MeshStandardMaterial({
       color: 0xb9c0cc,
       roughness: 0.34,
       metalness: 0.92,
       envMapIntensity: 1.1,
     });
-    const PIVOT_Y = HIVE_RIM_HEIGHT - 9.5;
+    const PIVOT_Y = HIVE_PIVOT_HEIGHT;
     const apex = new THREE.Vector3(0, PIVOT_Y, 0);
     for (const leg of AFRAME_LEGS) {
       const base = new THREE.Vector3(wx(leg.x), 0, wz(leg.y));
@@ -199,7 +207,6 @@ export class Renderer3D {
       cyl.castShadow = true;
       this.scene.add(cyl);
     }
-    // pivot crossbar spanning the two hives
     const bar = new THREE.Mesh(
       new THREE.CylinderGeometry(1.4, 1.4, HIVES[1].x - HIVES[0].x + 10, 12),
       legMat,
@@ -209,17 +216,14 @@ export class Renderer3D {
     bar.castShadow = true;
     this.scene.add(bar);
 
-    // Opening 20" x 14" (manual), cell 12" deep. Local cell frame: x = opening
-    // width, y = vertical depth (opening is the +y face), z = opening length.
-    const OW = CELL_OPEN_HALF_W * 2; // 20
-    const OL = CELL_OPEN_HALF_L * 2; // 14
+    const OW = CELL_OPEN_W; // 20
+    const SL = CELL_OPEN_SLOPE; // 14
     const DEP = CELL_DEPTH; // 12
     const PANEL = 0.4;
     const nectarGeo = new THREE.SphereGeometry(1.8, 12, 10);
 
-    // Real clear polycarbonate, shared across all four cells: physical glass with
-    // transmission + a touch of thickness so it refracts and picks up the env,
-    // and clearcoat for the wet sheen of molded plastic.
+    // Real clear polycarbonate: physical glass with transmission + thickness so
+    // it refracts and picks up the env map, clearcoat for molded-plastic sheen.
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0xeaf2fb,
       roughness: 0.06,
@@ -235,6 +239,18 @@ export class Renderer3D {
       side: THREE.DoubleSide,
     });
 
+    // The house outline of the mouth, in the tilted plane: straight sides to
+    // the 7.61" shoulder, then a gable to the apex at 14" (Fig 9-11).
+    const outline = new THREE.Shape();
+    const hw = OW / 2;
+    outline.moveTo(-hw, 0);
+    outline.lineTo(hw, 0);
+    outline.lineTo(hw, CELL_SHOULDER);
+    outline.lineTo(0, SL);
+    outline.lineTo(-hw, CELL_SHOULDER);
+    outline.closePath();
+    const gableGeo = new THREE.ShapeGeometry(outline);
+
     HIVES.forEach((h, i) => {
       const allianceColor = i === 0 ? 0xef6f6c : 0x5296ff;
       const nectarMat = new THREE.MeshStandardMaterial({
@@ -243,7 +259,6 @@ export class Renderer3D {
         metalness: 0,
         envMapIntensity: 0.4,
       });
-      // Thin anodized-aluminum frame edging the clear bin (alliance-tinted).
       const edgeMat = new THREE.MeshStandardMaterial({
         color: allianceColor,
         roughness: 0.3,
@@ -254,57 +269,78 @@ export class Renderer3D {
       g.position.set(wx(h.x), PIVOT_Y, 0);
       const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
 
+      // sgn = +1 builds the cell whose mouth faces +field-y (world +z).
       for (const sgn of [-1, 1]) {
         const cell = new THREE.Group();
+        // Place the cell so its bottom lip lands at the manual's height and
+        // offset relative to the pivot, with the mouth leaning 30 deg off
+        // vertical. Local frame of the tub: x across the mouth, y up the slope
+        // (from the bottom lip), z out through the opening.
+        // Build the +y cell exactly where the manual puts it, then make the
+        // other one its reflection through the pivot (they sit on opposite ends
+        // of the same arm, so one is up and the other points down and away).
+        const nW = new THREE.Vector3(0, CELL_TILT_COS, CELL_TILT_SIN).multiplyScalar(sgn);
+        const tW = new THREE.Vector3(0, CELL_TILT_SIN, -CELL_TILT_COS).multiplyScalar(sgn);
+        const xW = new THREE.Vector3(1, 0, 0);
+        cell.setRotationFromMatrix(new THREE.Matrix4().makeBasis(xW, tW, nW));
+        cell.position.set(
+          0,
+          sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT),
+          sgn * CELL_LIP_LOW_OFF,
+        );
 
-        // Clear bin: closed floor + four clear walls, open top (the scoring face).
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(OW, PANEL, OL), glassMat);
-        floor.position.y = -DEP / 2;
-        const wallPX = new THREE.Mesh(new THREE.BoxGeometry(PANEL, DEP, OL), glassMat);
-        wallPX.position.set(OW / 2, 0, 0);
-        const wallNX = new THREE.Mesh(new THREE.BoxGeometry(PANEL, DEP, OL), glassMat);
-        wallNX.position.set(-OW / 2, 0, 0);
-        const wallPZ = new THREE.Mesh(new THREE.BoxGeometry(OW, DEP, PANEL), glassMat);
-        wallPZ.position.set(0, 0, OL / 2);
-        const wallNZ = new THREE.Mesh(new THREE.BoxGeometry(OW, DEP, PANEL), glassMat);
-        wallNZ.position.set(0, 0, -OL / 2);
-        cell.add(floor, wallPX, wallNX, wallPZ, wallNZ);
+        // Tub: solid bottom (the AprilTag face) plus clear side panels. The
+        // only hole is the mouth at z = 0.
+        const back = new THREE.Mesh(gableGeo.clone(), glassMat);
+        back.position.z = -DEP;
+        const sideL = new THREE.Mesh(new THREE.BoxGeometry(PANEL, SL, DEP), glassMat);
+        sideL.position.set(-hw, SL / 2, -DEP / 2);
+        const sideR = new THREE.Mesh(new THREE.BoxGeometry(PANEL, SL, DEP), glassMat);
+        sideR.position.set(hw, SL / 2, -DEP / 2);
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(OW, PANEL, DEP), glassMat);
+        floor.position.set(0, 0, -DEP / 2);
+        cell.add(back, sideL, sideR, floor);
 
-        // Metal rim around the opening (four edge bars) for definition.
-        const rimLX = new THREE.Mesh(new THREE.BoxGeometry(OW + 1, 1, 1), edgeMat);
-        rimLX.position.set(0, DEP / 2, OL / 2);
-        const rimLX2 = rimLX.clone();
-        rimLX2.position.set(0, DEP / 2, -OL / 2);
-        const rimLZ = new THREE.Mesh(new THREE.BoxGeometry(1, 1, OL + 1), edgeMat);
-        rimLZ.position.set(OW / 2, DEP / 2, 0);
-        const rimLZ2 = rimLZ.clone();
-        rimLZ2.position.set(-OW / 2, DEP / 2, 0);
-        for (const b of [rimLX, rimLX2, rimLZ, rimLZ2]) b.castShadow = true;
-        cell.add(rimLX, rimLX2, rimLZ, rimLZ2);
+        // Red/blue tube rim around the house-shaped mouth.
+        const pts: [number, number][] = [
+          [-hw, 0],
+          [hw, 0],
+          [hw, CELL_SHOULDER],
+          [0, SL],
+          [-hw, CELL_SHOULDER],
+        ];
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k];
+          const bpt = pts[(k + 1) % pts.length];
+          const len = Math.hypot(bpt[0] - a[0], bpt[1] - a[1]);
+          const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, len, 8), edgeMat);
+          tube.position.set((a[0] + bpt[0]) / 2, (a[1] + bpt[1]) / 2, 0);
+          tube.rotation.z = Math.atan2(bpt[1] - a[1], bpt[0] - a[0]) - Math.PI / 2;
+          tube.castShadow = true;
+          cell.add(tube);
+        }
 
-        // AprilTag plate on the underside of the bin floor (manual: tags under
-        // each cell), a dark square the vision target would sit on.
+        // AprilTag cluster on the outside of the tub's bottom face.
         const tag = new THREE.Mesh(
-          new THREE.BoxGeometry(6, 0.3, 6),
+          new THREE.BoxGeometry(12, 0.3, 4),
           new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.9 }),
         );
-        tag.position.y = -DEP / 2 - 0.3;
+        tag.position.set(0, -PANEL, -DEP / 2);
         cell.add(tag);
 
-        // Up to TIP_THRESHOLD elements resting on the bin floor, in a grid.
+        // Elements resting on the tub floor, against the back wall.
         const dots: THREE.Mesh[] = [];
         for (let k = 0; k < 6; k++) {
           const d = new THREE.Mesh(nectarGeo, nectarMat.clone());
           const col = (k % 3) - 1;
-          const row = (k < 3 ? 0 : 1) - 0.5;
-          d.position.set(col * 5.5, -DEP / 2 + 2, row * 4.5);
+          const row = k < 3 ? 0 : 1;
+          d.position.set(col * 5.5, 2, -DEP + 2.5 + row * 4);
           d.visible = false;
           cell.add(d);
           dots.push(d);
         }
         if (sgn < 0) content.neg = dots;
         else content.pos = dots;
-        cell.position.set(0, 0, sgn * HIVE_CELL_OFFSET);
         cell.name = sgn < 0 ? "cellNeg" : "cellPos";
         g.add(cell);
       }
@@ -436,24 +472,28 @@ export class Renderer3D {
 
     // hives: tilt so the up cell rises; animate on tip
     this.hiveGroups.forEach((g, i) => {
-      const base = s.hiveFlip[i] === 0 ? 0.46 : -0.46;
+      // The HIVE rocks 60 degrees between its two stable states, swinging the
+      // up CELL's mouth from one half of the FIELD to the other (manual 9.6 +
+      // Fig 9-10). The cells were built with the +y one up, so a hive whose up
+      // CELL currently faces -y is the swung-over state.
+      const facesPlusY = upSide(i, s.hiveFlip[i]) === 1;
+      const base = facesPlusY ? 0 : -HIVE_TIP_SWING;
       const anim = s.hiveAnim[i];
       if (anim > 0) {
         // During a tip the hive rocks past its rest angle and settles, for a
         // physical "clunk" rather than a dead linear slide.
         const prog = 1 - anim / TIP_ANIM; // 0 -> 1 over the tip
-        const dir = s.hiveFlip[i] === 0 ? 1 : -1;
-        const wobble = Math.sin(prog * Math.PI * 2) * (1 - prog) * 0.1 * dir;
+        const dir = facesPlusY ? 1 : -1;
+        const wobble = Math.sin(prog * Math.PI * 2) * (1 - prog) * 0.12 * dir;
         g.rotation.x = lerp(g.rotation.x, base + wobble, 0.5);
       } else {
         g.rotation.x = lerp(g.rotation.x, base, 0.2);
       }
-      // show the elements in BOTH cells (cellNeg is up when flip === 0). The
-      // down cell keeps its staged NECTAR, visible resting in the lower cell.
+      // The +y-built cell (content.pos) is the up one in the un-swung state.
       const up = s.hiveCell[i];
       const down = s.hiveDownCell[i];
-      const upDots = s.hiveFlip[i] === 0 ? this.hiveContent[i].neg : this.hiveContent[i].pos;
-      const downDots = s.hiveFlip[i] === 0 ? this.hiveContent[i].pos : this.hiveContent[i].neg;
+      const upDots = facesPlusY ? this.hiveContent[i].pos : this.hiveContent[i].neg;
+      const downDots = facesPlusY ? this.hiveContent[i].neg : this.hiveContent[i].pos;
       const alliance = i === 0 ? 0xef6f6c : 0x5296ff;
       upDots.forEach((d, k) => {
         d.visible = k < up.length;

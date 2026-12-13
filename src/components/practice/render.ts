@@ -16,6 +16,8 @@ import {
   TIP_THRESHOLD,
   GARDEN_START_POLLEN,
   upCell,
+  upSide,
+  CELL_OPEN_W,
   downCell,
 } from "@/lib/practice/field";
 
@@ -215,6 +217,25 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(String(contents.length), uc.x, uc.y - upR - 2);
+
+    // The mouth: a 20" opening that leans 30 degrees off vertical and faces
+    // one half of the FIELD. Every other face of the CELL is solid, so this
+    // bar (and the arrow off it) is the only side you can score from.
+    const side = upSide(i, flip);
+    const my = uc.y + side * 3.2;
+    ctx.strokeStyle = "#2dd4bf";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(uc.x - CELL_OPEN_W / 2, my);
+    ctx.lineTo(uc.x + CELL_OPEN_W / 2, my);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(uc.x, my + side * 5.5);
+    ctx.lineTo(uc.x - 2.4, my + side * 1.8);
+    ctx.lineTo(uc.x + 2.4, my + side * 1.8);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(45,212,191,0.75)";
+    ctx.fill();
   });
 
   // Flowers: small ringed poles on the walls, with a live POLLEN count.

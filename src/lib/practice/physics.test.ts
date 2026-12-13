@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createGame, step, type Input } from "./engine";
-import { HIVES, FLOWERS, TIP_THRESHOLD } from "./field";
+import { HIVES, FLOWERS, TIP_THRESHOLD, cellMouth } from "./field";
 import type { BotSpec } from "./bots";
 
 const bot: BotSpec = {
@@ -47,13 +47,16 @@ describe("piece physics", () => {
     g.pieces = [];
     // fill the own cell to the tip threshold by lobbing from a realistic
     // standoff (a point-blank shot can't arc down into the raised cell)
-    const c = HIVES[0];
-    g.robot.x = c.x - 36;
-    g.robot.y = c.y - 9.4; // lined up with the up cell
-    g.robot.heading = 0; // facing +x, toward the hive
+    // Line up on the half of the FIELD the CELL mouth actually faces: it is
+    // the only opening, so a shot from anywhere else bounces off.
+    const m = cellMouth(0, g.hiveFlip[0]);
+    const face = m.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.robot.x = m.cx;
+    g.robot.y = m.cy + m.side * 40;
+    g.robot.heading = face;
     g.held = Array(10).fill("pollen");
-    const SHOOT: Input = { ...NOOP, aimHeading: 0, shoot: true };
-    const HOLD: Input = { ...NOOP, aimHeading: 0, shoot: false };
+    const SHOOT: Input = { ...NOOP, aimHeading: face, shoot: true };
+    const HOLD: Input = { ...NOOP, aimHeading: face, shoot: false };
     let sawAirborne = false;
     // Feed one lob at a time until a tip happens (a 65-degree shot has a real
     // flight time, so let each land before firing the next).
