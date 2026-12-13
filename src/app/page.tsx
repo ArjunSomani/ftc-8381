@@ -188,11 +188,11 @@ export default async function Dashboard() {
             )}
           </div>
           <div className="rounded-xl border p-4" style={{ background: "var(--bg-sunken)" }}>
-            <SectionTitle tip="Teams advance only from their first three chronological entry-level events. See the Advancement page for the full picture.">
+            <SectionTitle tip="Teams advance only from their first three chronological entry-level events. See the Playbook for the full picture.">
               Advancement status
             </SectionTitle>
             <p className="text-sm text-[var(--text-dim)]">{advLine}</p>
-            <Link href="/advancement" className="mt-2 inline-block text-xs font-semibold text-[var(--accent)]">
+            <Link href="/playbook#advancement" className="mt-2 inline-block text-xs font-semibold text-[var(--accent)]">
               Open advancement tracker →
             </Link>
           </div>
@@ -284,8 +284,8 @@ export default async function Dashboard() {
 
       {/* Quick nav */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <NavCard href="/advancement" title="Advancement" desc="Points, simulator, and the three-event rule." />
-        <NavCard href="/league" title="League standings" desc="Peninsula League, correctly normalized." />
+        <NavCard href="/playbook#advancement" title="Advancement" desc="Points, simulator, and the three-event rule." />
+        <NavCard href="/league" title="League standings" desc="Peninsula League, official rankings." />
         <NavCard href="/stats" title="Deep stats" desc="OPR, NP-OPR, CCWM, consistency." />
       </div>
     </div>

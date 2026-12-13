@@ -28,6 +28,15 @@ export default async function LeaguePage() {
     .filter((s) => s.played > 0 || s.opr !== 0)
     .sort((a, b) => b.opr - a.opr);
 
+  // During the meet phase the EMS divides RP by a fixed number of counted
+  // matches (matchesCounted), so a team that has played fewer than that shows a
+  // deflated average. Once every counted match has been played,
+  // matchesCounted === matchesPlayed and the "normalized" figure already equals
+  // the true per-match pace, so the extra explanation and the projected column
+  // only make sense while some counted matches are still unplayed.
+  const midMeet =
+    rankings.ok && rankings.data.rankings.some((r) => r.matchesPlayed < r.matchesCounted);
+
   // Penalty watch: most penalty-prone by committed penalty OPR.
   const penaltyRanked = analytics
     .slice()
@@ -40,23 +49,30 @@ export default async function LeaguePage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title={LEAGUE_NAME} subtitle="Official league standings, correctly normalized">
+      <PageHeader title={LEAGUE_NAME} subtitle="Official league standings">
         <Freshness at={Date.now()} live />
       </PageHeader>
 
-      <Callout tone="warn" title="Why the RP numbers look low">
-        League RP is always divided by {LEAGUE_MEET_DIVISOR} matches, even before you've played that
-        many. Matches you haven't played yet count as zero. So 22 RP over 5 matches shows up as{" "}
-        <strong className="text-[var(--text)]">2.20</strong>, not 4.40. The{" "}
-        <em>Normalized</em> column is what the scoreboard at the event shows. <em>Projected</em> is
-        your current pace (RP per match), which is where you'd land if you kept it up.
-      </Callout>
+      {midMeet && (
+        <Callout tone="warn" title="Why the RP numbers look low">
+          During the meets, league RP is divided by {LEAGUE_MEET_DIVISOR} counted matches, even before
+          every team has played that many, so a team with games still to play shows a deflated average
+          (unplayed matches count as zero). The <em>Avg RP</em> column is the official normalized figure
+          the scoreboard shows; <em>Projected</em> is the current pace (RP per match played), i.e. where
+          the average lands if that pace holds over all {LEAGUE_MEET_DIVISOR} counted matches. Once
+          everyone has played all counted matches, the two are the same.
+        </Callout>
+      )}
 
       {rankings.ok ? (
         <Card>
           <SectionTitle
             right={<Badge tone="accent">official · FIRST API</Badge>}
-            tip="Normalized = total RP ÷ 10 (the official figure). Projected = your current RP/match, i.e. where the normalized figure lands if this pace holds over all 10 counted matches."
+            tip={
+              midMeet
+                ? `Avg RP = total RP / ${LEAGUE_MEET_DIVISOR} counted matches (the official figure). Projected = current RP per match played, where the average lands if that pace holds.`
+                : "Avg RP is the official average ranking points per match, as the event scoreboard shows it."
+            }
           >
             Standings
           </SectionTitle>
@@ -68,10 +84,8 @@ export default async function LeaguePage() {
                   <th className="pb-2 text-left font-medium">Team</th>
                   <th className="pb-2 text-right font-medium">W–L–T</th>
                   <th className="pb-2 text-right font-medium">Played</th>
-                  <th className="pb-2 text-right font-medium">
-                    Normalized RP
-                  </th>
-                  <th className="pb-2 text-right font-medium">Projected RP</th>
+                  <th className="pb-2 text-right font-medium">Avg RP</th>
+                  {midMeet && <th className="pb-2 text-right font-medium">Projected RP</th>}
                   <th className="pb-2 text-right font-medium">Avg pts</th>
                 </tr>
               </thead>
@@ -97,9 +111,11 @@ export default async function LeaguePage() {
                         {r.matchesPlayed}
                       </td>
                       <td className="py-2 text-right tnum font-semibold">{fmt(r.sortOrder1, 2)}</td>
-                      <td className="py-2 text-right tnum text-[var(--text-dim)]">
-                        {fmt(perMatch, 2)}
-                      </td>
+                      {midMeet && (
+                        <td className="py-2 text-right tnum text-[var(--text-dim)]">
+                          {fmt(perMatch, 2)}
+                        </td>
+                      )}
                       <td className="py-2 text-right tnum text-[var(--text-faint)]">
                         {fmt(r.sortOrder2, 1)}
                       </td>
@@ -110,9 +126,10 @@ export default async function LeaguePage() {
             </table>
           </div>
           <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-            Sorted by average RP, then average match points (excl. fouls), then tiebreakers. The
-            divisor the EMS uses is shown as &ldquo;matchesCounted&rdquo; = {LEAGUE_MEET_DIVISOR} during
-            the meet phase.
+            Sorted by average RP, then average match points (excl. fouls), then tiebreakers.
+            {midMeet
+              ? ` RP is divided by the EMS "matchesCounted" = ${LEAGUE_MEET_DIVISOR} during the meet phase.`
+              : " Every counted match has been played, so the average RP is the true per-match figure."}
           </p>
         </Card>
       ) : rankings.reason === "no-credentials" ? (
