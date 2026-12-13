@@ -167,8 +167,17 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.lineTo(uc.x, uc.y);
     ctx.stroke();
 
-    // down cell: dark, closed
+    // down cell: dark, closed, but it keeps its staged elements (shown dimly as
+    // a count) so both cells read correctly before a tip rotates one up.
     hexCell(ctx, dc.x, dc.y, dc.r * 0.92, hexA(rim, 0.7), C.hiveDown);
+    const downContents = s.hiveDownCell[i];
+    if (downContents.length > 0) {
+      ctx.fillStyle = hexA(rim, 0.85);
+      ctx.font = "bold 4px ui-sans-serif, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(downContents.length), dc.x, dc.y);
+    }
 
     // up cell: amber, open, rimmed in alliance color, with tip-fill ring
     const upR = uc.r * pulse;

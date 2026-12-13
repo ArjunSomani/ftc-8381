@@ -16,6 +16,9 @@ import {
   HIVES,
   HIVE_CELL_OFFSET,
   HIVE_RIM_HEIGHT,
+  CELL_OPEN_HALF_W,
+  CELL_OPEN_HALF_L,
+  CELL_DEPTH,
   AFRAME_LEGS,
   FLOWERS,
   ROBOT_SIZE,
@@ -139,17 +142,17 @@ export class Renderer3D {
   }
 
   private buildHives() {
-    // A-frame legs converging up to the pivot. The pivot sits a touch below the
-    // cell rim so the tilted up CELL opening lands at HIVE_RIM_HEIGHT, matching
-    // where the ballistics in the engine score a shot.
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x8890a0, roughness: 0.5, metalness: 0.3 });
-    const PIVOT_Y = HIVE_RIM_HEIGHT - 4;
+    // Manual 9.6: a welded metal A-FRAME carries a pivot axis; two bi-stable
+    // CELLS tilt on it. The pivot is set so the tilted-up cell's opening lands at
+    // HIVE_RIM_HEIGHT, where the engine ballistics score a shot.
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x9aa3b2, roughness: 0.45, metalness: 0.55 });
+    const PIVOT_Y = HIVE_RIM_HEIGHT - 9.5;
     const apex = new THREE.Vector3(0, PIVOT_Y, 0);
     for (const leg of AFRAME_LEGS) {
       const base = new THREE.Vector3(wx(leg.x), 0, wz(leg.y));
       const mid = base.clone().lerp(apex, 0.5);
       const len = base.distanceTo(apex);
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, len, 8), legMat);
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, len, 10), legMat);
       cyl.position.copy(mid);
       cyl.quaternion.setFromUnitVectors(
         new THREE.Vector3(0, 1, 0),
@@ -157,38 +160,89 @@ export class Renderer3D {
       );
       this.scene.add(cyl);
     }
-    // crossbar
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(HIVES[1].x - HIVES[0].x + 6, 3, 4), legMat);
+    // pivot crossbar spanning the two hives
+    const bar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.4, 1.4, HIVES[1].x - HIVES[0].x + 10, 12),
+      legMat,
+    );
+    bar.rotation.z = Math.PI / 2;
     bar.position.set(0, PIVOT_Y, 0);
     this.scene.add(bar);
 
-    const nectarGeo = new THREE.SphereGeometry(1.8, 10, 8);
+    // Opening 20" x 14" (manual), cell 12" deep. Local cell frame: x = opening
+    // width, y = vertical depth (opening is the +y face), z = opening length.
+    const OW = CELL_OPEN_HALF_W * 2; // 20
+    const OL = CELL_OPEN_HALF_L * 2; // 14
+    const DEP = CELL_DEPTH; // 12
+    const PANEL = 0.4;
+    const nectarGeo = new THREE.SphereGeometry(1.8, 12, 10);
+
     HIVES.forEach((h, i) => {
       const allianceColor = i === 0 ? 0xef6f6c : 0x5296ff;
       const nectarMat = new THREE.MeshStandardMaterial({ color: allianceColor, roughness: 0.5 });
+      // Clear polycarbonate: a faint cool tint, mostly transparent, lit on both
+      // faces so you can see the elements resting inside the bin.
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0xcfe0ef,
+        roughness: 0.08,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.2,
+        side: THREE.DoubleSide,
+      });
+      // Thin metal frame edging the clear bin (alliance-tinted anodized look).
+      const edgeMat = new THREE.MeshStandardMaterial({
+        color: allianceColor,
+        roughness: 0.35,
+        metalness: 0.6,
+      });
       const g = new THREE.Group();
       g.position.set(wx(h.x), PIVOT_Y, 0);
       const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
-      // two cells offset along z (field y)
+
       for (const sgn of [-1, 1]) {
         const cell = new THREE.Group();
-        const frame = new THREE.Mesh(
-          new THREE.BoxGeometry(20, 14, 12),
-          new THREE.MeshStandardMaterial({ color: allianceColor, roughness: 0.5, transparent: true, opacity: 0.55 }),
+
+        // Clear bin: closed floor + four clear walls, open top (the scoring face).
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(OW, PANEL, OL), glassMat);
+        floor.position.y = -DEP / 2;
+        const wallPX = new THREE.Mesh(new THREE.BoxGeometry(PANEL, DEP, OL), glassMat);
+        wallPX.position.set(OW / 2, 0, 0);
+        const wallNX = new THREE.Mesh(new THREE.BoxGeometry(PANEL, DEP, OL), glassMat);
+        wallNX.position.set(-OW / 2, 0, 0);
+        const wallPZ = new THREE.Mesh(new THREE.BoxGeometry(OW, DEP, PANEL), glassMat);
+        wallPZ.position.set(0, 0, OL / 2);
+        const wallNZ = new THREE.Mesh(new THREE.BoxGeometry(OW, DEP, PANEL), glassMat);
+        wallNZ.position.set(0, 0, -OL / 2);
+        cell.add(floor, wallPX, wallNX, wallPZ, wallNZ);
+
+        // Metal rim around the opening (four edge bars) for definition.
+        const rimLX = new THREE.Mesh(new THREE.BoxGeometry(OW + 1, 1, 1), edgeMat);
+        rimLX.position.set(0, DEP / 2, OL / 2);
+        const rimLX2 = rimLX.clone();
+        rimLX2.position.set(0, DEP / 2, -OL / 2);
+        const rimLZ = new THREE.Mesh(new THREE.BoxGeometry(1, 1, OL + 1), edgeMat);
+        rimLZ.position.set(OW / 2, DEP / 2, 0);
+        const rimLZ2 = rimLZ.clone();
+        rimLZ2.position.set(-OW / 2, DEP / 2, 0);
+        cell.add(rimLX, rimLX2, rimLZ, rimLZ2);
+
+        // AprilTag plate on the underside of the bin floor (manual: tags under
+        // each cell), a dark square the vision target would sit on.
+        const tag = new THREE.Mesh(
+          new THREE.BoxGeometry(6, 0.3, 6),
+          new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.9 }),
         );
-        const inner = new THREE.Mesh(
-          new THREE.BoxGeometry(16, 13, 9),
-          new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.6 }),
-        );
-        inner.position.y = 0.5;
-        cell.add(frame, inner);
-        // a pool of content spheres resting in the cell floor
+        tag.position.y = -DEP / 2 - 0.3;
+        cell.add(tag);
+
+        // Up to TIP_THRESHOLD elements resting on the bin floor, in a grid.
         const dots: THREE.Mesh[] = [];
-        for (let k = 0; k < 7; k++) {
+        for (let k = 0; k < 6; k++) {
           const d = new THREE.Mesh(nectarGeo, nectarMat.clone());
           const col = (k % 3) - 1;
-          const row = Math.floor(k / 3) - 1;
-          d.position.set(col * 4.5, -5, row * 3);
+          const row = (k < 3 ? 0 : 1) - 0.5;
+          d.position.set(col * 5.5, -DEP / 2 + 2, row * 4.5);
           d.visible = false;
           cell.add(d);
           dots.push(d);
@@ -332,18 +386,25 @@ export class Renderer3D {
       } else {
         g.rotation.x = lerp(g.rotation.x, base, 0.2);
       }
-      // show the elements in the up cell (cellNeg is up when flip === 0)
-      const contents = s.hiveCell[i];
+      // show the elements in BOTH cells (cellNeg is up when flip === 0). The
+      // down cell keeps its staged NECTAR, visible resting in the lower cell.
+      const up = s.hiveCell[i];
+      const down = s.hiveDownCell[i];
       const upDots = s.hiveFlip[i] === 0 ? this.hiveContent[i].neg : this.hiveContent[i].pos;
       const downDots = s.hiveFlip[i] === 0 ? this.hiveContent[i].pos : this.hiveContent[i].neg;
       const alliance = i === 0 ? 0xef6f6c : 0x5296ff;
       upDots.forEach((d, k) => {
-        d.visible = k < contents.length;
+        d.visible = k < up.length;
         if (d.visible) {
-          (d.material as THREE.MeshStandardMaterial).color.set(contents[k] === "pollen" ? 0xf2d04b : alliance);
+          (d.material as THREE.MeshStandardMaterial).color.set(up[k] === "pollen" ? 0xf2d04b : alliance);
         }
       });
-      downDots.forEach((d) => (d.visible = false));
+      downDots.forEach((d, k) => {
+        d.visible = k < down.length;
+        if (d.visible) {
+          (d.material as THREE.MeshStandardMaterial).color.set(down[k] === "pollen" ? 0xf2d04b : alliance);
+        }
+      });
     });
 
     // flower base pollen: show as many as remain uncollected

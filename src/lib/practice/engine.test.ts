@@ -175,16 +175,18 @@ describe("step: shooting the hive scores cells and tips", () => {
     const g = createGame(testBot);
     g.phase = "teleop";
     g.time = 40;
-    // Position just below hive 0, facing up at it.
-    g.robot.x = HIVES[0].x;
-    g.robot.y = HIVES[0].y + 14;
-    g.robot.heading = -Math.PI / 2;
+    // An undershooter must lob from a realistic distance (a point-blank shot
+    // can't arc down into the raised cell), so stand off ~36" and face the hive.
+    g.robot.x = HIVES[0].x - 36;
+    g.robot.y = HIVES[0].y - 9.4; // lined up with the up cell
+    g.robot.heading = 0; // facing +x, toward the hive
     g.held = Array(10).fill("pollen");
 
-    // Feed one lob at a time (see the turret test for why).
-    const HOLD: Input = { ...SHOOT, shoot: false };
+    // Aim at the hive (+x) and feed one lob at a time (see the turret test for why).
+    const AIM: Input = { fwd: 0, strafe: 0, turn: 0, aimHeading: 0, shoot: true, deposit: false };
+    const HOLD: Input = { ...AIM, shoot: false };
     for (let n = 0; n < 10 && g.held.length > 0; n++) {
-      step(g, SHOOT, 0.02);
+      step(g, AIM, 0.02);
       for (let i = 0; i < 200 && g.projectiles.length > 0; i++) step(g, HOLD, 0.02);
     }
 

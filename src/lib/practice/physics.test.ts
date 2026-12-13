@@ -45,14 +45,15 @@ describe("piece physics", () => {
     g.robot.x = 20;
     g.robot.y = 20;
     g.pieces = [];
-    // fill the own cell to the tip threshold by launching from point blank
+    // fill the own cell to the tip threshold by lobbing from a realistic
+    // standoff (a point-blank shot can't arc down into the raised cell)
     const c = HIVES[0];
-    g.robot.x = c.x;
-    g.robot.y = c.y + 12;
-    g.robot.heading = -Math.PI / 2;
+    g.robot.x = c.x - 36;
+    g.robot.y = c.y - 9.4; // lined up with the up cell
+    g.robot.heading = 0; // facing +x, toward the hive
     g.held = Array(10).fill("pollen");
-    const SHOOT: Input = { ...NOOP, aimHeading: -Math.PI / 2, shoot: true };
-    const HOLD: Input = { ...NOOP, aimHeading: -Math.PI / 2, shoot: false };
+    const SHOOT: Input = { ...NOOP, aimHeading: 0, shoot: true };
+    const HOLD: Input = { ...NOOP, aimHeading: 0, shoot: false };
     let sawAirborne = false;
     // Feed one lob at a time until a tip happens (a 65-degree shot has a real
     // flight time, so let each land before firing the next).

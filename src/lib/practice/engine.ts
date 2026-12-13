@@ -26,6 +26,9 @@ import {
   AFRAME_LEGS,
   upCell,
   HIVE_RIM_HEIGHT,
+  CELL_OPEN_HALF_W,
+  CELL_OPEN_HALF_L,
+  CELL_DEPTH,
   MUZZLE_HEIGHT,
   FLOWER_START_POLLEN,
   GARDEN_START_POLLEN,
@@ -189,6 +192,10 @@ export interface GameState {
   projectiles: Projectile[];
   /** Contents of each HIVE's up-facing CELL (kinds), staged with 3 NECTAR. */
   hiveCell: PieceKind[][];
+  /** Contents of each HIVE's DOWN-facing CELL. Staged with 3 NECTAR at the start
+   * and rotated up (keeping its elements) the next time the hive tips, so a
+   * second tip only needs 3 more elements, not a full 6. */
+  hiveDownCell: PieceKind[][];
   /** Which bi-stable state each hive is tilted to (0/1), toggles on every TIP. */
   hiveFlip: number[];
   /** Tip animation timer per hive (counts down). */
@@ -231,6 +238,7 @@ export function createGame(bot: BotSpec, autoPlan: AutoPlan = "two-tip"): GameSt
     projectiles: [],
     // 3 NECTAR staged in each up CELL (Fig 10-2).
     hiveCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
+    hiveDownCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
     hiveFlip: HIVES.map(() => 0),
     hiveAnim: HIVES.map(() => 0),
     flowerStore: FLOWERS.map(() => ({ pollen: 0, nectar: 0 })),
@@ -697,12 +705,14 @@ function landInCell(s: GameState, kind: PieceKind): void {
   s.justScored = true;
   const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
   if (cell.length >= TIP_THRESHOLD) {
-    // TIP: the hive pivots (+20). The contents leave the (now downward) cell and
-    // spill onto the field; the new up cell starts empty.
+    // TIP: the hive pivots (+20). The up cell's contents spill onto the field,
+    // and the OTHER (down) cell rotates up KEEPING its staged elements, so a
+    // second tip only needs to top that cell back up to the threshold.
     if (s.phase === "auto") s.score.autoTips += 1;
     else s.score.teleopTips += 1;
     spill(s, c.x, c.y, cell);
-    s.hiveCell[OWN_HIVE] = [];
+    s.hiveCell[OWN_HIVE] = s.hiveDownCell[OWN_HIVE]; // the staged cell rotates up
+    s.hiveDownCell[OWN_HIVE] = []; // the spilled cell is now empty and facing down
     s.hiveFlip[OWN_HIVE] ^= 1;
     s.hiveAnim[OWN_HIVE] = TIP_ANIM;
     addFlash(s, c.x, c.y - 6, "HIVE TIP +20", "#2dd4bf");
@@ -713,6 +723,45 @@ function landInCell(s: GameState, kind: PieceKind): void {
   }
   // Count of elements in the own up CELL. Assessed for points at the buzzer.
   s.score.cellsRemaining = s.hiveCell[OWN_HIVE].length;
+}
+
+/**
+ * A shot that reaches a HIVE but is not dropping through the up CELL's opening
+ * strikes the structure. Reflect it off the up-cell box (walls / closed top)
+ * and push it clear, so a side hit bounces away instead of scoring. Returns
+ * true if the projectile struck the structure this step.
+ */
+function bounceOffHive(p: Projectile, cx: number, cy: number): boolean {
+  const halfW = CELL_OPEN_HALF_W + 1; // outer wall sits just beyond the opening
+  const halfL = CELL_OPEN_HALF_L + 2;
+  // A proper lob clears the rim and drops through the opening; only a ball that
+  // arrives BELOW the rim lip is striking a wall, so the collidable top sits a
+  // couple inches under the rim. Higher balls pass over and are scored (or sail
+  // past) by the opening test.
+  const top = HIVE_RIM_HEIGHT - 2;
+  const bot = HIVE_RIM_HEIGHT - CELL_DEPTH - 4;
+  const dx = p.x - cx;
+  const dy = p.y - cy;
+  if (Math.abs(dx) > halfW || Math.abs(dy) > halfL || p.z > top || p.z < bot) return false;
+  // Inside the cell box but not through the opening: reflect on the axis of
+  // least penetration (standard AABB resolution) and damp with restitution.
+  const E = 0.42;
+  const penX = halfW - Math.abs(dx);
+  const penY = halfL - Math.abs(dy);
+  const penTop = top - p.z;
+  if (penTop <= penX && penTop <= penY) {
+    p.z = top; // struck the rim / closed top from above
+    p.vz = Math.abs(p.vz) * E;
+  } else if (penX <= penY) {
+    p.x = cx + Math.sign(dx || 1) * halfW; // struck a side wall (x)
+    p.vx = Math.abs(p.vx) * E * Math.sign(dx || 1);
+    p.vz *= 0.85;
+  } else {
+    p.y = cy + Math.sign(dy || 1) * halfL; // struck a side wall (y)
+    p.vy = Math.abs(p.vy) * E * Math.sign(dy || 1);
+    p.vz *= 0.85;
+  }
+  return true;
 }
 
 /** Advance the simulation by dt seconds under the given input. */
@@ -973,13 +1022,27 @@ export function step(s: GameState, input: Input, dt: number): void {
     p.y += p.vy * dt;
     p.z += p.vz * dt;
     p.vz -= GRAVITY * dt;
-    // Only the OWN up cell scores, and only when the ball is descending through
-    // the cell opening (not while still climbing past it).
+    // The OWN up cell scores only when the ball is DESCENDING through the
+    // rectangular opening (20" x 14") near the rim height. A ball that reaches
+    // the cell but is outside that rectangle hits the walls/rim and bounces.
     const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-    const overCell = dist(p.x, p.y, c.x, c.y) <= c.r;
-    if (overCell && p.vz < 0 && p.z <= HIVE_RIM_HEIGHT + 2 && p.z >= HIVE_RIM_HEIGHT - 11) {
+    const inOpening =
+      Math.abs(p.x - c.x) <= CELL_OPEN_HALF_W && Math.abs(p.y - c.y) <= CELL_OPEN_HALF_L;
+    if (
+      inOpening &&
+      p.vz < 0 &&
+      p.z <= HIVE_RIM_HEIGHT + 2 &&
+      p.z >= HIVE_RIM_HEIGHT - CELL_DEPTH
+    ) {
       landInCell(s, p.kind);
       s.projectiles.splice(i, 1);
+      continue;
+    }
+    // Strike the OWN or BLUE hive structure (walls / rim / body) -> bounce off,
+    // no score. Checked after the opening test so a clean drop still counts.
+    const ownCell = c;
+    const blueCell = upCell(HIVES[1 - OWN_HIVE], s.hiveFlip[1 - OWN_HIVE]);
+    if (bounceOffHive(p, ownCell.x, ownCell.y) || bounceOffHive(p, blueCell.x, blueCell.y)) {
       continue;
     }
     if (p.z <= 0) {
@@ -1050,20 +1113,44 @@ export function autoController(s: GameState): Input {
 
   const parkX = LOADING_ZONE.x + LOADING_ZONE.w / 2;
   const parkY = LOADING_ZONE.y + LOADING_ZONE.h / 2;
-  const shootSpot = { x: hive.x - 30, y: hive.y };
+  // Shoot from a standoff on the alliance side of the hive, far enough that the
+  // 65-degree lob clears the rim and drops in. The muzzle sits ~a robot-radius
+  // toward the hive, so the standoff is measured to keep the MUZZLE comfortably
+  // past the lob's minimum range (otherwise the arc arrives still climbing).
+  const shootSpot = { x: hive.x - 36, y: hive.y };
+  const cap = s.bot.intake.capacity;
 
-  // How many TIPS this auto is going for before it parks.
+  // How many TIPS this auto is going for. This mirrors our real autos from the
+  // Meet 1/2 telemetry: leave the wall, run shoot-from-flower cycles into the
+  // hive, and PARK last. The conservative "one-tip" plan scores its guaranteed
+  // tip and tucks into the loading zone early (safe, repeatable); the aggressive
+  // "two-tip" plan keeps cycling pollen into the hive for the whole period and
+  // only parks in the final wind-down.
   const targetTips = s.autoPlan === "one-tip" ? 1 : 2;
   const tipsDone = s.score.autoTips;
 
-  // Park once the plan's tips are in the bank, or in the last 6s as a fallback
-  // (so a bot that can't reach its target still parks for the 5 points).
-  if (tipsDone >= targetTips || t >= AUTO_SECONDS - 6) {
+  // PARK: one-tip tucks away as soon as its tip is banked; both plans always
+  // park at the end (the engine assesses AUTO PARK at the buzzer). The wind-down
+  // is based on how long it would take to drive back to the zone from here, plus
+  // a buffer, so a bot cycling far out still gets home in time.
+  // Use ~half of top speed as the effective pace to allow for acceleration,
+  // deceleration, and steering around the hive/flowers on the way home.
+  const returnTime = dist(r.x, r.y, parkX, parkY) / Math.max(1, s.bot.drive.maxSpeed * 0.5) + 2;
+  const windDown = t >= AUTO_SECONDS - returnTime;
+  const safeEarlyPark = s.autoPlan === "one-tip" && tipsDone >= targetTips;
+  if (windDown || safeEarlyPark) {
     if (dist(r.x, r.y, parkX, parkY) > 3) return { ...NO_INPUT, ...driveTo(parkX, parkY) };
     return NO_INPUT;
   }
 
-  // No shooter: leave the wall, then idle until the park phase.
+  // LEAVE first: drive clear of the launch line so the 3-point LEAVE is banked
+  // before anything else (the real auto always leaves the wall first), then the
+  // shoot/refill cycle can settle back at its standoff.
+  if (!s.leaveLogged) {
+    return { ...NO_INPUT, ...driveTo(START_X + LEAVE_CLEAR + 10, START_Y) };
+  }
+
+  // No shooter: leave the wall, then hold near the shoot spot until park.
   if (!canShoot) {
     if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 6) {
       return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y) };
@@ -1071,18 +1158,8 @@ export function autoController(s: GameState): Input {
     return NO_INPUT;
   }
 
-  // Have ammo: get within range and shoot the hive (the turret auto-aims).
-  if (s.held.length > 0) {
-    if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 7) {
-      return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y), aimHeading: shootHeading };
-    }
-    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
-  }
-
-  // Out of ammo: drive to the nearest FLOWER and let the proboscis refill POLLEN
-  // (step() extracts when the robot is up against a flower), then resume shooting.
-  // This keeps the robot busy for the whole AUTO instead of sitting idle.
-  let fi = 0;
+  // Nearest FLOWER that still has POLLEN to extract.
+  let fi = -1;
   let fbest = Infinity;
   for (let i = 0; i < FLOWERS.length; i++) {
     if (s.flowerPollen[i] <= 0) continue;
@@ -1092,6 +1169,33 @@ export function autoController(s: GameState): Input {
       fi = i;
     }
   }
-  if (fbest === Infinity) return NO_INPUT; // no pollen left anywhere
-  return { ...NO_INPUT, ...driveTo(FLOWERS[fi].x, FLOWERS[fi].y) };
+  const atFlower = fi >= 0 && fbest <= FLOWERS[fi].r + botRadius(s.bot) + 2;
+  const full = s.held.length >= cap;
+
+  // Top up fully at a flower before heading back (an "eat from flower" burst,
+  // like the telemetry), rather than ferrying one ball at a time. Keep eating
+  // while parked up against the flower until full or it runs dry.
+  const refilling = !full && fi >= 0 && (s.held.length === 0 || atFlower);
+
+  if (s.held.length > 0 && !refilling) {
+    // Have ammo and not topping up: get to the shoot spot and fire (turret auto-aims).
+    if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 7) {
+      return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y), aimHeading: shootHeading };
+    }
+    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
+  }
+
+  if (fi >= 0) {
+    // Drive to (and sit against) the flower so the proboscis extracts POLLEN.
+    return { ...NO_INPUT, ...driveTo(FLOWERS[fi].x, FLOWERS[fi].y) };
+  }
+
+  // No pollen left to collect: shoot whatever is held, else hold position.
+  if (s.held.length > 0) {
+    if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 7) {
+      return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y), aimHeading: shootHeading };
+    }
+    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
+  }
+  return NO_INPUT;
 }

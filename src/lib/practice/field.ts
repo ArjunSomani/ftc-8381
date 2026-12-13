@@ -28,8 +28,10 @@ export interface Rect {
 
 /**
  * The two HIVES (red + blue), 25.5" center-to-center, in the field center. Each
- * has two CELLS 18.84" apart along the y axis; the up-facing one is the target
- * (see upCell). r is the cell's floor footprint (opening ~20" x 14").
+ * has two CELLS 18.8" apart along the y axis (manual 9.6.2); the up-facing one
+ * is the target (see upCell). r is a rough footprint radius used for rolling-
+ * piece deflection; the scoring OPENING is the rectangle defined below, not this
+ * circle.
  *
  * HIVES[0] is the RED hive (the player's own, since the sim is the red driver);
  * HIVES[1] is the blue (opponent) hive, shown for realism but not scored.
@@ -39,15 +41,32 @@ export const HIVES: Circle[] = [
   { x: 72 + 12.75, y: 72, r: 9 }, // blue hive (opponent)
 ];
 export const OWN_HIVE = 0; // the red driver scores their own hive only
-export const HIVE_CELL_OFFSET = 9.4; // half of 18.84"
+export const HIVE_CELL_OFFSET = 9.4; // half of 18.8" (manual 9.6.2)
 
 /**
- * Height of the up-facing CELL opening above the floor, inches. The hive is an
- * A-frame: the raised cell sits well off the floor, so a shot has to arc up and
- * drop into it. A launcher firing flat can't score; it must lob. Used by the
+ * HIVE Structure dimensions, straight from the Competition Manual (Section 9.6):
+ *   - Frame 49.46" wide x 38.95" deep at the base.
+ *   - Pivot axis 43.95" above the TILES.
+ *   - Each CELL opening is ~20" wide x 14" tall x 12" deep.
+ * The CELL opening half-extents below are for the up-facing cell's mouth, which
+ * lies in a horizontal plane (20" along the hive's x, 14" along y). A shot only
+ * scores by dropping through this rectangle; anything that strikes the cell
+ * walls or body bounces off (see the engine's projectile step).
+ */
+export const FRAME_WIDTH = 49.46;
+export const FRAME_DEPTH = 38.95;
+export const HIVE_PIVOT_HEIGHT = 43.95;
+export const CELL_OPEN_HALF_W = 10; // 20" opening width (along x)
+export const CELL_OPEN_HALF_L = 7; // 14" opening length (along y, cell-offset axis)
+export const CELL_DEPTH = 12; // how deep the cell box is below its opening
+
+/**
+ * Height of the up-facing CELL opening above the floor, inches. The cell sits
+ * below the 43.95" pivot and well off the floor, so a shot must arc up and drop
+ * in through the opening; a launcher firing flat cannot score. Used by the
  * ballistics in the engine and by the 3D render for cell height.
  */
-export const HIVE_RIM_HEIGHT = 26;
+export const HIVE_RIM_HEIGHT = 34;
 
 /** Height of a shooter's muzzle above the floor, inches (where a shot starts). */
 export const MUZZLE_HEIGHT = 10;
