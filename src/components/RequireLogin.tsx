@@ -11,19 +11,19 @@ import LoginForm from "./LoginForm";
 export default function RequireLogin({
   children,
   title = "Team members only",
-  blurb = "Log in with your name and the team password to view this.",
+  blurb = "Enter the team password to view this.",
 }: {
   children: ReactNode;
   title?: string;
   blurb?: string;
 }) {
-  const { name, ready } = useAuth();
+  const { authed, ready } = useAuth();
 
   if (!ready) {
     return <div className="py-10 text-center text-sm text-[var(--text-faint)]">Loading…</div>;
   }
 
-  if (!name) {
+  if (!authed) {
     return (
       <Card className="mx-auto max-w-sm">
         <SectionTitle>{title}</SectionTitle>

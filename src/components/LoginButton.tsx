@@ -5,7 +5,7 @@ import { useAuth } from "./AuthProvider";
 import LoginForm from "./LoginForm";
 
 export default function LoginButton() {
-  const { name, ready, logout } = useAuth();
+  const { authed, ready, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -20,20 +20,15 @@ export default function LoginButton() {
 
   if (!ready) return null;
 
-  if (name) {
+  if (authed) {
     return (
-      <div className="flex items-center gap-2">
-        <span className="hidden text-xs text-[var(--text-dim)] sm:inline">
-          Hi, <strong className="text-[var(--text)]">{name}</strong>
-        </span>
-        <button
-          onClick={logout}
-          className="rounded-md border px-2.5 py-1.5 text-sm"
-          style={{ background: "var(--bg-elev)" }}
-        >
-          Log out
-        </button>
-      </div>
+      <button
+        onClick={logout}
+        className="rounded-md border px-2.5 py-1.5 text-sm"
+        style={{ background: "var(--bg-elev)" }}
+      >
+        Log out
+      </button>
     );
   }
 

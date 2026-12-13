@@ -11,7 +11,7 @@ export interface TabSection {
 /**
  * Tabbed container. All panels are rendered (so server-fetched content is in the
  * HTML and there is no layout shift); inactive ones are hidden. The active tab
- * syncs with the URL hash so sections can be deep-linked (e.g. /playbook#awards),
+ * syncs with the URL hash so sections can be deep-linked (e.g. /scoring#awards),
  * but the first render always matches the server (first tab) to avoid a
  * hydration mismatch, then adjusts to the hash after mount.
  */

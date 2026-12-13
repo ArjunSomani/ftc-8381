@@ -18,7 +18,7 @@ import {
 } from "@/lib/awards";
 
 export const revalidate = 3600;
-export const metadata = { title: "Playbook" };
+export const metadata = { title: "Scoring" };
 
 /** Is this event one of the "entry-level" events that count for advancement? */
 function classifyEvent(type: string | null | undefined): { entryLevel: boolean; label: string } {
@@ -34,7 +34,7 @@ function classifyEvent(type: string | null | undefined): { entryLevel: boolean; 
 const ESTIMATED_CUTOFF = 18;
 const AWARD_ORDER: AwardCategory[] = ["Inspire", "MCI", "Team Attributes", "Think", "Standalone"];
 
-export default async function PlaybookPage() {
+export default async function ScoringPage() {
   const events = await getOurEvents();
   const metas = await Promise.all((events ?? []).map((e) => getEventMeta(e.eventCode)));
   const members = await getLeagueMembers();
@@ -290,7 +290,7 @@ export default async function PlaybookPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Playbook"
+        title="Scoring"
         subtitle={`Scoring, judged awards and advancement for ${SEASON_PRESENTER}`}
       />
       <SectionTabs

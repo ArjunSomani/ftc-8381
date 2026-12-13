@@ -26,7 +26,7 @@ export default async function TelemetryPage({
         below, or drop in a CSV to review it on this device only). Hover any graph for a linked cursor, drag
         to pan, scroll to zoom, and click to lock a moment across every panel and the field path.
       </Callout>
-      <RequireLogin blurb="Robot telemetry is team-only. Log in with your name and the team password.">
+      <RequireLogin blurb="Robot telemetry is team-only. Enter the team password.">
         <TelemetryAnalyzer
           initialEventCode={hasPreselect ? initialEventCode : undefined}
           initialMatchId={hasPreselect ? initialMatchId : undefined}

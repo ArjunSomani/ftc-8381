@@ -29,7 +29,6 @@ import {
   type ScoutContext,
 } from "@/lib/scouting/store";
 import { pickScore, summarizeAll } from "@/lib/scouting/aggregate";
-import { useAuth } from "@/components/AuthProvider";
 import { LEAGUE_NAME } from "@/lib/constants";
 
 type Tab = "match" | "pit" | "teams" | "picklist";
@@ -46,8 +45,24 @@ export default function ScoutingApp({
   teams: ScoutTeam[];
   norcalTeams: ScoutTeam[];
 }) {
-  const { name } = useAuth();
-  const scout = name ?? "";
+  // Who is recording (tags each entry). Optional, remembered on this device, and
+  // independent of login (login is just the team password now).
+  const [scout, setScout] = useState("");
+  useEffect(() => {
+    try {
+      setScout(localStorage.getItem("ftc8381.scout") ?? "");
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+  const updateScout = useCallback((v: string) => {
+    setScout(v);
+    try {
+      localStorage.setItem("ftc8381.scout", v);
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
   const [ctx, setCtx] = useState<ScoutContext>("league");
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<ScoutingData>({ matches: [], pits: [], picklist: [] });
@@ -152,7 +167,13 @@ export default function ScoutingApp({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-[var(--text-faint)]">Scouting as</span>
-            <span className="font-semibold text-[var(--text)]">{scout}</span>
+            <input
+              value={scout}
+              onChange={(e) => updateScout(e.target.value)}
+              placeholder="your name (optional)"
+              className="w-40 rounded-md border bg-[var(--bg)] px-2 py-1 text-sm"
+              aria-label="Scout name"
+            />
             <span className="text-[11px]" style={{ color: remote ? "var(--accent)" : "var(--text-faint)" }}>
               {busy ? "saving…" : loading ? "syncing…" : remote ? "● shared" : "● this device"}
             </span>

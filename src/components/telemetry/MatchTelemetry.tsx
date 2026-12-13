@@ -39,7 +39,7 @@ export default function MatchTelemetry({
         8381 telemetry · team only
       </SectionTitle>
       {open ? (
-        <RequireLogin blurb="Robot telemetry is team-only. Log in with your name and the team password.">
+        <RequireLogin blurb="Robot telemetry is team-only. Enter the team password.">
           <TelemetryAnalyzer fixedEventCode={eventCode} fixedMatchId={matchId} />
         </RequireLogin>
       ) : (

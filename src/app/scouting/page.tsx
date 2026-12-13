@@ -38,7 +38,7 @@ export default async function ScoutingPage() {
         Enter the team password once to start, and use Export CSV any time you want a spreadsheet
         copy or backup.
       </Callout>
-      <RequireLogin blurb="Scouting is team-only. Log in with your name and the team password.">
+      <RequireLogin blurb="Scouting is team-only. Enter the team password.">
         <ScoutingApp teams={teams} norcalTeams={norcalTeams} />
       </RequireLogin>
     </div>
