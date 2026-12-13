@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import ThemeToggle from "./ThemeToggle";
+import LoginButton from "./LoginButton";
 import { TEAM_NUMBER } from "@/lib/constants";
 
 const LINKS: { href: string; label: string }[] = [
@@ -71,6 +72,7 @@ export default function Nav() {
         </nav>
 
         <div className="flex items-center gap-2">
+          <LoginButton />
           <ThemeToggle />
           <button
             className="rounded-md border px-2.5 py-1.5 text-sm lg:hidden"

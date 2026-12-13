@@ -8,8 +8,14 @@ import { freshness } from "@/lib/format";
  * accurate without caching a stale string in the server render.
  */
 export default function Freshness({ at, live = false }: { at: number; live?: boolean }) {
+  // The page is ISR-cached, so `at` and any string we compute at render time are
+  // baked into HTML that a client may load minutes later. Computing the relative
+  // time during SSR / the first client render would therefore mismatch and throw
+  // a hydration error, so we only show it after mount (where it is also kept live).
+  const [mounted, setMounted] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => {
+    setMounted(true);
     const id = setInterval(() => tick((t) => t + 1), 30_000);
     return () => clearInterval(id);
   }, []);
@@ -20,7 +26,7 @@ export default function Freshness({ at, live = false }: { at: number; live?: boo
         className={`h-1.5 w-1.5 rounded-full ${live ? "live-dot" : ""}`}
         style={{ background: live ? "var(--good)" : "var(--text-faint)" }}
       />
-      updated {freshness(at)}
+      {mounted ? `updated ${freshness(at)}` : "updated"}
     </span>
   );
 }

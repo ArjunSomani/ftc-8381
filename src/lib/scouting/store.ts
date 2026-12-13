@@ -19,17 +19,7 @@ import { isRemote, sbSelect, sbInsert, sbUpsert, sbDelete } from "./supabase";
 export { isRemote } from "./supabase";
 
 const KEY = "ftc8381.scouting.v1";
-const SCOUT_KEY = "ftc8381.scouting.scout";
-const GATE_KEY = "ftc8381.scouting.unlocked";
 const PICK_KEY = "ftc8381.scouting.picklist";
-
-/**
- * Team password for the gate. This is a CLIENT-SIDE convenience (it ships in
- * the bundle, so it is not hard security); it keeps casual visitors out and
- * tags each entry with a scout name. The data itself is guarded by Supabase Row
- * Level Security. Change it here if you want a different team password.
- */
-export const TEAM_PASSWORD = "go8381";
 
 const uid = (): string =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -290,40 +280,6 @@ export async function persistPicklist(list: number[]): Promise<void> {
   savePicklist(list);
   if (!isRemote()) return;
   await sbUpsert<PicklistRow>("picklist", { id: 1, teams: list }, "id");
-}
-
-/* ----------------------------------------------------------- scout + gate */
-
-/** Remember the current scout's name so they do not retype it every entry. */
-export function loadScout(): string {
-  try {
-    return localStorage.getItem(SCOUT_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-export function saveScout(name: string): void {
-  try {
-    localStorage.setItem(SCOUT_KEY, name);
-  } catch {
-    /* ignore */
-  }
-}
-
-export function isUnlocked(): boolean {
-  try {
-    return localStorage.getItem(GATE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-export function setUnlocked(v: boolean): void {
-  try {
-    if (v) localStorage.setItem(GATE_KEY, "1");
-    else localStorage.removeItem(GATE_KEY);
-  } catch {
-    /* ignore */
-  }
 }
 
 /* --------------------------------------------------------------- CSV + sample */

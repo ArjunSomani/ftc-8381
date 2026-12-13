@@ -16,7 +16,6 @@ import {
   type Segment,
   type Alliance,
 } from "@/lib/telemetry/matches";
-import { isUnlocked, setUnlocked, TEAM_PASSWORD } from "@/lib/scouting/store";
 import TimeChart, { type SeriesSpec, type TimeView } from "./TimeChart";
 import FieldPath from "./FieldPath";
 import ActivityPanel from "./ActivityPanel";
@@ -34,58 +33,6 @@ interface PanelSpec {
 const MIN_WINDOW = 0.5;
 
 export default function TelemetryAnalyzer({ fixedMatchId }: { fixedMatchId?: number }) {
-  const [unlocked, setUnlockedState] = useState(false);
-  useEffect(() => setUnlockedState(isUnlocked()), []);
-
-  if (!unlocked) return <Gate onUnlock={() => setUnlockedState(true)} />;
-  return <Analyzer fixedMatchId={fixedMatchId} />;
-}
-
-function Gate({ onUnlock }: { onUnlock: () => void }) {
-  const [pass, setPass] = useState("");
-  const [err, setErr] = useState("");
-  return (
-    <Card className="mx-auto max-w-sm">
-      <SectionTitle>Team telemetry</SectionTitle>
-      <p className="mb-3 text-sm text-[var(--text-dim)]">
-        Robot telemetry is team-only. Enter the team password to open the analyzer.
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (pass.trim().toLowerCase() !== TEAM_PASSWORD) {
-            setErr("Wrong password.");
-            return;
-          }
-          setUnlocked(true);
-          onUnlock();
-        }}
-        className="space-y-2"
-      >
-        <input
-          type="password"
-          value={pass}
-          onChange={(e) => setPass(e.target.value)}
-          placeholder="Team password"
-          className="w-full rounded-md border bg-[var(--bg)] px-3 py-2 text-sm"
-        />
-        {err && <p className="text-xs text-[var(--bad,#ef6f6c)]">{err}</p>}
-        <button
-          type="submit"
-          className="w-full rounded-md px-3 py-2 text-sm font-semibold"
-          style={{ background: "var(--accent)", color: "var(--on-accent,#fff)" }}
-        >
-          Unlock
-        </button>
-      </form>
-      <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-        Same password as scouting. This gate runs in your browser; it keeps casual visitors out, not determined ones.
-      </p>
-    </Card>
-  );
-}
-
-function Analyzer({ fixedMatchId }: { fixedMatchId?: number }) {
   const matches = PRELOADED_MATCHES;
   const initialMatch = fixedMatchId != null ? matches.find((m) => m.matchId === fixedMatchId) ?? matches[0] : matches[0];
 

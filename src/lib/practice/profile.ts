@@ -46,8 +46,8 @@ export interface ProfileInputs {
  */
 export const DEFAULT_PROFILE: ProfileInputs = {
   name: "Team 8381",
-  footprintW: 16,
-  footprintL: 17,
+  footprintW: 16.2,
+  footprintL: 17.6,
   topSpeedFps: 5,
   timeToFullSpeed: 0.5,
   turn180Time: 0.8,
@@ -63,6 +63,28 @@ export const DEFAULT_PROFILE: ProfileInputs = {
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * We drive the real robot at 80% of its flat-out speed for control, so the
+ * practice bot is capped the same way. Change this if you run a different cap.
+ */
+export const SPEED_SCALE = 0.8;
+
+/**
+ * The canonical practice robot: team 8381's real machine. The sim is locked to
+ * this one bot (no roster, no builder), with the measured footprint and the
+ * 80% speed cap applied.
+ */
+export function buildTeamBot(sprite?: string): BotSpec {
+  const bot = buildProfileBot(DEFAULT_PROFILE, sprite);
+  return {
+    ...bot,
+    name: "Team 8381",
+    blurb: "Our robot: mecanum drive at 80% speed, auto-aiming under-shooter turret.",
+    drive: { ...bot.drive, maxSpeed: Math.round(bot.drive.maxSpeed * SPEED_SCALE) },
+    footprint: { w: 16.2, h: 17.6 },
+  };
+}
 
 /** Turn real measurements into a sim BotSpec. */
 export function buildProfileBot(p: ProfileInputs, sprite?: string): BotSpec {

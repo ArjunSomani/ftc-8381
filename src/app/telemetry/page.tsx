@@ -1,5 +1,6 @@
 import { PageHeader, Callout } from "@/components/ui";
 import TelemetryAnalyzer from "@/components/telemetry/TelemetryAnalyzer";
+import RequireLogin from "@/components/RequireLogin";
 
 export const metadata = { title: "Telemetry" };
 
@@ -15,7 +16,9 @@ export default function TelemetryPage() {
         drop in a CSV to review it on this device only). Hover any graph for a linked cursor, drag to pan,
         scroll to zoom, and click to lock a moment across every panel and the field path.
       </Callout>
-      <TelemetryAnalyzer />
+      <RequireLogin blurb="Robot telemetry is team-only. Log in with your name and the team password.">
+        <TelemetryAnalyzer />
+      </RequireLogin>
     </div>
   );
 }

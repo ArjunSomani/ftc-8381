@@ -2,6 +2,7 @@ import { getLeagueRankings } from "@/lib/first";
 import { getLeagueTeamStats } from "@/lib/loaders";
 import { PageHeader, Callout } from "@/components/ui";
 import ScoutingApp from "@/components/scouting/ScoutingApp";
+import RequireLogin from "@/components/RequireLogin";
 import type { ScoutTeam } from "@/lib/scouting/types";
 import { TEAM_NUMBER, LEAGUE_NAME } from "@/lib/constants";
 
@@ -31,7 +32,9 @@ export default async function ScoutingPage() {
         Enter the team password once to start, and use Export CSV any time you want a spreadsheet
         copy or backup.
       </Callout>
-      <ScoutingApp teams={teams} />
+      <RequireLogin blurb="Scouting is team-only. Log in with your name and the team password.">
+        <ScoutingApp teams={teams} />
+      </RequireLogin>
     </div>
   );
 }

@@ -18,26 +18,22 @@ import {
   deletePit,
   fetchData,
   isRemote,
-  isUnlocked,
   loadPicklist,
-  loadScout,
   persistPicklist,
   replaceAllLocal,
   sampleData,
-  saveScout,
-  setUnlocked,
-  TEAM_PASSWORD,
   toCsv,
   upsertPit,
 } from "@/lib/scouting/store";
 import { pickScore, summarizeAll } from "@/lib/scouting/aggregate";
+import { useAuth } from "@/components/AuthProvider";
 
 type Tab = "match" | "pit" | "teams" | "picklist";
 
 export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
+  const { name } = useAuth();
+  const scout = name ?? "";
   const [ready, setReady] = useState(false);
-  const [unlocked, setUnlockedState] = useState(false);
-  const [scout, setScout] = useState("");
   const [data, setData] = useState<ScoutingData>({ matches: [], pits: [], picklist: [] });
   const [tab, setTab] = useState<Tab>("match");
   const [loading, setLoading] = useState(false);
@@ -59,14 +55,12 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
     }
   }, []);
 
-  // Hydrate name + gate on mount (client only), then load data if already in.
+  // The page is gated by RequireLogin, so by here the user is logged in. Load
+  // the device-local picklist and the shared dataset on mount.
   useEffect(() => {
-    setScout(loadScout());
-    const open = isUnlocked();
-    setUnlockedState(open);
     setData((d) => ({ ...d, picklist: loadPicklist() }));
     setReady(true);
-    if (open) void refresh();
+    void refresh();
   }, [refresh]);
 
   // Run a mutation then re-pull so everyone's latest entries show.
@@ -105,36 +99,13 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
     return <Card>Loading scouting data…</Card>;
   }
 
-  if (!unlocked) {
-    return (
-      <Gate
-        remote={remote}
-        onUnlock={(name) => {
-          saveScout(name);
-          setScout(name);
-          setUnlocked(true);
-          setUnlockedState(true);
-          void refresh();
-        }}
-      />
-    );
-  }
-
   return (
     <div className="space-y-4">
       <Card elevated={false}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-[var(--text-faint)]">Scouting as</span>
-            <input
-              value={scout}
-              onChange={(e) => {
-                setScout(e.target.value);
-                saveScout(e.target.value);
-              }}
-              placeholder="your name"
-              className="w-32 rounded-md border bg-[var(--bg)] px-2 py-1 text-sm"
-            />
+            <span className="font-semibold text-[var(--text)]">{scout}</span>
             <span className="text-[11px]" style={{ color: remote ? "var(--accent)" : "var(--text-faint)" }}>
               {busy ? "saving…" : loading ? "syncing…" : remote ? "● shared" : "● this device"}
             </span>
@@ -171,15 +142,6 @@ export default function ScoutingApp({ teams }: { teams: ScoutTeam[] }) {
               className="btn-sm text-[var(--bad,#ef6f6c)]"
             >
               Clear
-            </button>
-            <button
-              onClick={() => {
-                setUnlocked(false);
-                setUnlockedState(false);
-              }}
-              className="btn-sm"
-            >
-              Lock
             </button>
           </div>
         </div>
@@ -263,66 +225,8 @@ function summaryCount(matches: MatchEntry[]): number {
 }
 
 // ---------------------------------------------------------------------------
-// Gate
-
-function Gate({ onUnlock, remote }: { onUnlock: (name: string) => void; remote: boolean }) {
-  const [pass, setPass] = useState("");
-  const [name, setName] = useState("");
-  const [err, setErr] = useState("");
-  return (
-    <Card className="mx-auto max-w-sm">
-      <SectionTitle>Team scouting</SectionTitle>
-      <p className="mb-3 text-sm text-[var(--text-dim)]">
-        Enter the team password and your name to start scouting.
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (pass.trim().toLowerCase() !== TEAM_PASSWORD) {
-            setErr("Wrong password.");
-            return;
-          }
-          if (!name.trim()) {
-            setErr("Enter your name so entries are attributed.");
-            return;
-          }
-          onUnlock(name.trim());
-        }}
-        className="space-y-2"
-      >
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
-          className="w-full rounded-md border bg-[var(--bg)] px-3 py-2 text-sm"
-        />
-        <input
-          type="password"
-          value={pass}
-          onChange={(e) => setPass(e.target.value)}
-          placeholder="Team password"
-          className="w-full rounded-md border bg-[var(--bg)] px-3 py-2 text-sm"
-        />
-        {err && <p className="text-xs text-[var(--bad,#ef6f6c)]">{err}</p>}
-        <button
-          type="submit"
-          className="w-full rounded-md px-3 py-2 text-sm font-semibold"
-          style={{ background: "var(--accent)", color: "var(--on-accent,#fff)" }}
-        >
-          Start scouting
-        </button>
-      </form>
-      <p className="mt-3 text-[11px] text-[var(--text-faint)]">
-        {remote
-          ? "Entries are shared with your whole team. The password keeps casual visitors out and tags each entry with your name."
-          : "This gate runs in your browser and data stays on this device. Connect the Supabase backend to pool every scout's entries."}
-      </p>
-    </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Shared form controls
+
 
 function TeamSelect({
   teams,

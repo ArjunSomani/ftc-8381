@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import Nav from "@/components/Nav";
+import AuthProvider from "@/components/AuthProvider";
 import { TEAM_NUMBER, LEAGUE_NAME, SEASON_LABEL, LOCATION } from "@/lib/constants";
 import { Analytics } from '@vercel/analytics/next';
 
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body style={{ fontFamily: "var(--font-sans)" }}>
+        <AuthProvider>
         <Nav />
         <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">{children}</main>
         <footer className="mx-auto max-w-6xl px-4 py-8 text-xs text-[var(--text-faint)]">
@@ -64,6 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </footer>
         <Analytics />
+        </AuthProvider>
       </body>
     </html>
   );

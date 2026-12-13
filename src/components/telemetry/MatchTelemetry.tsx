@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Card, SectionTitle } from "@/components/ui";
+import RequireLogin from "@/components/RequireLogin";
 import TelemetryAnalyzer from "./TelemetryAnalyzer";
 
 // Shown on a match detail page only for matches that have preloaded telemetry.
@@ -23,7 +24,9 @@ export default function MatchTelemetry({ matchId }: { matchId: number }) {
         8381 telemetry · team only
       </SectionTitle>
       {open ? (
-        <TelemetryAnalyzer fixedMatchId={matchId} />
+        <RequireLogin blurb="Robot telemetry is team-only. Log in with your name and the team password.">
+          <TelemetryAnalyzer fixedMatchId={matchId} />
+        </RequireLogin>
       ) : (
         <p className="text-sm text-[var(--text-dim)]">
           This match has 8381&apos;s logged robot telemetry (pose, turret aim, shooter, intake, field path).
