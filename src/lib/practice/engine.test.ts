@@ -34,6 +34,12 @@ import {
   PIECE_MASS,
   MUZZLE_HEIGHT,
   cellMouth,
+  cellPose,
+  hiveRock,
+  CELL_OPEN_Z,
+  CELL_TILT_SIN,
+  CELL_TILT_COS,
+  HIVE_PIVOT_HEIGHT,
   insideMouth,
   CELL_OPEN_W,
   OWN_HIVE,
@@ -709,5 +715,66 @@ describe("the GARDENS are built to the manual", () => {
     g.pieces[taken].y = 100;
     step(g, NO_INPUT, 1 / 60);
     expect(g.score.garden).toBe(GARDEN_START_POLLEN - 1);
+  });
+});
+
+describe("the two CELLS of a HIVE are a mirrored pair, not a 180-degree pair", () => {
+  // The HIVE's own frame: [across the pivot axis, up, along the tip axis].
+  // Rocking the HIVE turns it about the across axis, which in three.js maps
+  // (up, tip) -> (u cos - t sin, u sin + t cos).
+  const rock = (v: readonly [number, number, number], a: number): [number, number, number] => [
+    v[0],
+    v[1] * Math.cos(a) - v[2] * Math.sin(a),
+    v[1] * Math.sin(a) + v[2] * Math.cos(a),
+  ];
+
+  for (const side of [1, -1]) {
+    it(`puts the up CELL's mouth where the physics aims, facing ${side > 0 ? "+y" : "-y"}`, () => {
+      // The CELL built with sgn = +1 is the up one at rest; the other comes up
+      // once the HIVE has rocked.
+      const pose = cellPose(side);
+      const a = hiveRock(side);
+      const o = rock(pose.o, a);
+      const t = rock(pose.t, a);
+      const n = rock(pose.n, a);
+      // Mouth centre: half the slope up from the bottom lip.
+      const cx = o[0] + (CELL_OPEN_SLOPE / 2) * t[0];
+      const up = o[1] + (CELL_OPEN_SLOPE / 2) * t[1];
+      const tip = o[2] + (CELL_OPEN_SLOPE / 2) * t[2];
+
+      expect(cx).toBeCloseTo(0, 6);
+      expect(up + HIVE_PIVOT_HEIGHT).toBeCloseTo(CELL_OPEN_Z, 4);
+      expect(tip).toBeCloseTo(side * CELL_OPEN_OFF, 4);
+      // Outward normal: 30 degrees above horizontal, pointing at the ALLIANCE
+      // whose half of the FIELD the mouth faces.
+      expect(n[1]).toBeCloseTo(CELL_TILT_COS, 4);
+      expect(n[2]).toBeCloseTo(side * CELL_TILT_SIN, 4);
+    });
+
+    it(`hangs the other CELL below the pivot, mouth down, facing ${side > 0 ? "-y" : "+y"}`, () => {
+      const pose = cellPose(-side);
+      const a = hiveRock(side);
+      const o = rock(pose.o, a);
+      const t = rock(pose.t, a);
+      const n = rock(pose.n, a);
+      const up = o[1] + (CELL_OPEN_SLOPE / 2) * t[1];
+      expect(up).toBeLessThan(0);
+      expect(n[1]).toBeCloseTo(-CELL_TILT_COS, 4);
+      expect(n[2]).toBeCloseTo(-side * CELL_TILT_SIN, 4);
+    });
+  }
+
+  it("keeps both CELL frames right-handed, so neither is built inside out", () => {
+    for (const sgn of [-1, 1]) {
+      const { n, t, x } = cellPose(sgn);
+      const cross: [number, number, number] = [
+        t[1] * n[2] - t[2] * n[1],
+        t[2] * n[0] - t[0] * n[2],
+        t[0] * n[1] - t[1] * n[0],
+      ];
+      expect(cross[0]).toBeCloseTo(x[0], 6);
+      expect(cross[1]).toBeCloseTo(x[1], 6);
+      expect(cross[2]).toBeCloseTo(x[2], 6);
+    }
   });
 });

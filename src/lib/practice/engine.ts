@@ -186,6 +186,12 @@ export interface Input {
   aimHeading: number | null;
   shoot: boolean;
   deposit: boolean;
+  /**
+   * Whether the front intake is live. Off while the shooter is being fed
+   * from a standing pose, so a loose element rolling past does not get
+   * scooped up mid-burst. Defaults to on.
+   */
+  intake?: boolean;
 }
 
 export const NO_INPUT: Input = {
@@ -644,7 +650,7 @@ function collidePieces(s: GameState): void {
  * and collects them; every other side knocks a piece away, transferring the
  * robot's speed along the contact normal so a hard bump sends it flying.
  */
-function robotPieces(s: GameState, dt: number): void {
+function robotPieces(s: GameState, dt: number, intakeLive: boolean): void {
   const r = s.robot;
   const rad = botRadius(s.bot);
   const cap = s.bot.intake.capacity;
@@ -663,7 +669,7 @@ function robotPieces(s: GameState, dt: number): void {
     while (ang > Math.PI) ang -= 2 * Math.PI;
     while (ang < -Math.PI) ang += 2 * Math.PI;
     const inFront = Math.abs(ang) < INTAKE_CONE;
-    const canTake = inFront && s.held.length < cap;
+    const canTake = inFront && s.held.length < cap && intakeLive;
 
     // Front-cone suction: draw a nearby piece toward the intake mouth so the
     // intake is forgiving, like real rollers pulling a ball in.
@@ -713,7 +719,7 @@ function robotPieces(s: GameState, dt: number): void {
  * so a fast piece (a hive spill, a knocked ball) cannot tunnel through an
  * obstacle or another piece; the robot interaction runs once per frame.
  */
-function stepPieces(s: GameState, dt: number): void {
+function stepPieces(s: GameState, dt: number, intakeLive: boolean): void {
   let maxV = 0;
   for (const p of s.pieces) maxV = Math.max(maxV, Math.hypot(p.vx, p.vy));
   // Keep each sub-step's travel under ~1.2 in so nothing skips a collision.
@@ -723,7 +729,7 @@ function stepPieces(s: GameState, dt: number): void {
     integratePieces(s, h);
     collidePieces(s);
   }
-  robotPieces(s, dt);
+  robotPieces(s, dt, intakeLive);
 }
 
 /** The OWN hive within shooter range and within the turret's rear arc. */
@@ -1272,7 +1278,7 @@ export function step(s: GameState, input: Input, dt: number): void {
   }
 
   // ---- Loose-piece physics (falling spills, rolling, robot knock + intake)
-  stepPieces(s, dt);
+  stepPieces(s, dt, input.intake !== false);
 
   // ---- Tip animations
   for (let i = 0; i < s.hiveAnim.length; i++) s.hiveAnim[i] = Math.max(0, s.hiveAnim[i] - dt);
@@ -1518,8 +1524,11 @@ export function autoController(s: GameState): Input {
     if (dist(r.x, r.y, spot.x, spot.y) > 4) {
       return { ...NO_INPUT, ...driveTo(spot.x, spot.y), aimHeading: shootHeading };
     }
-    if (shotOn) return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
-    return { ...NO_INPUT, aimHeading: shootHeading };
+    // Intake off while we stand and feed: the routine is three bursts of four,
+    // and hoovering up a element that happens to roll past would make it four
+    // and a spare, firing a thirteenth lob the real routine never fires.
+    if (shotOn) return { ...NO_INPUT, aimHeading: shootHeading, shoot: true, intake: false };
+    return { ...NO_INPUT, aimHeading: shootHeading, intake: false };
   };
   const goPark = (): Input => {
     if (dist(r.x, r.y, PARK_SPOT.x, PARK_SPOT.y) > 3) return { ...NO_INPUT, ...driveTo(PARK_SPOT.x, PARK_SPOT.y) };

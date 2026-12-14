@@ -19,11 +19,10 @@ import {
   CELL_OPEN_W,
   CELL_OPEN_SLOPE,
   CELL_SHOULDER,
-  CELL_LIP_LOW_Z,
-  CELL_LIP_LOW_OFF,
-  CELL_TILT_SIN,
+  cellPose,
+  hiveRock,
+  HIVE_ARM_REACH,
   CELL_TILT_COS,
-  HIVE_TIP_SWING,
   upSide,
   CELL_DEPTH,
   AFRAME_LEGS,
@@ -329,20 +328,28 @@ export class Renderer3D {
       const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
 
       // sgn = +1 builds the CELL whose mouth faces +field-y (world +z). A HIVE
-      // is a rocker: the two CELLS hang on opposite ends of one arm through the
-      // pivot, so the second is the first reflected through it (Figure 9-9).
+      // is a rocker, and its two CELLS are MIRROR images of each other, not one
+      // rotated 180 degrees about the pivot: Figure 9-9 lays a HIVE out flat
+      // and both CELLS sit on the SAME side of the arm. That is what lets one
+      // 60-degree rock land the second CELL exactly where the first one was,
+      // facing the other ALLIANCE, because a mirror-symmetric body rotates into
+      // its own mirror image. So the arms are opposite (sgn) but the offset off
+      // the arm, and with it the slope of the mouth, is shared.
       for (const sgn of [-1, 1]) {
         const cell = new THREE.Group();
         // Local frame of the tub: x across the opening, y up the slope from the
         // bottom lip, z out through the opening. The opening leans 30 degrees
         // off vertical, bottom lip 53.5" up and top lip 65.6" (Figure 9-10).
-        const nW = new THREE.Vector3(0, CELL_TILT_COS, CELL_TILT_SIN).multiplyScalar(sgn);
-        const tW = new THREE.Vector3(0, CELL_TILT_SIN, -CELL_TILT_COS).multiplyScalar(sgn);
-        // tW x nW works out to +x for either sgn, so both CELLS keep a
-        // right-handed frame with this held constant.
-        const xW = new THREE.Vector3(1, 0, 0);
+        // Mirroring flips the across-the-mouth axis too, which keeps the frame
+        // right-handed. The house outline is symmetric about its centre line,
+        // so the flip itself is invisible. The pose comes from the physics so
+        // the two views cannot drift apart.
+        const pose = cellPose(sgn);
+        const nW = new THREE.Vector3(...pose.n);
+        const tW = new THREE.Vector3(...pose.t);
+        const xW = new THREE.Vector3(...pose.x);
         cell.setRotationFromMatrix(new THREE.Matrix4().makeBasis(xW, tW, nW));
-        cell.position.set(0, sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT), sgn * CELL_LIP_LOW_OFF);
+        cell.position.set(...pose.o);
 
         // Walls: one panel per edge of the house outline, so the tub really is
         // house-shaped and carries its two gable panels, rather than being a
@@ -411,11 +418,13 @@ export class Renderer3D {
         g.add(cell);
       }
 
-      // The rocker arm the two CELLS hang off, through the pivot.
+      // The rocker arm the two CELLS hang off: a straight bar through the
+      // pivot, reaching both arm tips, lying 30 degrees above horizontal.
       const arm = new THREE.Mesh(
-        new THREE.BoxGeometry(3, 1.2, CELL_LIP_LOW_OFF * 2 + 4),
+        new THREE.BoxGeometry(3, 1.2, HIVE_ARM_REACH * 2),
         legMat,
       );
+      arm.rotation.x = -Math.asin(CELL_TILT_COS);
       arm.castShadow = true;
       g.add(arm);
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 4.4, 14), legMat);
@@ -556,7 +565,7 @@ export class Renderer3D {
       // tip toward one ALLIANCE or the other, and the ALLIANCE walls are the top
       // and bottom of the FIELD, so the swing is about the pivot axis: world x.
       const facesPlusY = upSide(i, s.hiveFlip[i]) === 1;
-      const base = facesPlusY ? 0 : HIVE_TIP_SWING;
+      const base = hiveRock(facesPlusY ? 1 : -1);
       const anim = s.hiveAnim[i];
       if (anim > 0) {
         // During a tip the hive rocks past its rest angle and settles, for a

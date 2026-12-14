@@ -96,8 +96,22 @@ export const CELL_TILT_COS = 0.5; // cos(60 deg)
  * and put the mouth centre 15.78" off the pivot axis, which is what our own
  * robot aims at (15.5" measured at Meet 2).
  */
-const ARM_REACH = HIVE_CELL_OFFSET + CELL_DEPTH; // 21.46"
-const ARM_RISE = 5.62;
+export const HIVE_ARM_REACH = HIVE_CELL_OFFSET + CELL_DEPTH; // 21.46"
+/**
+ * How far the mouth centre sits off the arm, perpendicular to it. This offset
+ * is why the two CELLS of a HIVE are MIRROR images of each other rather than
+ * one rotated 180 degrees about the pivot: Figure 9-9 lays a HIVE out flat and
+ * both CELLS sit on the SAME side of the arm, which only a mirrored pair does.
+ * It matters, because a mirror-symmetric body rotates into its own mirror
+ * image: one 60-degree rock then puts the second CELL exactly where the first
+ * was, facing the other ALLIANCE. Build the pair by rotating one 180 degrees
+ * instead and the rock leaves it about 10" low and 6" too far out, which reads
+ * as one HIVE hanging upside down. So the offset is SHARED by both CELLS, in
+ * one absolute direction, rather than flipped along with them.
+ */
+export const HIVE_ARM_RISE = 5.62;
+const ARM_REACH = HIVE_ARM_REACH;
+const ARM_RISE = HIVE_ARM_RISE;
 export const CELL_OPEN_OFF =
   ARM_REACH * CELL_TILT_SIN - ARM_RISE * CELL_TILT_COS; // 15.776"
 export const CELL_OPEN_Z =
@@ -225,6 +239,40 @@ export function downMouth(hiveIndex: number, flip: number): CellMouth {
  * FIELD and the ROBOT has to drive over there to keep scoring.
  */
 export const HIVE_TIP_SWING = Math.PI / 3;
+
+/** A point or direction in the HIVE's own frame: across, up, along the tip axis. */
+export type HiveVec = [number, number, number];
+
+/**
+ * The pose of one CELL in its HIVE's frame, relative to the pivot, before the
+ * HIVE is rocked. `sgn` picks which end of the arm the CELL hangs off.
+ *   o = middle of the bottom lip, where the tub's own frame starts
+ *   n = outward normal of the mouth, t = up the slope, x = across the mouth
+ * The pair is MIRRORED rather than rotated 180 degrees (see HIVE_ARM_RISE), so
+ * only the arm and the normal take the sign; the slope is shared.
+ */
+export function cellPose(sgn: number): { o: HiveVec; n: HiveVec; t: HiveVec; x: HiveVec } {
+  const n: HiveVec = [0, CELL_TILT_COS * sgn, CELL_TILT_SIN * sgn];
+  const t: HiveVec = [0, CELL_TILT_SIN, -CELL_TILT_COS];
+  const reach = sgn * HIVE_ARM_REACH;
+  const off = HIVE_ARM_RISE - CELL_OPEN_SLOPE / 2;
+  return {
+    o: [0, reach * CELL_TILT_COS + off * t[1], reach * CELL_TILT_SIN + off * t[2]],
+    n,
+    t,
+    x: [sgn, 0, 0],
+  };
+}
+
+/**
+ * How far the HIVE is rocked when its up CELL faces `side` along the tip axis.
+ * The CELL built with sgn = +1 is the up one at rest, so the other state is one
+ * HIVE_TIP_SWING round the pivot.
+ */
+export function hiveRock(side: number): number {
+  return side === 1 ? 0 : HIVE_TIP_SWING;
+}
+
 
 /** Height of a shooter's muzzle above the floor, inches (where a shot starts). */
 export const MUZZLE_HEIGHT = 10;
