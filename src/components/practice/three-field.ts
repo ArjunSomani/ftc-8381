@@ -42,6 +42,8 @@ export class Renderer3D {
   private camera: THREE.PerspectiveCamera;
   private robot: THREE.Group;
   private turret: THREE.Group;
+  /** Which end we are watching from: our ALLIANCE STATION or our LOADING ZONE. */
+  private station: "station" | "zone" = "station";
   private hiveGroups: THREE.Group[] = [];
   /** Per-hive content spheres sitting in each cell (neg/pos along z). */
   private hiveContent: { neg: THREE.Mesh[]; pos: THREE.Mesh[] }[] = [];
@@ -139,17 +141,33 @@ export class Renderer3D {
    * start of the match.
    */
   private setDriverCamera() {
-    // Stand where we actually stand: behind our own LOADING ZONE, which is on
-    // the left-hand wall (field x = 0, y = 24 to 47) and is where the human
-    // player feeds NECTAR in. In world terms that is x = -72, z = -36, so back
-    // off through the wall and look across the FIELD at the HIVES.
-    const zone = LOADING_ZONE.y + LOADING_ZONE.h / 2 - FIELD / 2; // world z
-    this.camera.position.set(-(FIELD / 2) - 64, 72, zone);
-    // Driver eye height, looking across at the HIVES rather than down on them:
-    // from the station the A-FRAME is above your eyeline, not below it. Aiming
-    // at the middle of the FIELD rather than straight ahead keeps both HIVES
-    // and our own starting TILE in frame the way they are in a real match.
+    if (this.station === "zone") {
+      // Behind our own LOADING ZONE, on the left-hand wall (field x = 0,
+      // y = 24 to 47), where the human player feeds NECTAR in. In world terms
+      // that is x = -72, z = -36, so back off through the wall and look across
+      // the FIELD at the HIVES.
+      const zone = LOADING_ZONE.y + LOADING_ZONE.h / 2 - FIELD / 2; // world z
+      this.camera.position.set(-(FIELD / 2) - 64, 72, zone);
+      // Driver eye height, looking across at the HIVES rather than down on
+      // them. Aiming at the middle of the FIELD rather than straight ahead
+      // keeps both HIVES and our own starting TILE in frame.
+      this.camera.lookAt(0, 16, 0);
+      return;
+    }
+    // The ALLIANCE STATION: behind our own wall, which for red is the far end
+    // of the FIELD (y = 144, world +z). This is where the drive team stands in
+    // a match, and the only place our own CELL mouth faces, so it is the view
+    // that shows the house-shaped opening we are lobbing into rather than the
+    // back of the tub.
+    this.camera.position.set(0, 72, FIELD / 2 + 64);
     this.camera.lookAt(0, 16, 0);
+  }
+
+  /** Move between the two places our drive team can stand. */
+  setStation(where: "station" | "zone") {
+    if (where === this.station) return;
+    this.station = where;
+    this.setDriverCamera();
   }
 
   private buildFloor() {
@@ -278,14 +296,31 @@ export class Renderer3D {
       side: THREE.DoubleSide,
     });
 
-    // The house outline of the CELL opening (Figure 9-11): a 20" base, straight
-    // sides up to the 7.61" shoulder, then a gable to the apex at 14".
-    const pts: [number, number][] = [
-      [-hw, 0],
-      [hw, 0],
+    // The house outline of the CELL opening (Figure 9-11): a 20" base with
+    // generously rounded bottom corners, straight sides up to the 7.61"
+    // shoulder, then a gable to the apex at 14". The rounded base is what makes
+    // the gable read: against two soft corners the apex is unmistakably a peak,
+    // where a plain pentagon just looks like a box with its corners clipped.
+    const CR = 2.6; // bottom corner radius
+    const pts: [number, number][] = [];
+    for (const [cx, from] of [
+      [-hw + CR, Math.PI],
+      [hw - CR, Math.PI * 1.5],
+    ] as const) {
+      for (let k = 0; k <= 5; k++) {
+        const a = from + (Math.PI / 2) * (k / 5);
+        pts.push([cx + Math.cos(a) * CR, CR + Math.sin(a) * CR]);
+      }
+    }
+    pts.push([hw, SH], [0, SL], [-hw, SH]);
+    // The corners that carry a full-depth extrusion: the two shoulders, the
+    // apex, and the middle of each rounded base corner.
+    const POSTS: [number, number][] = [
       [hw, SH],
       [0, SL],
       [-hw, SH],
+      pts[2],
+      pts[9],
     ];
     const outline = new THREE.Shape();
     outline.moveTo(pts[0][0], pts[0][1]);
@@ -299,13 +334,21 @@ export class Renderer3D {
       b: [number, number],
       z: number,
       mat: THREE.Material,
+      r = 0.62,
     ) => {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, len, 10), mat);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat);
       t.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z);
       t.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2;
       t.castShadow = true;
       return t;
+    };
+    /** A ball filling the joint where two rim tubes meet at an angle. */
+    const joint = (a: [number, number], z: number, mat: THREE.Material, r: number) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
+      m.position.set(a[0], a[1], z);
+      m.castShadow = true;
+      return m;
     };
 
     HIVES.forEach((h, i) => {
@@ -322,6 +365,16 @@ export class Renderer3D {
         roughness: 0.3,
         metalness: 0.7,
         envMapIntensity: 1.0,
+      });
+      // The mouth rim catches the light: a little brighter and a little
+      // self-lit, so the house outline stays legible from the driver station.
+      const mouthMat = new THREE.MeshStandardMaterial({
+        color: allianceColor,
+        emissive: allianceColor,
+        emissiveIntensity: 0.22,
+        roughness: 0.26,
+        metalness: 0.55,
+        envMapIntensity: 1.2,
       });
       const g = new THREE.Group();
       g.position.set(wx(h.x), PIVOT_Y, wz(h.y));
@@ -369,14 +422,24 @@ export class Renderer3D {
         back.receiveShadow = true;
         cell.add(back);
 
-        // Tube frame round BOTH ends of the tub, and a post down each corner.
+        // Tube frame round BOTH ends of the tub. The mouth rim is the fat,
+        // bright one a driver actually picks the CELL out by (Figure 9-11); the
+        // rim round the bottom face is thinner and sits in shadow.
+        const MOUTH_R = 0.85;
+        const BACK_R = 0.55;
         for (let k = 0; k < pts.length; k++) {
           const a = pts[k];
           const b = pts[(k + 1) % pts.length];
-          cell.add(rim(a, b, 0, edgeMat));
-          cell.add(rim(a, b, -DEP, edgeMat));
+          cell.add(rim(a, b, 0, mouthMat, MOUTH_R));
+          cell.add(rim(a, b, -DEP, edgeMat, BACK_R));
+          cell.add(joint(a, 0, mouthMat, MOUTH_R));
+          cell.add(joint(a, -DEP, edgeMat, BACK_R));
+        }
+        // A full-depth extrusion down each real corner, the apex included, so
+        // the gable has a ridge running back from its peak.
+        for (const a of POSTS) {
           const post = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.5, 0.5, DEP, 8),
+            new THREE.CylinderGeometry(0.55, 0.55, DEP, 8),
             edgeMat,
           );
           post.position.set(a[0], a[1], -DEP / 2);
@@ -387,17 +450,17 @@ export class Renderer3D {
         // The AprilTag plate on the outside of the back panel: a white board
         // with two dark tags, which is what a ROBOT's camera looks for.
         const board = new THREE.Mesh(
-          new THREE.BoxGeometry(13, 4.6, 0.3),
+          new THREE.BoxGeometry(13, 0.3, 4.6),
           new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.85 }),
         );
-        board.position.set(0, 3.6, -DEP - 0.25);
+        board.position.set(0, -PANEL / 2 - 0.2, -DEP / 2);
         cell.add(board);
         for (const dx of [-3.2, 3.2]) {
           const tagMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(3.4, 3.4, 0.2),
+            new THREE.BoxGeometry(3.4, 0.2, 3.4),
             new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.95 }),
           );
-          tagMesh.position.set(dx, 3.6, -DEP - 0.45);
+          tagMesh.position.set(dx, -PANEL / 2 - 0.4, -DEP / 2);
           cell.add(tagMesh);
         }
 
