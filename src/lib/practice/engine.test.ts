@@ -14,6 +14,10 @@ import {
   GRAVITY,
   minLobRange,
   NO_INPUT,
+  nectarAvailable,
+  nectarFeedBlocked,
+  NECTAR_FEED_DELAY,
+  FLOWER_UNLOCK,
   type Input,
   type Score,
 } from "./engine";
@@ -50,6 +54,9 @@ import {
   START_X,
   START_Y,
   CELL_SHOULDER,
+  LOADING_ZONE,
+  ALLIANCE_NECTAR,
+  NECTAR_RADIUS,
 } from "./field";
 import type { BotSpec } from "./bots";
 import { buildProfileBot, DEFAULT_PROFILE } from "./profile";
@@ -775,6 +782,101 @@ describe("the two CELLS of a HIVE are a mirrored pair, not a 180-degree pair", (
       expect(cross[0]).toBeCloseTo(x[0], 6);
       expect(cross[1]).toBeCloseTo(x[1], 6);
       expect(cross[2]).toBeCloseTo(x[2], 6);
+    }
+  });
+});
+
+describe("the human player enters NECTAR onto the LOADING ZONE tile (G427)", () => {
+  const DT = 1 / 60;
+  const bot = buildProfileBot(DEFAULT_PROFILE);
+  const inZone = (g: ReturnType<typeof createGame>) =>
+    g.pieces.filter((p) => p.kind === "nectar" && inRect(p.x, p.y, LOADING_ZONE));
+
+  function teleopWithTips(tips: number) {
+    const g = createGame(bot);
+    g.phase = "teleop";
+    g.time = AUTO_SECONDS;
+    g.score.autoTips = tips;
+    return g;
+  }
+
+  it("enters nothing during AUTO, however many TIPS are banked", () => {
+    const g = createGame(bot);
+    g.phase = "auto";
+    g.score.autoTips = 2;
+    for (let i = 0; i < 60 * 10; i++) step(g, NO_INPUT, DT);
+    expect(g.nectarEntered).toBe(0);
+    expect(inZone(g)).toHaveLength(0);
+  });
+
+  it("puts it on the tile as a loose element, not straight into the hopper", () => {
+    const g = teleopWithTips(1);
+    g.robot.x = 72;
+    g.robot.y = 100;
+    expect(nectarAvailable(g)).toBe(1);
+    for (let i = 0; i < 60 * 3; i++) step(g, NO_INPUT, DT);
+    expect(g.nectarEntered).toBe(1);
+    // nothing was teleported aboard: the hopper still holds only the 4 preload
+    expect(g.held.filter((k) => k === "nectar")).toHaveLength(0);
+    const loose = inZone(g);
+    expect(loose).toHaveLength(1);
+    expect(loose[0].z).toBe(0); // it contacted the TILE, per G427.C
+  });
+
+  it("releases every remaining NECTAR once the last minute opens", () => {
+    const g = teleopWithTips(0);
+    g.robot.x = 72;
+    g.robot.y = 100;
+    g.time = FLOWER_UNLOCK;
+    for (let i = 0; i < Math.ceil((NECTAR_FEED_DELAY * ALLIANCE_NECTAR + 2) / DT); i++) {
+      step(g, NO_INPUT, DT);
+    }
+    expect(g.nectarEntered).toBe(ALLIANCE_NECTAR);
+    expect(inZone(g)).toHaveLength(ALLIANCE_NECTAR);
+  });
+
+  it("feeds one at a time rather than dumping them all in one frame", () => {
+    const g = teleopWithTips(0);
+    g.robot.x = 72;
+    g.robot.y = 100;
+    g.time = FLOWER_UNLOCK;
+    step(g, NO_INPUT, DT);
+    expect(g.nectarEntered).toBe(1);
+    // still only one a moment later, the human is still reaching for the next
+    for (let i = 0; i < Math.floor((NECTAR_FEED_DELAY * 0.5) / DT); i++) step(g, NO_INPUT, DT);
+    expect(g.nectarEntered).toBe(1);
+  });
+
+  it("cannot put one down under a ROBOT camping the LOADING ZONE, and says so", () => {
+    const g = teleopWithTips(1);
+    g.robot.x = LOADING_ZONE.x + LOADING_ZONE.w / 2;
+    g.robot.y = LOADING_ZONE.y + LOADING_ZONE.h / 2;
+    g.robot.heading = 0;
+    for (let i = 0; i < 60 * 4; i++) step(g, NO_INPUT, DT);
+    expect(g.nectarEntered).toBe(0);
+    expect(nectarFeedBlocked(g)).toBe(true);
+    // clear out and the human can finally put it down
+    g.robot.x = 72;
+    g.robot.y = 100;
+    for (let i = 0; i < 60 * 2; i++) step(g, NO_INPUT, DT);
+    expect(g.nectarEntered).toBe(1);
+    expect(nectarFeedBlocked(g)).toBe(false);
+  });
+
+  it("never stacks one on top of another already waiting", () => {
+    const g = teleopWithTips(0);
+    g.robot.x = 72;
+    g.robot.y = 100;
+    g.time = FLOWER_UNLOCK;
+    for (let i = 0; i < Math.ceil((NECTAR_FEED_DELAY * ALLIANCE_NECTAR + 2) / DT); i++) {
+      step(g, NO_INPUT, DT);
+    }
+    const loose = inZone(g);
+    for (let i = 0; i < loose.length; i++) {
+      for (let j = i + 1; j < loose.length; j++) {
+        const d = Math.hypot(loose[i].x - loose[j].x, loose[i].y - loose[j].y);
+        expect(d).toBeGreaterThan(NECTAR_RADIUS * 2);
+      }
     }
   });
 });

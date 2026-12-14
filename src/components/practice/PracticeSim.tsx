@@ -9,6 +9,7 @@ import {
   totalScore,
   rpState,
   nectarAvailable,
+  nectarFeedBlocked,
   AUTO_SECONDS,
   MATCH_SECONDS,
   SOLO_SWARM,
@@ -55,6 +56,7 @@ interface Hud {
   locked: boolean;
   nectarEntered: number;
   nectarAvail: number;
+  nectarBlocked: boolean;
 }
 
 export default function PracticeSim() {
@@ -219,6 +221,7 @@ export default function PracticeSim() {
           locked: g.turretLocked,
           nectarEntered: g.nectarEntered,
           nectarAvail: nectarAvailable(g),
+          nectarBlocked: nectarFeedBlocked(g),
         };
         setHud(snap);
         if (g.phase === "done" && !done) setDone(snap);
@@ -452,6 +455,12 @@ function Menu({
           <li><span className="font-medium text-[var(--text)]">6</span> Back to the same spot and shoot those 4. That is 8 in a fresh CELL, and the 8th tips it.</li>
           <li><span className="font-medium text-[var(--text)]">7</span> Park on the CORNER of the LOADING ZONE, only a bit of the chassis inside it.</li>
         </ol>
+        <p className="mt-2 border-t pt-2 text-[11px] text-[var(--text-faint)]">
+          In TELEOP your human player enters one of the five ALLIANCE NECTAR per HIVE TIP, and all
+          that are left once a minute remains. G427 says it has to touch the TILE in our LOADING
+          ZONE first, so it lands there as a loose element and you drive the nose onto it to collect
+          it. Camping your own LOADING ZONE leaves them nowhere to put it.
+        </p>
       </div>
 
       {/* Controls legend + start */}
@@ -578,6 +587,12 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
             <Mini label="Bottom-NECTAR bonus" v={s.bottomNectar} />
             <Mini label="Garden" v={s.garden} />
             <Mini label="NECTAR entered" v={`${hud?.nectarEntered ?? 0}/${hud?.nectarAvail ?? 0}`} />
+            {hud?.nectarBlocked && (
+              <p className="pt-1 text-[10px] text-[var(--warn)]">
+                Your human player has a NECTAR ready but no room to put it down. Clear out of the
+                LOADING ZONE and it lands on the tile for you to collect.
+              </p>
+            )}
             <p className="pt-1 text-[10px] text-[var(--text-faint)]">
               Cells, flowers, garden and park are assessed at the buzzer, so they count toward
               Projected now and bank into the Final at the end.

@@ -245,6 +245,12 @@ export interface GameState {
   flowerPollen: number[];
   /** NECTAR the human player has entered through the LOADING ZONE so far. */
   nectarEntered: number;
+  /**
+   * Seconds until the human player can put the next NECTAR down. A DRIVE TEAM
+   * member has to pick one up off the ALLIANCE AREA floor and lean over the
+   * wall, so they do not appear instantly or all at once.
+   */
+  nectarFeedTimer: number;
   leaveLogged: boolean;
   intakeTimer: number;
   shootTimer: number;
@@ -290,6 +296,7 @@ export function createGame(bot: BotSpec): GameState {
     flowerStore: FLOWERS.map(() => ({ pollen: 0, nectar: 0 })),
     flowerPollen: FLOWERS.map(() => FLOWER_START_POLLEN),
     nectarEntered: 0,
+    nectarFeedTimer: 0,
     leaveLogged: false,
     intakeTimer: 0,
     shootTimer: 0,
@@ -367,6 +374,58 @@ export function nectarAvailable(s: GameState): number {
   return Math.min(ALLIANCE_NECTAR, s.score.autoTips + s.score.teleopTips);
 }
 
+/** How long a DRIVE TEAM member takes to enter the next NECTAR, in seconds. */
+export const NECTAR_FEED_DELAY = 1.6;
+
+/**
+ * Where the human player can put a NECTAR down in our LOADING ZONE. G427 wants
+ * it to touch the TILE before it touches a ROBOT, so a spot under the chassis
+ * is no good, and dropping one onto another is no good either. They reach over
+ * the perimeter wall, so the candidates run along the wall first and only step
+ * further into the zone if the ROBOT is sitting on the near edge. Returns null
+ * when the ROBOT is covering the whole zone, in which case they wait.
+ */
+function nectarDropSpot(s: GameState): { x: number; y: number } | null {
+  const z = LOADING_ZONE;
+  const { ex, ey } = footprintExtents(s);
+  for (let col = 0; col < 3; col++) {
+    const x = z.x + NECTAR_RADIUS + 1 + col * (NECTAR_RADIUS * 2 + 1);
+    for (let row = 0; row < 5; row++) {
+      const y = z.y + NECTAR_RADIUS + 1 + (row * (z.h - NECTAR_RADIUS * 2 - 2)) / 4;
+      // clear of the chassis footprint (plus the ball's own radius)
+      if (
+        Math.abs(x - s.robot.x) < ex + NECTAR_RADIUS &&
+        Math.abs(y - s.robot.y) < ey + NECTAR_RADIUS
+      ) {
+        continue;
+      }
+      // clear of every other loose element
+      let blocked = false;
+      for (const q of s.pieces) {
+        if (dist(q.x, q.y, x, y) < NECTAR_RADIUS + pieceRadius(q) + 0.5) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) return { x, y };
+    }
+  }
+  return null;
+}
+
+/**
+ * Is the human player holding a NECTAR they are allowed to enter but have
+ * nowhere to put it, because the ROBOT is parked across the LOADING ZONE? Worth
+ * telling the driver, since camping your own LOADING ZONE stalls your own feed.
+ */
+export function nectarFeedBlocked(s: GameState): boolean {
+  return (
+    s.phase === "teleop" &&
+    s.nectarEntered < nectarAvailable(s) &&
+    nectarDropSpot(s) === null
+  );
+}
+
 /**
  * Recompute FLOWER scoring from what has been placed. Per the FLOWER Owner rule
  * (Section 10.5.2), an alliance only earns points for a FLOWER it owns, i.e. one
@@ -398,13 +457,16 @@ function addFlash(s: GameState, x: number, y: number, text: string, color: strin
  * `pad` widens the test by that many inches, for reaching into a zone rather
  * than standing in it.
  */
-function footprintOver(s: GameState, z: Rect, pad = 0): boolean {
+function footprintExtents(s: GameState, pad = 0): { ex: number; ey: number } {
   const { hw, hh } = botHalf(s.bot);
   const h = s.robot.heading;
   const ca = Math.abs(Math.cos(h));
   const sa = Math.abs(Math.sin(h));
-  const ex = hw * ca + hh * sa + pad;
-  const ey = hw * sa + hh * ca + pad;
+  return { ex: hw * ca + hh * sa + pad, ey: hw * sa + hh * ca + pad };
+}
+
+function footprintOver(s: GameState, z: Rect, pad = 0): boolean {
+  const { ex, ey } = footprintExtents(s, pad);
   return (
     s.robot.x + ex > z.x &&
     s.robot.x - ex < z.x + z.w &&
@@ -1068,24 +1130,38 @@ export function step(s: GameState, input: Input, dt: number): void {
   s.intakeTimer = Math.max(0, s.intakeTimer - dt);
   s.shootTimer = Math.max(0, s.shootTimer - dt);
 
-  // ---- Intake from fixed sources: NECTAR from the loading zone (gated by tips)
-  // and POLLEN extracted from a flower (proboscis). Loose pieces on the floor are
-  // collected by the robot's front in stepPieces (and knocked by its other sides).
-  if (s.intakeTimer <= 0 && s.held.length < b.intake.capacity) {
-    if (inRect(r.x, r.y, LOADING_ZONE) && s.nectarEntered < nectarAvailable(s)) {
-      // Human player feeds the next available NECTAR through the loading zone.
-      s.held.push("nectar");
-      s.nectarEntered += 1;
-      s.intakeTimer = b.intake.cooldown;
-    } else {
-      const fi = FLOWERS.findIndex(
-        (fl, i) => s.flowerPollen[i] > 0 && dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad + 2,
-      );
-      if (fi >= 0) {
-        s.flowerPollen[fi] -= 1;
-        s.held.push("pollen");
-        s.intakeTimer = b.intake.cooldown;
+  // ---- The human player puts the unlocked NECTAR into the LOADING ZONE.
+  // G427 is specific about how it gets there: a DRIVE TEAM member enters it by
+  // hand "such that NECTAR contacts the TILE within the LOADING ZONE before
+  // contacting a ROBOT or a FIELD element". So it does NOT go straight into the
+  // hopper: it lands on the floor of our own LOADING ZONE as a loose element and
+  // the ROBOT has to go and collect it with its intake like anything else.
+  // Entering is a TELEOP job, since the DRIVE TEAM is hands off through AUTO; an
+  // allowance earned by an AUTO TIP simply carries over to the start of TELEOP.
+  if (s.phase === "teleop") {
+    if (s.nectarFeedTimer > 0) s.nectarFeedTimer -= dt;
+    else if (s.nectarEntered < nectarAvailable(s) && s.pieces.length < MAX_FIELD_PIECES) {
+      const spot = nectarDropSpot(s);
+      if (spot) {
+        s.pieces.push({ x: spot.x, y: spot.y, kind: "nectar", vx: 0, vy: 0, z: 0, vz: 0 });
+        s.nectarEntered += 1;
+        s.nectarFeedTimer = NECTAR_FEED_DELAY;
+        addFlash(s, spot.x, spot.y, `NECTAR in (${s.nectarEntered}/${ALLIANCE_NECTAR})`, "#ef6f6c");
       }
+    }
+  }
+
+  // ---- Intake from a FLOWER (proboscis). Loose pieces on the floor, the fed
+  // NECTAR among them, are collected by the robot's front in stepPieces (and
+  // knocked away by its other sides).
+  if (s.intakeTimer <= 0 && s.held.length < b.intake.capacity) {
+    const fi = FLOWERS.findIndex(
+      (fl, i) => s.flowerPollen[i] > 0 && dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad + 2,
+    );
+    if (fi >= 0) {
+      s.flowerPollen[fi] -= 1;
+      s.held.push("pollen");
+      s.intakeTimer = b.intake.cooldown;
     }
   }
 
