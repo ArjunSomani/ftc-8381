@@ -13,7 +13,7 @@ import {
   ROBOT_SIZE,
   POLLEN_RADIUS,
   NECTAR_RADIUS,
-  TIP_THRESHOLD,
+  TIP_TORQUE,
   cellLoad,
   cellMouth,
   GARDEN_START_POLLEN,
@@ -197,7 +197,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.restore();
     // tip-fill ring from the up cell's contents
     const contents = s.hiveCell[i];
-    const frac = Math.min(1, cellLoad(contents) / TIP_THRESHOLD);
+    const frac = Math.min(1, cellLoad(contents, s.hiveCellArm[i]) / TIP_TORQUE);
     if (frac > 0) {
       ctx.beginPath();
       ctx.arc(uc.x, uc.y, upR - 2.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);

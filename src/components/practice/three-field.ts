@@ -29,6 +29,7 @@ import {
   AFRAME_LEGS,
   FLOWERS,
   ROBOT_SIZE,
+  LOADING_ZONE,
 } from "@/lib/practice/field";
 import { drawFieldStatic } from "./render";
 
@@ -139,8 +140,17 @@ export class Renderer3D {
    * start of the match.
    */
   private setDriverCamera() {
-    this.camera.position.set(0, 64, FIELD / 2 + 40);
-    this.camera.lookAt(0, -4, -26);
+    // Stand where we actually stand: behind our own LOADING ZONE, which is on
+    // the left-hand wall (field x = 0, y = 24 to 47) and is where the human
+    // player feeds NECTAR in. In world terms that is x = -72, z = -36, so back
+    // off through the wall and look across the FIELD at the HIVES.
+    const zone = LOADING_ZONE.y + LOADING_ZONE.h / 2 - FIELD / 2; // world z
+    this.camera.position.set(-(FIELD / 2) - 64, 72, zone);
+    // Driver eye height, looking across at the HIVES rather than down on them:
+    // from the station the A-FRAME is above your eyeline, not below it. Aiming
+    // at the middle of the FIELD rather than straight ahead keeps both HIVES
+    // and our own starting TILE in frame the way they are in a real match.
+    this.camera.lookAt(0, 16, 0);
   }
 
   private buildFloor() {

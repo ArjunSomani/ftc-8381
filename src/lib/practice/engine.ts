@@ -20,9 +20,10 @@ import {
   LOADING_ZONE,
   FIELD_PIECES,
   GARDEN_PIECES,
-  TIP_THRESHOLD,
-  TIP_UNITS,
+  TIP_TORQUE,
+  PIECE_WEIGHT,
   cellLoad,
+  landingArm,
   HIVE_UP_SIDE0,
   onMouthSide,
   START_X,
@@ -203,6 +204,12 @@ export interface GameState {
   projectiles: Projectile[];
   /** Contents of each HIVE's up-facing CELL (kinds), staged with 3 NECTAR. */
   hiveCell: PieceKind[][];
+  /**
+   * Lever arm of each element in `hiveCell`, from where it crossed the mouth.
+   * A ball that settled against the outer lip has more leverage than one that
+   * stopped near the hinge, which is what makes some loads borderline.
+   */
+  hiveCellArm: number[][];
   /** Contents of each HIVE's DOWN-facing CELL. Staged with 3 NECTAR at the start
    * and rotated up (keeping its elements) the next time the hive tips, so a
    * second tip only needs 3 more elements, not a full 6. */
@@ -261,6 +268,7 @@ export function createGame(bot: BotSpec): GameState {
     projectiles: [],
     // 3 NECTAR staged in each up CELL (Fig 10-2).
     hiveCell: HIVES.map(() => Array(HIVE_START_NECTAR).fill("nectar") as PieceKind[]),
+    hiveCellArm: HIVES.map(() => Array(HIVE_START_NECTAR).fill(1) as number[]),
     // Fig 10-2 stages 3 NECTAR in each UPWARD-facing CELL only (6 total). The
     // down-facing CELL starts empty, so the second TIP needs a full load.
     hiveDownCell: HIVES.map(() => [] as PieceKind[]),
@@ -755,15 +763,17 @@ function findTurretTarget(
 }
 
 /** A launched element lands in the OWN up CELL: score it and maybe tip the hive. */
-function landInCell(s: GameState, kind: PieceKind): void {
+function landInCell(s: GameState, kind: PieceKind, arm = 1): void {
   const cell = s.hiveCell[OWN_HIVE];
+  const arms = s.hiveCellArm[OWN_HIVE];
   cell.push(kind);
+  arms.push(arm);
   s.justScored = true;
   const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-  // The CELL goes over once its load reaches TIP_THRESHOLD, counting the 3
-  // NECTAR the manual stages in it. A NECTAR is worth 1.75 POLLEN; see field.ts
-  // for the loads this is fitted to.
-  if (cellLoad(cell) >= TIP_THRESHOLD) {
+  // The CELL goes over on TORQUE, not count: each element's weight times how far
+  // out from the pivot it settled. The 3 staged NECTAR count too. See field.ts
+  // for the combinations this is fitted to.
+  if (cellLoad(cell, arms) >= TIP_TORQUE) {
     // TIP: the hive pivots (+20). The up cell's contents spill onto the field
     // and the empty down cell rotates up facing the other half of the field.
     if (s.phase === "auto") s.score.autoTips += 1;
@@ -772,6 +782,7 @@ function landInCell(s: GameState, kind: PieceKind): void {
     // The HIVE turns half a turn: the empty down CELL comes up facing the OTHER
     // half of the FIELD, and the CELL that just spilled is now pointing down.
     s.hiveCell[OWN_HIVE] = [];
+    s.hiveCellArm[OWN_HIVE] = [];
     s.hiveDownCell[OWN_HIVE] = [];
     s.hiveFlip[OWN_HIVE] ^= 1;
     s.hiveAnim[OWN_HIVE] = TIP_ANIM;
@@ -779,7 +790,7 @@ function landInCell(s: GameState, kind: PieceKind): void {
   } else {
     // A ball in the cell is worth 2 ONLY if it is still there at the buzzer
     // (a tip spills the cell), so this is a placement, not banked points.
-    const pct = Math.round((cellLoad(cell) / TIP_THRESHOLD) * 100);
+    const pct = Math.round((cellLoad(cell, arms) / TIP_TORQUE) * 100);
     addFlash(s, c.x, c.y, `CELL ${pct}% to TIP`, "#97a2b8");
   }
   // Count of elements in the own up CELL. Assessed for points at the buzzer.
@@ -816,12 +827,12 @@ const MOUTH_HALF_V = CELL_OPEN_SLOPE / 2; // 7"
  * crossing exactly (so a fast ball cannot tunnel through the opening) and then
  * tests the pentagon outline at the crossing point.
  */
-function crossedMouth(m: CellMouth, prev: CellLocal, now: CellLocal): boolean {
-  if (prev.w <= 0 || now.w > 0) return false;
+function crossedMouth(m: CellMouth, prev: CellLocal, now: CellLocal): number | null {
+  if (prev.w <= 0 || now.w > 0) return null;
   const f = prev.w / (prev.w - now.w);
   const u = prev.u + (now.u - prev.u) * f;
   const v = prev.v + (now.v - prev.v) * f;
-  return insideMouth(u, v);
+  return insideMouth(u, v) ? v : null;
 }
 
 /**
@@ -1172,8 +1183,9 @@ export function step(s: GameState, input: Input, dt: number): void {
     p.z += p.vz * dt;
     p.vz -= GRAVITY * dt;
     const after = cellLocal(ownMouth, p.x, p.y, p.z);
-    if (crossedMouth(ownMouth, before, after)) {
-      landInCell(s, p.kind);
+    const through = crossedMouth(ownMouth, before, after);
+    if (through !== null) {
+      landInCell(s, p.kind, landingArm(through));
       s.projectiles.splice(i, 1);
       continue;
     }
@@ -1326,27 +1338,51 @@ export function autoController(s: GameState): Input {
    *
    *   0 VOLLEY   Sit on the starting TILE and empty the 4 pre-loaded POLLEN
    *              into our own CELL. It starts facing our ALLIANCE, so the shot
-   *              is on before we have moved. 3 staged NECTAR + 4 POLLEN = 7
-   *              elements, so the 4th shot TIPS it. (Telemetry: we sit still
-   *              for the first 3.5 s and shoot a 44.5" lob.)
-   *   1 GARDEN   Drive along our own wall to the GARDEN and scoop its 4 POLLEN.
-   *              They are worth 1 each on the tape and 2 each in a CELL, and
-   *              they count toward the next TIP, so this is a free upgrade.
+   *              is on before we have moved. 3 staged NECTAR are already in it,
+   *              and 3 POLLEN on top of those put it over.
+   *   1 GARDEN   Drive along our own wall to the GARDEN and scoop its 4 POLLEN,
+   *              still firing whatever is left of the preload on the way out.
    *   2 CROSS    The TIP swung the mouth to face the OTHER end of the FIELD, so
    *              cross the whole FIELD, hugging the side wall to stay clear of
    *              the A-FRAME.
-   *   3 SHOOT A  Empty those 4 into the fresh CELL (telemetry: a 50.4" lob held
-   *              for a 3 s burst).
+   *   3 SHOOT A  Empty those 4 into the fresh CELL, held for a 3 s burst.
    *   4 FLOWER   Eat 4 POLLEN out of the FLOWER on this end.
-   *   5 SHOOT B  Shoot those 4. The 7th element of the two volleys TIPS the
-   *              CELL again: that is the second tip.
-   *   6 PARK     Tuck into the LOADING ZONE, which is diagonally opposite where
-   *              we started, so parking is the last thing we do.
+   *   5 SHOOT B  Shoot those too. Seven POLLEN will not quite turn a fresh CELL
+   *              over on its own, which is exactly what the odometry shows.
+   *   6 NECTAR   Duck into the LOADING ZONE for the one ALLIANCE NECTAR the
+   *              first TIP unlocked. A NECTAR outweighs a POLLEN by two thirds.
+   *   7 SHOOT C  Put it on top of the seven POLLEN. That is the second TIP.
+   *   8 PARK     Tuck back into the LOADING ZONE and sit for the buzzer.
    *
-   * Steps 2 to 5 read the CELL's CURRENT facing rather than assuming the first
-   * TIP landed, so a missed volley degrades into "shoot the GARDEN load from
-   * this end" instead of driving to the wrong end of the FIELD.
+   * The timings come from League Meet 2 quals 8, our own red-side AUTO log:
+   *
+   *   0.0 - 3.5   sit on the TILE, flywheel to 1500, 3 lobs from 1.56 s
+   *   3.5 - 5.6   run for the GARDEN, 2 more lobs in flight at 4.81 and 5.26
+   *   5.6 - 6.8   scoop the GARDEN
+   *   6.8 - 9.6   cross the FIELD
+   *   9.6 - 11.0  settle on the far spot
+   *  11.0 - 14.0  burst of 3
+   *  14.0 - 17.7  out to the FLOWER and eat
+   *  17.7 - 19.6  back to the spot
+   *  19.6 - 22.6  burst of 4
+   *  22.6 - 26.6  fetch the NECTAR from the human player and return
+   *  26.6 - 28.1  shoot it: seven POLLEN plus one NECTAR, the second TIP
+   *  28.1 - 30.0  park
+   *
+   * STEP_BY below is that schedule. A step ends when its work is done or when
+   * its slot runs out, whichever comes first, so the routine keeps the real
+   * cadence without seizing up if a lob misses.
+   *
+   * Steps 2 onward read the CELL's CURRENT facing rather than assuming the
+   * first TIP landed, so a missed volley degrades into "shoot the GARDEN load
+   * from this end" instead of driving to the wrong end of the FIELD.
    */
+
+  // When each step is due to be finished by, in match seconds (see above).
+  const STEP_BY = [3.5, 6.8, 11.0, 14.0, 19.6, 22.6, 26.6, 28.1];
+  // The flywheel needs about a second and a half to come up to 1500 rpm before
+  // the first lob of the match is worth taking.
+  const SPIN_UP = 1.5;
 
   // The two places we shoot from, straight off the drawing (rotated for red).
   // Near: the starting TILE itself. Far: just inside the opposite corner, by
@@ -1416,7 +1452,10 @@ export function autoController(s: GameState): Input {
   // more, but POLLEN is what is lying around in AUTO, so size the load in those.
   const needed = Math.max(
     1,
-    Math.ceil((TIP_THRESHOLD - cellLoad(s.hiveCell[OWN_HIVE])) / TIP_UNITS.pollen),
+    Math.ceil(
+      (TIP_TORQUE - cellLoad(s.hiveCell[OWN_HIVE], s.hiveCellArm[OWN_HIVE])) /
+        PIECE_WEIGHT.pollen,
+    ),
   );
   const dHere = dist(r.x, r.y, aim.x, aim.y);
   // Shoot only from a settled pose well clear of the pivot line. A lob thrown
@@ -1425,41 +1464,59 @@ export function autoController(s: GameState): Input {
   // a spot for a three-second burst, so hold one here too.
   const pastLine = (r.x - hive.x) * mouth.ax + (r.y - hive.y) * mouth.ay;
   const settled = Math.hypot(r.vx, r.vy) < s.bot.drive.maxSpeed * 0.3;
+  // Clearing the preload we fire on the move, the way the log shows: two of the
+  // five lobs leave while we are already running for the GARDEN. Crossing the
+  // FIELD we do not, because the mouth is edge-on from out there.
+  const mayShootMoving = s.autoStep <= 1;
   const shotOn =
     canShoot &&
+    t >= SPIN_UP &&
     pastLine > 18 &&
-    settled &&
+    (settled || mayShootMoving) &&
     dHere >= minRange + 4 &&
     dHere <= s.bot.shooter.range;
 
   const goShoot = (): Input => {
-    // Get back on the drawn spot first. Firing from wherever we happen to be
-    // standing is how elements get wasted; the real routine settles and bursts.
-    if (dist(r.x, r.y, spot.x, spot.y) > 12) {
+    if (shotOn) return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
+    // No shot from here, so get back on the drawn spot. Note this has to close
+    // the whole distance, not just get near: pulling up short lands us INSIDE
+    // the lob's minimum range, where the arc clips the gable and there is no
+    // shot at all, and then we would sit there holding a ball doing nothing.
+    if (dist(r.x, r.y, spot.x, spot.y) > 2) {
       return { ...NO_INPUT, ...driveTo(spot.x, spot.y), aimHeading: shootHeading };
     }
-    if (!shotOn) return { ...NO_INPUT, aimHeading: shootHeading };
-    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
+    return { ...NO_INPUT, aimHeading: shootHeading };
   };
   const goPark = (): Input => {
     if (dist(r.x, r.y, parkX, parkY) > 3) return { ...NO_INPUT, ...driveTo(parkX, parkY) };
     return NO_INPUT;
   };
 
-  // The drawing stops at two TIPS, so once both are banked head home: a third
-  // is not on for a solo robot inside 30 seconds.
-  if (s.score.autoTips >= 2) s.autoStep = 6;
+  const PARK_STEP = 8;
+
+  // After the second TIP the mouth has swung back to face our own end, and the
+  // LOADING ZONE is diagonally opposite that, so carrying on would mean driving
+  // the length of the FIELD to shoot and the length of it again to park. A
+  // third TIP needs a full eight elements, which is two more cycles, so this is
+  // where the routine stops: ours is a two-tip AUTO. While the mouth still
+  // faces the end we are already on we keep feeding it, because elements
+  // sitting in a CELL at the buzzer are worth 2 each.
 
   // PARK is assessed at the buzzer, so wind down early enough to drive home.
-  // Half of top speed allows for acceleration and steering around the A-FRAME.
+  // The real routine starts parking at 28.1 s, but from further out than that
+  // we need longer, so take whichever deadline comes first. Half of top speed
+  // allows for acceleration and steering around the A-FRAME.
   const returnTime =
     dist(r.x, r.y, parkX, parkY) / Math.max(1, s.bot.drive.maxSpeed * 0.45) + 2.0;
-  if (t >= AUTO_SECONDS - returnTime) s.autoStep = 6;
+  if (t >= Math.min(STEP_BY[7], AUTO_SECONDS - returnTime)) s.autoStep = PARK_STEP;
+  if (s.score.autoTips >= 2 && mouth.side === HIVE_UP_SIDE0[OWN_HIVE]) {
+    s.autoStep = PARK_STEP;
+  }
 
   // A bot with no shooter can still bank LEAVE, so give it that and park.
-  if (!canShoot && s.autoStep < 6) {
+  if (!canShoot && s.autoStep < PARK_STEP) {
     if (!s.leaveLogged) return { ...NO_INPUT, ...driveTo(START_X - 20, START_Y - 4) };
-    s.autoStep = 6;
+    s.autoStep = PARK_STEP;
   }
 
   // Advance the script, remembering when, so a jam can be detected.
@@ -1467,10 +1524,17 @@ export function autoController(s: GameState): Input {
     s.autoStep = n;
     s.autoStepAt = t;
   };
+  // Each step gets the slot the real routine took for it. Overrun it and we
+  // move on rather than letting one stuck ball eat the whole period.
+  if (s.autoStep < PARK_STEP && t >= STEP_BY[s.autoStep]) {
+    // A reload that timed out hands whatever it managed to grab to the volley
+    // after it; a volley that timed out goes on to the next thing either way.
+    toStep(s.autoStep + 1);
+  }
   // If a reload has made no progress for 7 seconds we are hung up on something.
   // Shoot whatever we have and get home rather than grinding against a post.
   if ((s.autoStep === 1 || s.autoStep === 4) && t - s.autoStepAt > 7) {
-    toStep(s.held.length > 0 ? 5 : 6);
+    toStep(s.held.length > 0 ? 5 : PARK_STEP);
   }
 
   switch (s.autoStep) {
@@ -1519,7 +1583,9 @@ export function autoController(s: GameState): Input {
     // 4: reload on this end of the FIELD. Stop as soon as we are carrying
     // enough to finish the TIP; there is no sense topping off past that.
     case 4:
-      if (s.held.length >= Math.min(cap, needed) || refill == null) {
+      // Grab at least a pair. Fetching one ball at a time turns the far end
+      // into a shuttle run, and the trip back costs more than the extra ball.
+      if (s.held.length >= Math.min(cap, Math.max(2, needed)) || refill == null) {
         toStep(5);
         break;
       }
@@ -1529,26 +1595,40 @@ export function autoController(s: GameState): Input {
         aimHeading: aimAt(refill.x, refill.y),
       };
 
-    // 5: volley, then go round again. The 7th element across these volleys tips
-    // the CELL, which is the second tip. Our odometry shows the real routine
-    // doing exactly this on the far end: burst, eat, burst, eat, burst.
+    // 5: volley. Seven POLLEN leaves a fresh CELL just short of going over,
+    // which is what the odometry shows, so when the FLOWER on this end still
+    // has something in it we go round again; otherwise it is the NECTAR's turn.
     case 5:
       if (s.held.length === 0) {
         toStep(refill == null ? 6 : 4);
         break;
       }
       return goShoot();
+
+    // 6: fetch the one ALLIANCE NECTAR the first TIP unlocked. The human player
+    // feeds it through the LOADING ZONE, so drive in and wait to be loaded.
+    case 6: {
+      const waiting = s.nectarEntered < nectarAvailable(s);
+      if (s.held.length > 0 || !waiting) {
+        toStep(7);
+        break;
+      }
+      if (inRect(r.x, r.y, LOADING_ZONE)) return NO_INPUT; // the engine feeds us
+      return { ...NO_INPUT, ...driveTo(parkX, parkY) };
+    }
+
+    // 7: back to the spot and put the NECTAR on top of the POLLEN. Weighing
+    // two thirds more than a POLLEN, that is what takes the CELL over.
+    case 7:
+      if (s.held.length === 0) {
+        toStep(PARK_STEP);
+        break;
+      }
+      return goShoot();
   }
 
-  // 6: park. If there is time in hand and we are already home, top the CELL up
-  // with the ALLIANCE NECTAR a TIP unlocks, since the LOADING ZONE is right here.
-  if (
-    s.held.length === 0 &&
-    s.nectarEntered < nectarAvailable(s) &&
-    inRect(r.x, r.y, LOADING_ZONE)
-  ) {
-    return NO_INPUT; // sitting in the zone, the engine feeds us
-  }
+  // 8: park. The LOADING ZONE is diagonally opposite where we started, so this
+  // is the last thing we do. Anything still in the hopper goes if the shot is on.
   if (s.held.length > 0 && shotOn) return goShoot();
   return goPark();
 }

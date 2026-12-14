@@ -238,29 +238,50 @@ export const MUZZLE_HEIGHT = 10;
 export const PIECE_MASS = { pollen: 1, nectar: (3.6 / 2.8) ** 3 } as const;
 
 /**
- * What it takes to overbalance a CELL, measured from our own robot rather than
- * from a model. These are the loads the team has seen go over:
+ * What it takes to overbalance a CELL. The game elements have real published
+ * weights, and the CELL is a damped bi-stable basket on a pivot, so what puts
+ * it over is TORQUE, not a count: weight times how far out from the pivot the
+ * ball came to rest. A ball that settles against the outer lip has more
+ * leverage than one that stops near the hinge, which is why the team's own
+ * table has combinations that go over "sometimes" rather than always.
  *
- *   8 POLLEN                       7 POLLEN + 1 NECTAR
- *   5 POLLEN + 2 NECTAR            3 POLLEN + 3 NECTAR
- *   1 POLLEN + 4 NECTAR            5 NECTAR
+ * Each element contributes weight x arm, where arm runs over
+ * 1 +/- ARM_SPREAD depending on where it crossed the mouth, and the CELL goes
+ * over at TIP_TORQUE. Those three numbers reproduce every row the team scouted:
  *
- * Exactly one integer rule reproduces all six and rejects every load one
- * element short of them: a POLLEN counts 4, a NECTAR counts 7, and the CELL goes
- * over at 32. So a NECTAR is worth 1.75 POLLEN here, a good deal less than the
- * 2.12 you would get from the cube of the diameters, which is what you would
- * expect: the bigger foam ball is not as dense, and the CELL is a damped
- * bi-stable see-saw rather than a fine balance. (PIECE_MASS above is the volume
- * ratio and is still used, but for ball-on-ball and robot-on-ball collisions,
- * where size is what matters.)
+ *   reliable:    8P | 7P+1N | 5P+2N | 3P+3N | 2P+4N | 5N
+ *   borderline:  6P+1N | 4P+2N | 1P+4N      (placement decides)
+ *   never:       7P | 5P+1N | 2P+3N | 4N
+ *
+ * It also matches what our robot actually did at League Meet 2: 3 POLLEN onto
+ * the 3 staged NECTAR for the first tip, then 7 POLLEN and 1 NECTAR for the
+ * second. (PIECE_MASS above is the volume ratio and is still used, but for
+ * ball-on-ball and robot-on-ball collisions, where size is what matters.)
  */
-export const TIP_UNITS = { pollen: 4, nectar: 7 } as const;
-export const TIP_THRESHOLD = 32;
+export const PIECE_WEIGHT = { pollen: 0.055, nectar: 0.091 } as const;
+export const TIP_TORQUE = 0.4161;
+export const ARM_SPREAD = 0.05;
 
-/** How loaded a CELL is, in tip units. At or above TIP_THRESHOLD it goes over. */
-export function cellLoad(cell: readonly ("pollen" | "nectar")[]): number {
+/**
+ * Lever arm for a ball that crossed the mouth `v` inches off its centre line.
+ * `v` runs from -7 at the bottom lip, which is the corner furthest out from the
+ * pivot, to +7 at the apex, which overhangs the hinge. Out at the lip a ball has
+ * the most leverage, so the arm is longest there.
+ */
+export function landingArm(v: number): number {
+  const out = Math.max(-1, Math.min(1, v / (CELL_OPEN_SLOPE / 2)));
+  return 1 - ARM_SPREAD * out;
+}
+
+/** Torque a CELL is carrying. At or above TIP_TORQUE it goes over. */
+export function cellLoad(
+  cell: readonly ("pollen" | "nectar")[],
+  arms?: readonly number[],
+): number {
   let u = 0;
-  for (const k of cell) u += TIP_UNITS[k];
+  for (let i = 0; i < cell.length; i++) {
+    u += PIECE_WEIGHT[cell[i]] * (arms?.[i] ?? 1);
+  }
   return u;
 }
 

@@ -18,11 +18,14 @@ export default function PracticePage() {
         drop into flowers and the garden. The CELL mouth is the only opening and it leans 30 degrees
         off vertical, so you can only score from the end of the FIELD it faces. It starts facing YOUR
         ALLIANCE wall, so you can shoot it straight off the starting TILE, and every TIP swings it
-        round to face the opponent and sends you the length of the FIELD. A CELL goes over on weight
-        rather than count: a NECTAR is worth 1.75 POLLEN, and 8 POLLEN does it. With the 3 NECTAR it
-        starts staged with, 3 more POLLEN tips it the first time; the empty one that swings up next
-        takes a full 8. The first 30 seconds run our real two-tip AUTO, then it&apos;s yours.
-        Keyboard, controller and touch all work.
+        round to face the opponent and sends you the length of the FIELD. A CELL goes over on TORQUE,
+        not count: each ball&apos;s real weight times how far out from the pivot it settled, so a lob
+        that drops on the outer lip tips it sooner than one that lands by the hinge. That is why some
+        loads are reliable (8 POLLEN, or 7 POLLEN and a NECTAR, or 3 and 3) and some are a coin flip
+        (6 POLLEN and a NECTAR). With the 3 NECTAR it starts staged with, 3 more POLLEN tips it the
+        first time; the empty one that swings up next needs a full load. The first 30 seconds run our
+        real two-tip AUTO, timed off our own League Meet 2 quals 8 log, then it&apos;s yours. Keyboard,
+        controller and touch all work.
       </Callout>
       <RequireLogin blurb="Driver practice is team-only. Enter the team password.">
         <PracticeSim />

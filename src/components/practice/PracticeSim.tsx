@@ -435,14 +435,15 @@ function Menu({
       <div className="rounded-xl border p-3" style={{ background: "var(--bg-sunken)" }}>
         <div className="mb-2 flex items-center gap-1.5">
           <span className="text-sm font-semibold text-[var(--text)]">Autonomous</span>
-          <InfoTip text="The sim runs our real two-tip auto, taken from the team's own auto drawing and checked against the odometry in all ten of our league auto logs. It is the only auto here on purpose: practice reps should start from the same place a real match does." />
+          <InfoTip text="The sim runs our real two-tip auto, taken from the team's own auto drawing and timed off the odometry from League Meet 2 quals 8, our red-side log. It is the only auto here on purpose: practice reps should start from the same place a real match does." />
         </div>
         <ol className="space-y-1 text-xs text-[var(--text-dim)]">
-          <li><span className="font-medium text-[var(--text)]">1.</span> Shoot the 4 pre-loaded POLLEN into our CELL from the starting TILE. The 3rd tips it, on top of the 3 staged NECTAR.</li>
-          <li><span className="font-medium text-[var(--text)]">2.</span> Run along our own wall and scoop the 4 GARDEN POLLEN.</li>
-          <li><span className="font-medium text-[var(--text)]">3.</span> Cross the FIELD, because the TIP swung the mouth to face the far end.</li>
-          <li><span className="font-medium text-[var(--text)]">4.</span> Shoot those 4, eat 4 out of the FLOWER on that wall, shoot those too. The 8th tips the fresh CELL.</li>
-          <li><span className="font-medium text-[var(--text)]">5.</span> Park in the LOADING ZONE, diagonally opposite where we started.</li>
+          <li><span className="font-medium text-[var(--text)]">0.0s</span> Flywheel to 1500, then empty the pre-loaded POLLEN into our CELL from the starting TILE. The 3rd tips it, on top of the 3 staged NECTAR.</li>
+          <li><span className="font-medium text-[var(--text)]">3.5s</span> Run along our own wall to the GARDEN, still firing on the move, and scoop its 4 POLLEN.</li>
+          <li><span className="font-medium text-[var(--text)]">6.8s</span> Cross the FIELD, because the TIP swung the mouth to face the far end.</li>
+          <li><span className="font-medium text-[var(--text)]">11.0s</span> Burst of 3, out to the FLOWER on that wall for 4 more, burst again.</li>
+          <li><span className="font-medium text-[var(--text)]">22.6s</span> Duck into the LOADING ZONE for the ALLIANCE NECTAR the first TIP unlocked and put it on top. That is the second TIP.</li>
+          <li><span className="font-medium text-[var(--text)]">28.1s</span> Park in the LOADING ZONE, diagonally opposite where we started.</li>
         </ol>
       </div>
 

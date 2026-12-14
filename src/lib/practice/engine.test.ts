@@ -20,9 +20,10 @@ import {
 import {
   HIVES,
   FLOWERS,
-  TIP_THRESHOLD,
-  TIP_UNITS,
+  TIP_TORQUE,
+  PIECE_WEIGHT,
   cellLoad,
+  landingArm,
   FIELD,
   inRect,
   RED_GARDEN,
@@ -460,13 +461,43 @@ describe("our real two-tip AUTO", () => {
   };
 
   it("runs the drawn sequence: two TIPS, LEAVE and PARK", () => {
-    // The team's own AUTO drawing: 4 preloads tip the staged CELL, then the
-    // GARDEN's 4 and a FLOWER's 4 tip the fresh one, then park. Element counts
-    // are what tip a CELL, so 3 staged NECTAR + 4 POLLEN = 7 = the first tip.
+    // The team's own AUTO drawing: the preloads tip the staged CELL, then the
+    // GARDEN's 4 and a FLOWER's 4 tip the fresh one, then park.
     const g = run(1);
     expect(g.score.autoTips).toBe(2);
     expect(g.score.autoLeave).toBe(PTS.leave);
     expect(g.score.autoPark).toBe(PTS.park);
+  });
+
+  it("stops at two TIPS, because that is the routine we actually run", () => {
+    for (const seed of [1, 3, 5, 7, 11, 13]) {
+      expect(run(seed).score.autoTips).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("keeps the flywheel down for the first 1.5 s, as the odometry shows", () => {
+    // League Meet 2 quals 8: the first lob of the match leaves at t = 1.56 s,
+    // after the shooter has come up to about 1500 rpm. Nothing goes before that.
+    seedRandom(1);
+    const g = createGame(buildProfileBot(DEFAULT_PROFILE));
+    g.phase = "auto";
+    const preload = g.held.length;
+    for (let i = 0; i < 1.4 / 0.02; i++) step(g, autoController(g), 0.02);
+    expect(g.held.length).toBe(preload);
+    for (let i = 0; i < 2 / 0.02; i++) step(g, autoController(g), 0.02);
+    expect(g.held.length).toBeLessThan(preload);
+  });
+
+  it("tips the staged CELL in the first few seconds, like the real routine", () => {
+    // Real first TIP lands around 3.5 s: three POLLEN onto the three staged
+    // NECTAR, shot from the starting TILE before the robot has gone anywhere.
+    for (const seed of [2, 3, 4]) {
+      seedRandom(seed);
+      const g = createGame(buildProfileBot(DEFAULT_PROFILE));
+      g.phase = "auto";
+      for (let i = 0; i < 6 / 0.02; i++) step(g, autoController(g), 0.02);
+      expect(g.score.autoTips).toBeGreaterThanOrEqual(1);
+    }
   });
 
   it("crosses the FIELD after the first TIP, because the mouth swaps ends", () => {
@@ -488,53 +519,90 @@ describe("our real two-tip AUTO", () => {
 });
 
 describe("what it takes to TIP a CELL", () => {
-  // Every load our robot has actually put over the balance point, and for each
-  // one the load a single element short of it, which must NOT go over.
-  const TIPS: Array<[pollen: number, nectar: number]> = [
+  // Straight off the team's own table. A CELL goes over on torque, not count, so
+  // where a ball settles decides the marginal loads: "reliable" means it goes
+  // over wherever the balls land, "borderline" means placement decides, and
+  // "never" means it will not go over even with every ball out on the lip.
+  const RELIABLE: Array<[pollen: number, nectar: number]> = [
     [8, 0],
     [7, 1],
     [5, 2],
     [3, 3],
-    [1, 4],
+    [2, 4],
     [0, 5],
+  ];
+  const BORDERLINE: Array<[pollen: number, nectar: number]> = [
+    [6, 1],
+    [4, 2],
+    [1, 4],
+  ];
+  const NEVER: Array<[pollen: number, nectar: number]> = [
+    [7, 0],
+    [5, 1],
+    [3, 2],
+    [0, 4],
   ];
   const cell = (pollen: number, nectar: number) =>
     [...Array<PieceKind>(pollen).fill("pollen"), ...Array<PieceKind>(nectar).fill("nectar")];
+  // Arms for a whole CELL loaded at one extreme: every ball out on the lip
+  // (most leverage) or every ball tucked up by the hinge (least).
+  const allOut = (n: number) => Array<number>(n).fill(landingArm(-CELL_OPEN_SLOPE / 2));
+  const allIn = (n: number) => Array<number>(n).fill(landingArm(CELL_OPEN_SLOPE / 2));
 
-  it.each(TIPS)("tips on %i POLLEN + %i NECTAR", (pollen, nectar) => {
-    expect(cellLoad(cell(pollen, nectar))).toBeGreaterThanOrEqual(TIP_THRESHOLD);
+  it.each(RELIABLE)("goes over on %i POLLEN + %i NECTAR wherever they land", (p, n) => {
+    const c = cell(p, n);
+    expect(cellLoad(c, allIn(c.length))).toBeGreaterThanOrEqual(TIP_TORQUE);
   });
 
-  it.each(TIPS)("does NOT tip one element short of %i POLLEN + %i NECTAR", (pollen, nectar) => {
-    const short = pollen > 0 ? cell(pollen - 1, nectar) : cell(0, nectar - 1);
-    expect(cellLoad(short)).toBeLessThan(TIP_THRESHOLD);
+  it.each(BORDERLINE)("is borderline on %i POLLEN + %i NECTAR", (p, n) => {
+    const c = cell(p, n);
+    expect(cellLoad(c, allIn(c.length))).toBeLessThan(TIP_TORQUE);
+    expect(cellLoad(c, allOut(c.length))).toBeGreaterThanOrEqual(TIP_TORQUE);
   });
 
-  it("weighs a NECTAR at 1.75 POLLEN, the only ratio that fits all six", () => {
-    expect(TIP_UNITS.nectar / TIP_UNITS.pollen).toBeCloseTo(1.75, 10);
+  it.each(NEVER)("will not go over on %i POLLEN + %i NECTAR", (p, n) => {
+    const c = cell(p, n);
+    expect(cellLoad(c, allOut(c.length))).toBeLessThan(TIP_TORQUE);
+  });
+
+  it("uses the published element weights", () => {
+    expect(PIECE_WEIGHT.pollen).toBeCloseTo(0.055, 10);
+    expect(PIECE_WEIGHT.nectar).toBeCloseTo(0.091, 10);
+  });
+
+  it("gives a ball on the outer lip more leverage than one by the hinge", () => {
+    expect(landingArm(-CELL_OPEN_SLOPE / 2)).toBeGreaterThan(1);
+    expect(landingArm(CELL_OPEN_SLOPE / 2)).toBeLessThan(1);
+    expect(landingArm(0)).toBeCloseTo(1, 10);
   });
 
   it("stages 3 NECTAR in the up CELL only, so the fresh one needs a full load", () => {
     const g = createGame(testBot);
     expect(g.hiveCell[OWN_HIVE]).toHaveLength(HIVE_START_NECTAR);
+    expect(g.hiveCellArm[OWN_HIVE]).toHaveLength(HIVE_START_NECTAR);
     expect(g.hiveDownCell[OWN_HIVE]).toHaveLength(0);
   });
 
-  it("does not tip on the staged NECTAR alone, but goes over on the 3rd POLLEN", () => {
+  it("needs 3 more POLLEN on the staged NECTAR, which is what our AUTO does", () => {
     const g = createGame(testBot);
     g.phase = "teleop";
     g.time = 40;
     step(g, NO_INPUT, 0.02);
     expect(g.score.teleopTips).toBe(0);
     expect(g.hiveFlip[OWN_HIVE]).toBe(0);
-    // 3 NECTAR = 21, and the 3rd POLLEN takes it to 33
-    expect(cellLoad(cell(2, HIVE_START_NECTAR))).toBeLessThan(TIP_THRESHOLD);
-    expect(cellLoad(cell(3, HIVE_START_NECTAR))).toBeGreaterThanOrEqual(TIP_THRESHOLD);
+    const two = cell(2, HIVE_START_NECTAR);
+    const three = cell(3, HIVE_START_NECTAR);
+    expect(cellLoad(two, allOut(two.length))).toBeLessThan(TIP_TORQUE);
+    expect(cellLoad(three, allIn(three.length))).toBeGreaterThanOrEqual(TIP_TORQUE);
   });
 
-  it("takes a full 8 POLLEN in the empty CELL that comes up after a TIP", () => {
-    expect(cellLoad(cell(7, 0))).toBeLessThan(TIP_THRESHOLD);
-    expect(cellLoad(cell(8, 0))).toBeGreaterThanOrEqual(TIP_THRESHOLD);
+  it("matches the second TIP from League Meet 2 quals 8: 7 POLLEN + 1 NECTAR", () => {
+    const seven = cell(7, 0);
+    const withNectar = cell(7, 1);
+    // seven POLLEN on their own leave it just short, which is why our robot
+    // went and fetched the ALLIANCE NECTAR before the CELL went over
+    expect(cellLoad(seven, allOut(seven.length))).toBeLessThan(TIP_TORQUE);
+    expect(cellLoad(withNectar, allIn(withNectar.length))).toBeGreaterThanOrEqual(TIP_TORQUE);
   });
 });
 

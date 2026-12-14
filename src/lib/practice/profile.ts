@@ -57,7 +57,7 @@ export const DEFAULT_PROFILE: ProfileInputs = {
   shooterRangeFt: 12,
   accuracyPct: 90,
   nectarAccuracyPct: 70,
-  fireRate: 2,
+  fireRate: 2.1,
   hasTurret: true,
   turretArcDeg: 90,
 };
