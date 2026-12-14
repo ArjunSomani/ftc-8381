@@ -2,9 +2,10 @@
  * BIOBUZZ field geometry, built to the official Competition Manual (Section 9 +
  * 10, TU12) rather than eyeballed. Scaled onto the real 144" x 144" field (36
  * interlocking 24" foam tiles). Key manual figures used:
- *   - Fig 9-2  field zones (red alliance LEFT, blue RIGHT)
- *   - Fig 9-3  LOADING ZONE (23" wide x 11" deep, against the alliance wall one
- *              tile in from the corner) and GARDEN (23" x 2" tape line, corner)
+ *   - Fig 9-2  field zones. Robots start against the TOP and BOTTOM walls; each
+ *              alliance's LOADING ZONE is on a SIDE wall diagonally opposite.
+ *   - Fig 9-3  LOADING ZONE (23" wide x 11" deep, against a side wall one tile
+ *              in from the corner) and GARDEN (23" x 2" tape line, corner)
  *   - Fig 9-9/9-10 HIVE structure (two hives 25.5" center-to-center, cells
  *                  18.84" apart, frame 49.46" x 38.95")
  *   - Fig 9-12 FLOWER (small floor footprint; ~2.8" pollen hole, 4" top opening)
@@ -29,26 +30,27 @@ export interface Rect {
 /**
  * The two HIVES (red + blue), 25.5" center-to-center in the FIELD center.
  *
- * Orientation comes from our own robot's odometry across both league meets, not
- * guesswork. In every one of the ten AUTO logs the aim point sits at a fixed
- * coordinate along the hive-to-hive axis (58") while the aim coordinate along
- * the OTHER axis flips between 55" and 86" as the HIVE tips, with our ROBOT
- * starting at 10.8" off its own ALLIANCE wall. That means:
- *   - the two HIVES sit side by side PARALLEL to the ALLIANCE walls, and
- *   - each HIVE's CELLS tip toward one ALLIANCE or the other.
- * So at the start your CELL mouth faces YOU and you can shoot it from the
- * starting TILE, and every TIP swings it to face the opponent, forcing you to
- * drive downfield to keep scoring. That is the whole shape of the game.
- *
- * Red's ALLIANCE wall is x = 0, so the HIVES are offset along y and the CELLS
- * tip along x. HIVES[0] is the RED hive (the player's own, since the sim is the
- * red driver); HIVES[1] is the blue (opponent) hive, drawn for realism but not
- * scored. r is a rough footprint radius used for rolling-piece deflection; the
- * scoring OPENING is the pentagon defined below, not this circle.
+ * Orientation is fixed by the real field layout and confirmed twice over. Our
+ * own odometry across both league meets puts the aim point at a FIXED coordinate
+ * along the hive-to-hive axis (58") while the aim coordinate along the OTHER
+ * axis flips between 55" and 86" as the HIVE tips, with the ROBOT starting
+ * 10.8" off its ALLIANCE wall and parking at the far end. Our team's own AUTO
+ * drawing shows the same thing: the two HIVES sit side by side left-to-right,
+ * each HIVE's CELLS tip toward the TOP or BOTTOM wall, and robots start against
+ * those top/bottom walls. So:
+ *   - ALLIANCE (starting) walls are y = 0 (blue) and y = 144 (red),
+ *   - the HIVES are offset along x and the CELLS tip along y,
+ *   - at the start your CELL mouth faces YOU, so you can shoot it from the
+ *     starting TILE, and every TIP swings it to face the opponent, forcing you
+ *     to drive the length of the FIELD to keep scoring.
+ * HIVES[0] is the RED hive (the player's own, since the sim is the red driver);
+ * HIVES[1] is the blue (opponent) hive, drawn for realism but not scored. r is a
+ * rough footprint radius used for rolling-piece deflection; the scoring OPENING
+ * is the pentagon defined below, not this circle.
  */
 export const HIVES: Circle[] = [
-  { x: 72, y: 72 - 12.75, r: 9 }, // red hive (own)
-  { x: 72, y: 72 + 12.75, r: 9 }, // blue hive (opponent)
+  { x: 72 - 12.75, y: 72, r: 9 }, // red hive (own)
+  { x: 72 + 12.75, y: 72, r: 9 }, // blue hive (opponent)
 ];
 export const OWN_HIVE = 0; // the red driver scores their own hive only
 export const HIVE_CELL_OFFSET = 9.42; // half of 18.84" (manual Fig 9-9)
@@ -71,13 +73,13 @@ export const HIVE_CELL_OFFSET = 9.42; // half of 18.84" (manual Fig 9-9)
  * AprilTag-bearing bottom), so a shot can only score through the mouth and only
  * from the side the mouth faces. Shots at the back or sides bounce off.
  */
-export const FRAME_WIDTH = 49.46; // along the pivot axis (parallel to the alliance walls)
-export const FRAME_DEPTH = 38.95; // across it
+export const FRAME_WIDTH = 49.46; // along the pivot axis = field x (parallel to the alliance walls)
+export const FRAME_DEPTH = 38.95; // across it = field y (the tip axis)
 export const HIVE_PIVOT_HEIGHT = 43.95;
 export const HIVE_BOTTOM_HEIGHT = 30.6;
 
 /** Opening outline, inches (Fig 9-11). */
-export const CELL_OPEN_W = 20; // across the mouth, along the pivot axis
+export const CELL_OPEN_W = 20; // across the mouth, along the pivot axis (field x)
 export const CELL_OPEN_SLOPE = 14; // bottom lip to apex, measured in the tilted plane
 export const CELL_SHOULDER = 7.61; // straight-sided height before the gable starts
 export const CELL_DEPTH = 12.04; // how far the tub extends behind the opening (Fig 9-9)
@@ -108,12 +110,12 @@ export const CELL_LIP_LOW_Z = CELL_OPEN_Z - (CELL_OPEN_SLOPE / 2) * CELL_TILT_SI
 export const CELL_LIP_HIGH_Z = CELL_OPEN_Z + (CELL_OPEN_SLOPE / 2) * CELL_TILT_SIN; // 65.6"
 
 /**
- * Which way the up-facing CELL of a HIVE points along the tip axis (field x).
- * Red's CELL starts facing red (-x, toward the red ALLIANCE wall at x = 0) and
- * blue's starts facing blue, so each ALLIANCE can shoot its own HIVE from its
- * own starting TILE. Each TIP swaps it.
+ * Which way the up-facing CELL of a HIVE points along the tip axis (field y).
+ * Red's CELL starts facing red (+y, toward the red ALLIANCE wall at y = 144) and
+ * blue's starts facing blue (-y), so each ALLIANCE can shoot its own HIVE from
+ * its own starting TILE. Each TIP swaps it.
  */
-export const HIVE_UP_SIDE0 = [-1, 1];
+export const HIVE_UP_SIDE0 = [1, -1];
 export function upSide(hiveIndex: number, flip: number): number {
   return HIVE_UP_SIDE0[hiveIndex] * (flip === 0 ? 1 : -1);
 }
@@ -149,14 +151,14 @@ export function cellMouth(hiveIndex: number, flip: number): CellMouth {
   const h = HIVES[hiveIndex];
   const side = upSide(hiveIndex, flip);
   return {
-    cx: h.x + side * CELL_OPEN_OFF,
-    cy: h.y,
+    cx: h.x,
+    cy: h.y + side * CELL_OPEN_OFF,
     cz: CELL_OPEN_Z,
     side,
-    ax: side,
-    ay: 0,
-    bx: 0,
-    by: 1,
+    ax: 0,
+    ay: side,
+    bx: 1,
+    by: 0,
     // normal: 30 degrees above horizontal, pointing outward
     nh: CELL_TILT_SIN,
     nz: CELL_TILT_COS,
@@ -236,15 +238,19 @@ export const MUZZLE_HEIGHT = 10;
 export const PIECE_MASS = { pollen: 1, nectar: (3.6 / 2.8) ** 3 } as const;
 
 /**
- * The overbalance point, in POLLEN-equivalents. Calibrated against what both
- * league meets actually produced (78 alliance-matches of FTCScout breakdowns):
- * 0.50 HIVE TIPS per alliance in AUTO (44 of 78 alliances got none, only 5 got
- * two) and 1.97 across a whole match, with up to 7 elements seen still sitting
- * in a CELL un-tipped. Fig 10-2 stages the up CELL with 3 NECTAR = 6.37
- * POLLEN-equivalents, so the FIRST tip takes about 6 more POLLEN and each one
- * after that a full 12, which is what those distributions imply.
+ * The overbalance point, as an ELEMENT COUNT. Pinned by what our own ROBOT
+ * actually does rather than by a torque model: Fig 10-2 stages the up CELL with
+ * 3 NECTAR and that does not tip on its own, 4 more elements on top of it DOES
+ * (3 + 4 = 7), and the fresh CELL that comes up empty afterwards tips partway
+ * through a second pair of 4-element volleys (the 7th of those 8). Both of those
+ * land on 7, and they only BOTH land on 7 if every element counts the same
+ * toward the tip, so the threshold is a count and not a mass. That is also
+ * physically reasonable: the CELL is a damped bi-stable see-saw with a wide
+ * dead band, not a fine balance, so it goes over on being loaded rather than on
+ * a precise gram count. (PIECE_MASS below is still real and still used, but for
+ * ball-on-ball and robot-on-ball collisions, where size genuinely matters.)
  */
-export const TIP_MASS = 12;
+export const TIP_ELEMENTS = 7;
 
 /** Mass currently sitting in a CELL, in POLLEN-equivalents. */
 export function cellMass(cell: readonly ("pollen" | "nectar")[]): number {
@@ -257,20 +263,20 @@ export function cellMass(cell: readonly ("pollen" | "nectar")[]): number {
 export function upCell(hive: Circle, flip: number): Circle {
   const i = HIVES.indexOf(hive);
   const side = upSide(i < 0 ? 0 : i, flip);
-  return { x: hive.x + side * CELL_OPEN_OFF, y: hive.y, r: hive.r };
+  return { x: hive.x, y: hive.y + side * CELL_OPEN_OFF, r: hive.r };
 }
 export function downCell(hive: Circle, flip: number): Circle {
   const i = HIVES.indexOf(hive);
   const side = -upSide(i < 0 ? 0 : i, flip);
-  return { x: hive.x + side * CELL_OPEN_OFF, y: hive.y, r: hive.r };
+  return { x: hive.x, y: hive.y + side * CELL_OPEN_OFF, r: hive.r };
 }
 
 /** A-frame legs splay to the frame base corners (49.46" x 38.95"), on the floor. */
 export const AFRAME_LEGS: Circle[] = [
-  { x: 72 - 19.5, y: 72 - 24.7, r: 2.3 },
-  { x: 72 + 19.5, y: 72 - 24.7, r: 2.3 },
-  { x: 72 - 19.5, y: 72 + 24.7, r: 2.3 },
-  { x: 72 + 19.5, y: 72 + 24.7, r: 2.3 },
+  { x: 72 - 24.7, y: 72 - 19.5, r: 2.3 },
+  { x: 72 + 24.7, y: 72 - 19.5, r: 2.3 },
+  { x: 72 - 24.7, y: 72 + 19.5, r: 2.3 },
+  { x: 72 + 24.7, y: 72 + 19.5, r: 2.3 },
 ];
 
 /**
@@ -297,10 +303,12 @@ export const GARDENS: Rect[] = [RED_GARDEN, BLUE_GARDEN];
 export const GARDEN_START_POLLEN = 4;
 
 /**
- * LOADING ZONE: 23" wide x 11" deep, against the alliance wall, ONE TILE in from
- * the corner (Fig 9-3), not in the corner itself. Red is on the LEFT wall in the
+ * LOADING ZONE: 23" wide x 11" deep, against a SIDE wall, ONE TILE in from the
+ * corner (Fig 9-3), not in the corner itself. Red is on the LEFT wall in the
  * second tile from the top (y 24..47); blue is 180-degree symmetric on the RIGHT
- * wall (y 97..120). PARK = being at least partially in your LOADING ZONE.
+ * wall (y 97..120). Note this is DIAGONALLY OPPOSITE where that alliance starts,
+ * which is why both our AUTOs cross the whole FIELD before parking.
+ * PARK = being at least partially in your LOADING ZONE.
  */
 export const LOADING_ZONE: Rect = { x: 0, y: 24, w: 11, h: 23 };
 export const BLUE_LOADING_ZONE: Rect = { x: FIELD - 11, y: 97, w: 11, h: 23 };
@@ -311,10 +319,17 @@ export const ALLIANCE_NECTAR = 5;
 /** POLLEN pre-loaded in the ROBOT at the start (Fig 10-2 / rule 10.3.4). */
 export const ROBOT_PRELOAD_POLLEN = 4;
 
-/** Red starts against the LEFT wall and LEAVEs by driving off it (+x). */
-export const START_X = 10; // robot center just off the left wall (contacting it)
-export const START_Y = 72; // centered on the red alliance wall
-export const LEAVE_CLEAR = 12; // inches off the wall that counts as LEAVE
+/**
+ * Red starts against its ALLIANCE wall (the BOTTOM, y = 144) and LEAVEs by
+ * driving off it (-y). The x is taken straight off our own AUTO drawing: the
+ * robot lines up about 9" to the hive side of FIELD centre so it can lob into
+ * its own CELL without moving. (The drawing is the blue-side mirror of this,
+ * rotated 180 degrees, exactly as the team runs it.)
+ */
+export const START_X = 62.6;
+export const START_Y = 135; // robot center flush against the bottom wall
+export const START_HEADING = -Math.PI / 2; // nose pointed downfield (-y)
+export const LEAVE_CLEAR = 12; // inches off your own wall that counts as LEAVE
 
 /** Robot footprint, inches (18" sizing cube). */
 export const ROBOT_SIZE = 18;

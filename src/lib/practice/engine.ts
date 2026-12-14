@@ -20,11 +20,12 @@ import {
   LOADING_ZONE,
   FIELD_PIECES,
   GARDEN_PIECES,
-  TIP_MASS,
-  cellMass,
+  TIP_ELEMENTS,
+  HIVE_UP_SIDE0,
   onMouthSide,
   START_X,
   START_Y,
+  START_HEADING,
   LEAVE_CLEAR,
   AFRAME_LEGS,
   upCell,
@@ -91,7 +92,6 @@ export type PieceKind = "pollen" | "nectar";
  *   one-tip  -> leave, tip the hive once, park early (safe, repeatable)
  *   two-tip  -> leave, tip twice, then park (aggressive, needs a refill cycle)
  */
-export type AutoPlan = "one-tip" | "two-tip";
 
 export interface Piece {
   x: number;
@@ -190,8 +190,10 @@ export const NO_INPUT: Input = {
 export interface GameState {
   bot: BotSpec;
   phase: Phase;
-  /** The scripted auto to run during the 30s autonomous period. */
-  autoPlan: AutoPlan;
+  /** Which step of our scripted AUTO is running (see autoController). */
+  autoStep: number;
+  /** Match time the current AUTO step began, used to bail out of a jam. */
+  autoStepAt: number;
   time: number; // seconds elapsed (0..MATCH_SECONDS)
   robot: { x: number; y: number; heading: number; vx: number; vy: number };
   held: PieceKind[];
@@ -237,13 +239,14 @@ export interface GameState {
   turretLocked: boolean;
 }
 
-export function createGame(bot: BotSpec, autoPlan: AutoPlan = "two-tip"): GameState {
+export function createGame(bot: BotSpec): GameState {
   return {
     bot,
     phase: "pre",
-    autoPlan,
+    autoStep: 0,
+    autoStepAt: 0,
     time: 0,
-    robot: { x: START_X, y: START_Y, heading: 0, vx: 0, vy: 0 },
+    robot: { x: START_X, y: START_Y, heading: START_HEADING, vx: 0, vy: 0 },
     // Robots start the MATCH pre-loaded with 4 POLLEN (manual 10.3.4).
     held: Array(Math.min(ROBOT_PRELOAD_POLLEN, bot.intake.capacity)).fill("pollen") as PieceKind[],
     pieces: [...FIELD_PIECES, ...GARDEN_PIECES].map((p: SpawnPoint) => ({
@@ -755,12 +758,12 @@ function landInCell(s: GameState, kind: PieceKind): void {
   cell.push(kind);
   s.justScored = true;
   const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-  // A TIP is an overbalance, so it is the MASS in the up CELL that decides, not
-  // the element count: a NECTAR weighs about 2.12 POLLEN.
-  if (cellMass(cell) >= TIP_MASS) {
-    // TIP: the hive pivots (+20). The up cell's contents spill onto the field,
-    // and the OTHER (down) cell rotates up KEEPING its staged elements, so a
-    // second tip only needs to top that cell back up to the threshold.
+  // The CELL goes over once it holds TIP_ELEMENTS elements, counting the 3
+  // NECTAR the manual stages in it. See field.ts for why this is a count and
+  // not a mass.
+  if (cell.length >= TIP_ELEMENTS) {
+    // TIP: the hive pivots (+20). The up cell's contents spill onto the field
+    // and the empty down cell rotates up facing the other half of the field.
     if (s.phase === "auto") s.score.autoTips += 1;
     else s.score.teleopTips += 1;
     spill(s, c.x, c.y, cell);
@@ -774,7 +777,7 @@ function landInCell(s: GameState, kind: PieceKind): void {
   } else {
     // A ball in the cell is worth 2 ONLY if it is still there at the buzzer
     // (a tip spills the cell), so this is a placement, not banked points.
-    const pct = Math.round((cellMass(cell) / TIP_MASS) * 100);
+    const pct = Math.round((cell.length / TIP_ELEMENTS) * 100);
     addFlash(s, c.x, c.y, `CELL ${pct}% to TIP`, "#97a2b8");
   }
   // Count of elements in the own up CELL. Assessed for points at the buzzer.
@@ -999,8 +1002,12 @@ export function step(s: GameState, input: Input, dt: number): void {
   for (const leg of AFRAME_LEGS) solveBoxCircle(r, hw, hh, leg.x, leg.y, leg.r);
   for (const fl of FLOWERS) solveBoxCircle(r, hw, hh, fl.x, fl.y, fl.r);
 
-  // ---- LEAVE (auto only): robot no longer contacting the alliance wall.
-  if (s.phase === "auto" && !s.leaveLogged && r.x > START_X + LEAVE_CLEAR) {
+  // ---- LEAVE (auto only): robot has left its starting position on the
+  // ALLIANCE wall. Measured as distance travelled from the start pose rather
+  // than depth into the FIELD, because our real AUTO banks LEAVE by running
+  // ALONG our own wall to the GARDEN (odometry: y moves 10.8" to 15.0" while x
+  // moves 54"), and that is plainly no longer the starting position.
+  if (s.phase === "auto" && !s.leaveLogged && dist(r.x, r.y, START_X, START_Y) > LEAVE_CLEAR) {
     s.leaveLogged = true;
     s.score.autoLeave = PTS.leave;
     addFlash(s, r.x, r.y, "LEAVE +3", "#2dd4bf");
@@ -1298,44 +1305,6 @@ export function autoController(s: GameState): Input {
   // but inside the shooter's reach. Measured from the AIM POINT, and the muzzle
   // sits a robot radius closer, so add that back in.
   const minRange = minLobRange(aim.z - MUZZLE_HEIGHT, exit) + botRadius(s.bot);
-  const standoff = Math.min(Math.max(minRange + 10, 46), s.bot.shooter.range - 4);
-
-  /**
-   * Where to shoot from. Our own telemetry says our robot does NOT line up on
-   * the hive axis: at Meet 2 it parked 42.6" out past the mouth and 25" off to
-   * the side, a 50.4" shot, and held that spot for a three-second burst. The
-   * mouth is 20" wide so that diagonal still drops in, and standing off to one
-   * side keeps the A-FRAME legs and the opposing HIVE out of the way. This
-   * mirrors that: a standoff split about 45% across and 89% outward.
-   */
-  const acrossFrac = 0.45;
-  const outFrac = Math.sqrt(Math.max(0, 1 - acrossFrac * acrossFrac));
-  const pickSpot = (sign: number) => ({
-    x: aim.x + mouth.ax * standoff * outFrac + mouth.bx * sign * standoff * acrossFrac,
-    y: aim.y + mouth.ay * standoff * outFrac + mouth.by * sign * standoff * acrossFrac,
-  });
-  const inField = (q: { x: number; y: number }) => {
-    const pad = botRadius(s.bot) + 2;
-    return (
-      q.x > pad && q.x < FIELD - pad && q.y > pad && q.y < FIELD - pad
-    );
-  };
-  // Take whichever side is actually on the FIELD, and otherwise the one we are
-  // already nearer, so a refill and the shot are on the same side.
-  const candA = pickSpot(1);
-  const candB = pickSpot(-1);
-  const okA = inField(candA);
-  const okB = inField(candB);
-  const shootSpot =
-    okA && okB
-      ? dist(r.x, r.y, candA.x, candA.y) <= dist(r.x, r.y, candB.x, candB.y)
-        ? candA
-        : candB
-      : okA
-        ? candA
-        : okB
-          ? candB
-          : { x: aim.x + mouth.ax * standoff, y: aim.y + mouth.ay * standoff };
 
   // A turret bot points its BACK at the cell so auto-aim can lock; a fixed
   // shooter points its front at it.
@@ -1345,130 +1314,234 @@ export function autoController(s: GameState): Input {
   const cap = s.bot.intake.capacity;
 
   /**
-   * The plan. Our real AUTO is a preload volley plus cycles, and across 78
-   * alliance-matches of league data an entire two-robot ALLIANCE averaged 0.50
-   * HIVE TIPS in AUTO, so one TIP from a solo robot is already a strong result.
-   * "one-tip" banks its TIP and tucks into the LOADING ZONE early; "two-tip"
-   * keeps cycling for whatever else it can put in the CELL before the buzzer.
+   * ---------------------------------------------------------------------
+   * OUR AUTO. This is not a generic routine: it is the one our robot runs,
+   * taken from the team's own AUTO drawing and cross-checked against the
+   * odometry in all ten of our league AUTO logs. The drawing is the blue-side
+   * version; the sim is the red driver, so the whole thing is rotated 180
+   * degrees (NOT mirrored, because a mirror would put the FLOWER on a wall
+   * that has none). Step by step:
+   *
+   *   0 VOLLEY   Sit on the starting TILE and empty the 4 pre-loaded POLLEN
+   *              into our own CELL. It starts facing our ALLIANCE, so the shot
+   *              is on before we have moved. 3 staged NECTAR + 4 POLLEN = 7
+   *              elements, so the 4th shot TIPS it. (Telemetry: we sit still
+   *              for the first 3.5 s and shoot a 44.5" lob.)
+   *   1 GARDEN   Drive along our own wall to the GARDEN and scoop its 4 POLLEN.
+   *              They are worth 1 each on the tape and 2 each in a CELL, and
+   *              they count toward the next TIP, so this is a free upgrade.
+   *   2 CROSS    The TIP swung the mouth to face the OTHER end of the FIELD, so
+   *              cross the whole FIELD, hugging the side wall to stay clear of
+   *              the A-FRAME.
+   *   3 SHOOT A  Empty those 4 into the fresh CELL (telemetry: a 50.4" lob held
+   *              for a 3 s burst).
+   *   4 FLOWER   Eat 4 POLLEN out of the FLOWER on this end.
+   *   5 SHOOT B  Shoot those 4. The 7th element of the two volleys TIPS the
+   *              CELL again: that is the second tip.
+   *   6 PARK     Tuck into the LOADING ZONE, which is diagonally opposite where
+   *              we started, so parking is the last thing we do.
+   *
+   * Steps 2 to 5 read the CELL's CURRENT facing rather than assuming the first
+   * TIP landed, so a missed volley degrades into "shoot the GARDEN load from
+   * this end" instead of driving to the wrong end of the FIELD.
    */
-  const stopAfterTip = s.autoPlan === "one-tip";
-  const tipsDone = s.score.autoTips;
 
-  // PARK: both plans always park (the engine assesses AUTO PARK at the buzzer).
-  // The wind-down is based on how long it would take to drive back from here,
-  // using ~half of top speed to allow for acceleration and steering.
-  const returnTime =
-    dist(r.x, r.y, parkX, parkY) / Math.max(1, s.bot.drive.maxSpeed * 0.45) + 2.5;
-  const windDown = t >= AUTO_SECONDS - returnTime;
+  // The two places we shoot from, straight off the drawing (rotated for red).
+  // Near: the starting TILE itself. Far: just inside the opposite corner, by
+  // the FLOWER on that wall, 53" from the mouth.
+  const NEAR_SHOOT = { x: START_X, y: START_Y - 6 };
+  const FAR_SHOOT = { x: 33, y: 10 };
+  const facingUs = mouth.side === HIVE_UP_SIDE0[OWN_HIVE];
+  const spot = facingUs ? NEAR_SHOOT : FAR_SHOOT;
+  // The lane we cross in: hug the side wall, clear of the A-FRAME legs and of
+  // the FLOWER on that wall.
+  const LANE_X = 20;
+  const LANE_Y = 66;
+
+  /**
+   * Where to reload. The FLOWER on the end we are shooting from first, since
+   * that is what the drawing says and what the odometry shows, but anything
+   * loose on this end counts too: a missed lob rolls to a stop on the floor and
+   * our intake will happily eat it on the way past rather than leave it there.
+   * A source on the WRONG end is worthless for this cycle (we would have to
+   * cross back), so only fall back to those once this end is picked clean.
+   */
+  let refill: { x: number; y: number; flower: number } | null = null;
+  {
+    let best = Infinity;
+    for (const wantSide of [true, false]) {
+      for (let i = 0; i < FLOWERS.length; i++) {
+        if (s.flowerPollen[i] <= 0) continue;
+        const f = FLOWERS[i];
+        if (onMouthSide(mouth, hive, f.x, f.y) !== wantSide) continue;
+        const d = dist(spot.x, spot.y, f.x, f.y) + 10; // a FLOWER costs a moment to extract
+        if (d < best) {
+          best = d;
+          refill = { x: f.x, y: f.y, flower: i };
+        }
+      }
+      for (const q of s.pieces) {
+        if (q.z > 1) continue; // still in the air
+        if (onMouthSide(mouth, hive, q.x, q.y) !== wantSide) continue;
+        if (dist(spot.x, spot.y, q.x, q.y) > 55) continue; // not worth leaving the burst for
+        // A ball sitting against an A-FRAME leg or a FLOWER pole cannot be
+        // reached: the chassis fetches up on the post first. Leave it.
+        if (OBSTACLES.some((o) => dist(o.x, o.y, q.x, q.y) < botRadius(s.bot) + o.r + 4)) continue;
+        const d = dist(spot.x, spot.y, q.x, q.y);
+        if (d < best) {
+          best = d;
+          refill = { x: q.x, y: q.y, flower: -1 };
+        }
+      }
+      if (refill) break;
+    }
+  }
+
+  // The nearest GARDEN POLLEN still on the tape.
+  let gi = -1;
+  let gbest = Infinity;
+  for (let i = 0; i < s.pieces.length; i++) {
+    const q = s.pieces[i];
+    if (!inRect(q.x, q.y, RED_GARDEN)) continue;
+    const d = dist(r.x, r.y, q.x, q.y);
+    if (d < gbest) {
+      gbest = d;
+      gi = i;
+    }
+  }
+
+  const needed = Math.max(1, TIP_ELEMENTS - s.hiveCell[OWN_HIVE].length);
+  const dHere = dist(r.x, r.y, aim.x, aim.y);
+  // Shoot only from a settled pose well clear of the pivot line. A lob thrown
+  // while crossing the FIELD at full tilt, or from a foot past the centreline,
+  // is a wasted element: the mouth is edge-on from there. Our real AUTO holds
+  // a spot for a three-second burst, so hold one here too.
+  const pastLine = (r.x - hive.x) * mouth.ax + (r.y - hive.y) * mouth.ay;
+  const settled = Math.hypot(r.vx, r.vy) < s.bot.drive.maxSpeed * 0.3;
+  const shotOn =
+    canShoot &&
+    pastLine > 18 &&
+    settled &&
+    dHere >= minRange + 4 &&
+    dHere <= s.bot.shooter.range;
+
+  const goShoot = (): Input => {
+    // Get back on the drawn spot first. Firing from wherever we happen to be
+    // standing is how elements get wasted; the real routine settles and bursts.
+    if (dist(r.x, r.y, spot.x, spot.y) > 12) {
+      return { ...NO_INPUT, ...driveTo(spot.x, spot.y), aimHeading: shootHeading };
+    }
+    if (!shotOn) return { ...NO_INPUT, aimHeading: shootHeading };
+    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
+  };
   const goPark = (): Input => {
     if (dist(r.x, r.y, parkX, parkY) > 3) return { ...NO_INPUT, ...driveTo(parkX, parkY) };
     return NO_INPUT;
   };
-  if (windDown || (stopAfterTip && tipsDone >= 1)) return goPark();
 
-  if (!canShoot) {
-    // No shooter: just LEAVE the wall so the 3 points are banked, then hold.
-    if (!s.leaveLogged) return { ...NO_INPUT, ...driveTo(START_X + LEAVE_CLEAR + 10, START_Y) };
-    return NO_INPUT;
+  // The drawing stops at two TIPS, so once both are banked head home: a third
+  // is not on for a solo robot inside 30 seconds.
+  if (s.score.autoTips >= 2) s.autoStep = 6;
+
+  // PARK is assessed at the buzzer, so wind down early enough to drive home.
+  // Half of top speed allows for acceleration and steering around the A-FRAME.
+  const returnTime =
+    dist(r.x, r.y, parkX, parkY) / Math.max(1, s.bot.drive.maxSpeed * 0.45) + 2.0;
+  if (t >= AUTO_SECONDS - returnTime) s.autoStep = 6;
+
+  // A bot with no shooter can still bank LEAVE, so give it that and park.
+  if (!canShoot && s.autoStep < 6) {
+    if (!s.leaveLogged) return { ...NO_INPUT, ...driveTo(START_X - 20, START_Y - 4) };
+    s.autoStep = 6;
   }
 
-  const dHere = dist(r.x, r.y, aim.x, aim.y);
-  const shotOnFromHere =
-    onMouthSide(mouth, hive, r.x, r.y) && dHere >= minRange && dHere <= s.bot.shooter.range;
-
-  // ---- 1. OPENING VOLLEY, straight off the starting TILE.
-  // Because each HIVE starts with its up CELL facing its own ALLIANCE, the shot
-  // is already on before the robot has moved an inch. Our real auto exploits
-  // that: it sits still for the first 3.5 seconds and empties its preload into
-  // the CELL at 44.5", and only then drives away. So do that first, and let
-  // LEAVE get banked on the way to the GARDEN.
-  if (t < 7 && !s.leaveLogged && s.held.length > 0 && shotOnFromHere) {
-    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
-  }
-
-  // ---- 2. EAT THE GARDEN.
-  // The 4 POLLEN laid along our GARDEN tape are worth 1 each sitting there, but
-  // 2 each in the CELL and they count toward a TIP, so scooping them up is a
-  // straight upgrade. This is the second thing our real auto does.
-  let gi = -1;
-  let gbest = Infinity;
-  if (s.held.length < cap) {
-    for (let i = 0; i < s.pieces.length; i++) {
-      const q = s.pieces[i];
-      if (!inRect(q.x, q.y, RED_GARDEN)) continue;
-      const d = dist(r.x, r.y, q.x, q.y);
-      if (d < gbest) {
-        gbest = d;
-        gi = i;
-      }
-    }
-  }
-
-  // ---- 3. Refill at a FLOWER, preferring one on the half of the FIELD we are
-  // shooting from so the cycle stays short (the real auto's "eat from flower").
-  // A FLOWER on the half the mouth does NOT face is worthless for this cycle:
-  // we would have to cross the FIELD afterwards anyway. So only fall back to
-  // the wrong half when the right one is picked clean.
-  let fi = -1;
-  let fbest = Infinity;
-  for (const wantSide of [true, false]) {
-    for (let i = 0; i < FLOWERS.length; i++) {
-      if (s.flowerPollen[i] <= 0) continue;
-      const f = FLOWERS[i];
-      if (onMouthSide(mouth, hive, f.x, f.y) !== wantSide) continue;
-      const d = dist(r.x, r.y, f.x, f.y);
-      if (d < fbest) {
-        fbest = d;
-        fi = i;
-      }
-    }
-    if (fi >= 0) break;
-  }
-  const full = s.held.length >= cap;
-
-  // How much more MASS this CELL needs before it overbalances, and whether what
-  // we are carrying would get there. Only bother topping up if we are short.
-  const needMass = Math.max(0, TIP_MASS - cellMass(s.hiveCell[OWN_HIVE]));
-  const carryMass = cellMass(s.held);
-  const enoughForTip = carryMass >= needMass;
-
-  const goShoot = (): Input => {
-    if (dist(r.x, r.y, shootSpot.x, shootSpot.y) > 7) {
-      return { ...NO_INPUT, ...driveTo(shootSpot.x, shootSpot.y), aimHeading: shootHeading };
-    }
-    return { ...NO_INPUT, aimHeading: shootHeading, shoot: true };
+  // Advance the script, remembering when, so a jam can be detected.
+  const toStep = (n: number) => {
+    s.autoStep = n;
+    s.autoStepAt = t;
   };
-
-  // Garden first while it is still there and we are not already loaded enough
-  // to tip; it is the cheapest ammunition on the FIELD.
-  if (gi >= 0 && !enoughForTip && !full) {
-    return { ...NO_INPUT, ...driveTo(s.pieces[gi].x, s.pieces[gi].y, 12) };
+  // If a reload has made no progress for 7 seconds we are hung up on something.
+  // Shoot whatever we have and get home rather than grinding against a post.
+  if ((s.autoStep === 1 || s.autoStep === 4) && t - s.autoStepAt > 7) {
+    toStep(s.held.length > 0 ? 5 : 6);
   }
 
-  // Fill up, then empty the magazine in one burst, rather than ferrying single
-  // elements back and forth. Our real auto holds a shooting spot for a full
-  // three seconds and only then drives off to eat, so once a refill starts it
-  // runs until the hopper is full or the FLOWER is picked clean.
-  const atFlower =
-    fi >= 0 &&
-    dist(r.x, r.y, FLOWERS[fi].x, FLOWERS[fi].y) <= FLOWERS[fi].r + botRadius(s.bot) + 2;
-  const refilling = !full && fi >= 0 && !enoughForTip && (s.held.length === 0 || atFlower);
-  if (refilling) {
-    return { ...NO_INPUT, ...driveTo(FLOWERS[fi].x, FLOWERS[fi].y, 1) };
-  }
-  if (s.held.length > 0) return goShoot();
+  switch (s.autoStep) {
+    // 0: empty the preload into the CELL from the starting TILE.
+    case 0:
+      if (s.held.length === 0) {
+        toStep(1);
+        break;
+      }
+      return goShoot();
 
-  // ---- 4. Late NECTAR from the LOADING ZONE. A TIP unlocks one ALLIANCE
-  // NECTAR for the human player to feed in, and the LOADING ZONE is where we
-  // park anyway, so this is free if the clock allows. NECTAR is also the
-  // heaviest element (2.12 POLLEN), so it is the best thing to put in a CELL.
-  if (s.held.length === 0 && s.nectarEntered < nectarAvailable(s)) {
-    if (!inRect(r.x, r.y, LOADING_ZONE)) {
-      return { ...NO_INPUT, ...driveTo(parkX, parkY) };
+    // 1: scoop the GARDEN.
+    case 1:
+      if (s.held.length >= cap || gi < 0) {
+        toStep(2);
+        break;
+      }
+      // Point the NOSE at it: the intake is at the front, so strafing into a
+      // ball sideways just knocks it away.
+      return {
+        ...NO_INPUT,
+        ...driveTo(s.pieces[gi].x, s.pieces[gi].y, 12),
+        aimHeading: aimAt(s.pieces[gi].x, s.pieces[gi].y),
+      };
+
+    // 2: cross to the end the CELL mouth now faces.
+    case 2: {
+      if (dist(r.x, r.y, spot.x, spot.y) <= 8 || shotOn) {
+        toStep(3);
+        break;
+      }
+      const crossing = !facingUs && r.y > 100;
+      return crossing
+        ? { ...NO_INPUT, ...driveTo(LANE_X, LANE_Y) }
+        : { ...NO_INPUT, ...driveTo(spot.x, spot.y), aimHeading: shootHeading };
     }
+
+    // 3: first volley into the fresh CELL.
+    case 3:
+      if (s.held.length === 0) {
+        toStep(4);
+        break;
+      }
+      return goShoot();
+
+    // 4: reload on this end of the FIELD. Stop as soon as we are carrying
+    // enough to finish the TIP; there is no sense topping off past that.
+    case 4:
+      if (s.held.length >= Math.min(cap, needed) || refill == null) {
+        toStep(5);
+        break;
+      }
+      return {
+        ...NO_INPUT,
+        ...driveTo(refill.x, refill.y, refill.flower >= 0 ? 1 : 12),
+        aimHeading: aimAt(refill.x, refill.y),
+      };
+
+    // 5: volley, then go round again. The 7th element across these volleys tips
+    // the CELL, which is the second tip. Our odometry shows the real routine
+    // doing exactly this on the far end: burst, eat, burst, eat, burst.
+    case 5:
+      if (s.held.length === 0) {
+        toStep(refill == null ? 6 : 4);
+        break;
+      }
+      return goShoot();
+  }
+
+  // 6: park. If there is time in hand and we are already home, top the CELL up
+  // with the ALLIANCE NECTAR a TIP unlocks, since the LOADING ZONE is right here.
+  if (
+    s.held.length === 0 &&
+    s.nectarEntered < nectarAvailable(s) &&
+    inRect(r.x, r.y, LOADING_ZONE)
+  ) {
     return NO_INPUT; // sitting in the zone, the engine feeds us
   }
-
-  if (s.held.length > 0) return goShoot();
+  if (s.held.length > 0 && shotOn) return goShoot();
   return goPark();
 }

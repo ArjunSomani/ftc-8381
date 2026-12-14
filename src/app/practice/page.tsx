@@ -12,14 +12,16 @@ export default function PracticePage() {
         subtitle="Pick a bot and run a full 2:30 BIOBUZZ match against the clock"
       />
       <Callout>
-        A practice field for drivers, in a driver-station 3D view or top-down 2D. Drive with real
-        momentum, intake POLLEN and NECTAR, lob into the HIVE for tips, and drop into flowers and the
-        garden. The CELL mouth is the only opening and it leans 30 degrees off vertical, so you can
-        only score from the half of the FIELD it faces. It starts facing YOUR alliance, so you can
-        shoot it straight off the starting TILE, and every TIP swings it round to face the opponent
-        and sends you downfield. It takes about 6 POLLEN to tip a CELL that is already staged with 3
-        NECTAR, and a full 12 after that. Auto runs itself for the first 30 seconds, then it&apos;s
-        yours. Keyboard, controller and touch all work.
+        A practice field for drivers, in a driver-station 3D view or top-down 2D, on our own robot:
+        17.6 by 16.2 inches, mecanum at 80 percent, auto-aiming under-shooter at a 65-degree exit
+        angle. Drive with real momentum, intake POLLEN and NECTAR, lob into the HIVE for tips, and
+        drop into flowers and the garden. The CELL mouth is the only opening and it leans 30 degrees
+        off vertical, so you can only score from the end of the FIELD it faces. It starts facing YOUR
+        ALLIANCE wall, so you can shoot it straight off the starting TILE, and every TIP swings it
+        round to face the opponent and sends you the length of the FIELD. A CELL goes over at 7
+        elements, counting the 3 NECTAR it is staged with, so 4 more tips it the first time and a
+        full 7 after that. The first 30 seconds run our real two-tip AUTO, then it&apos;s yours.
+        Keyboard, controller and touch all work.
       </Callout>
       <RequireLogin blurb="Driver practice is team-only. Enter the team password.">
         <PracticeSim />

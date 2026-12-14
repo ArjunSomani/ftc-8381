@@ -13,8 +13,7 @@ import {
   ROBOT_SIZE,
   POLLEN_RADIUS,
   NECTAR_RADIUS,
-  TIP_MASS,
-  cellMass,
+  TIP_ELEMENTS,
   cellMouth,
   GARDEN_START_POLLEN,
   upCell,
@@ -72,10 +71,11 @@ export function drawFieldStatic(ctx: CanvasRenderingContext2D, px: number) {
     ctx.lineTo(FIELD, g);
     ctx.stroke();
   }
+  // ALLIANCE walls: red is the BOTTOM of the FIELD, blue the TOP.
   ctx.fillStyle = C.red;
-  ctx.fillRect(0, 0, 2.5, FIELD);
+  ctx.fillRect(0, FIELD - 2.5, FIELD, 2.5);
   ctx.fillStyle = C.blue;
-  ctx.fillRect(FIELD - 2.5, 0, 2.5, FIELD);
+  ctx.fillRect(0, 0, FIELD, 2.5);
   loadingZone(ctx, LOADING_ZONE, C.red, 0.18, "RED LOAD / PARK");
   loadingZone(ctx, BLUE_LOADING_ZONE, C.blue, 0.08, "BLUE");
   gardenLine(ctx, RED_GARDEN, C.red, "RED GARDEN");
@@ -113,11 +113,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.lineTo(FIELD, g);
     ctx.stroke();
   }
-  // perimeter wall + alliance-colored wall strips (red left, blue right)
+  // Perimeter wall, with the ALLIANCE walls picked out. Robots start against
+  // the BOTTOM (red, y = 144) and TOP (blue, y = 0) walls; the side walls carry
+  // the LOADING ZONES, which sit diagonally opposite each alliance's start.
   ctx.fillStyle = C.red;
-  ctx.fillRect(0, 0, 2.5, FIELD);
+  ctx.fillRect(0, FIELD - 2.5, FIELD, 2.5);
   ctx.fillStyle = C.blue;
-  ctx.fillRect(FIELD - 2.5, 0, 2.5, FIELD);
+  ctx.fillRect(0, 0, FIELD, 2.5);
   ctx.strokeStyle = C.wallEdge;
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, FIELD - 2, FIELD - 2);
@@ -148,9 +150,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   }
 
   // Central frame bar between the two hives. The two HIVES sit side by side
-  // PARALLEL to the ALLIANCE walls, so the shared pivot bar runs along y.
+  // PARALLEL to the ALLIANCE walls (top and bottom), so the pivot runs along x
+  // and the CELLS tip along y, toward one ALLIANCE or the other.
   ctx.fillStyle = "#43362b";
-  ctx.fillRect(FIELD / 2 - 3, HIVES[0].y - 4, 6, HIVES[1].y - HIVES[0].y + 8);
+  ctx.fillRect(HIVES[0].x - 4, FIELD / 2 - 3, HIVES[1].x - HIVES[0].x + 8, 6);
 
   // Hives: two bi-stable twin-cell structures (red + blue). The up cell is open
   // and amber (the shot target); the down cell is dark. On a TIP the hive rocks
@@ -193,7 +196,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.restore();
     // tip-fill ring from the up cell's contents
     const contents = s.hiveCell[i];
-    const frac = Math.min(1, cellMass(contents) / TIP_MASS);
+    const frac = Math.min(1, contents.length / TIP_ELEMENTS);
     if (frac > 0) {
       ctx.beginPath();
       ctx.arc(uc.x, uc.y, upR - 2.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);

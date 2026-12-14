@@ -132,10 +132,15 @@ export class Renderer3D {
     this.nectarMat = new THREE.MeshStandardMaterial({ color: 0xef6f6c, roughness: 0.82, metalness: 0, envMapIntensity: 0.4 });
   }
 
-  /** Camera in the RED alliance zone (behind the left wall), driver eye height. */
+  /**
+   * Camera in the RED alliance zone at driver eye height. Red's ALLIANCE wall is
+   * the BOTTOM of the FIELD (y = 144, world +z), so the driver stands beyond it
+   * and looks up the FIELD in -z, which is how our CELL mouth faces us at the
+   * start of the match.
+   */
   private setDriverCamera() {
-    this.camera.position.set(-(FIELD / 2) - 40, 64, 0);
-    this.camera.lookAt(26, -4, 0);
+    this.camera.position.set(0, 64, FIELD / 2 + 40);
+    this.camera.lookAt(0, -4, -26);
   }
 
   private buildFloor() {
@@ -152,9 +157,10 @@ export class Renderer3D {
     // contribution so the markings stay readable and the surface reads as matte.
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96, metalness: 0, envMapIntensity: 0.25 });
     const floor = new THREE.Mesh(geo, mat);
+    // Lay the plane flat. That alone aligns the drawing: the texture's +u runs
+    // along world +x (field +x) and, because three flips v, its top row lands at
+    // world -z (field y = 0). So field (x, y) -> world (x - 72, y - 72).
     floor.rotation.x = -Math.PI / 2;
-    // align texture: field x -> world x, field y -> world z
-    floor.rotation.z = Math.PI;
     floor.receiveShadow = true;
     this.scene.add(floor);
   }
@@ -172,11 +178,14 @@ export class Renderer3D {
       m.receiveShadow = true;
       this.scene.add(m);
     };
+    // The ALLIANCE walls are the ones the robots start against: field y = 144
+    // for red (world +z, right in front of this camera) and y = 0 for blue. The
+    // side walls carry the LOADING ZONES and are plain extrusion.
     const half = FIELD / 2;
-    add(-half, 0, t, FIELD, 0xef6f6c); // left = red
-    add(half, 0, t, FIELD, 0x5296ff); // right = blue
-    add(0, -half, FIELD, t, 0x3a3f49); // top
-    add(0, half, FIELD, t, 0x3a3f49); // bottom
+    add(0, half, FIELD, t, 0xef6f6c); // near = red alliance wall
+    add(0, -half, FIELD, t, 0x5296ff); // far = blue alliance wall
+    add(-half, 0, t, FIELD, 0x3a3f49); // left side
+    add(half, 0, t, FIELD, 0x3a3f49); // right side
   }
 
   private buildHives() {
@@ -208,10 +217,10 @@ export class Renderer3D {
       this.scene.add(cyl);
     }
     const bar = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.4, 1.4, HIVES[1].y - HIVES[0].y + 10, 12),
+      new THREE.CylinderGeometry(1.4, 1.4, HIVES[1].x - HIVES[0].x + 10, 12),
       legMat,
     );
-    bar.rotation.x = Math.PI / 2;
+    bar.rotation.z = Math.PI / 2;
     bar.position.set(0, PIVOT_Y, 0);
     bar.castShadow = true;
     this.scene.add(bar);
@@ -269,7 +278,7 @@ export class Renderer3D {
       g.position.set(wx(h.x), PIVOT_Y, wz(h.y));
       const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
 
-      // sgn = +1 builds the cell whose mouth faces +field-x (world +x).
+      // sgn = +1 builds the cell whose mouth faces +field-y (world +z).
       for (const sgn of [-1, 1]) {
         const cell = new THREE.Group();
         // Place the cell so its bottom lip lands at the manual's height and
@@ -279,16 +288,17 @@ export class Renderer3D {
         // Build the +y cell exactly where the manual puts it, then make the
         // other one its reflection through the pivot (they sit on opposite ends
         // of the same arm, so one is up and the other points down and away).
-        const nW = new THREE.Vector3(CELL_TILT_SIN, CELL_TILT_COS, 0).multiplyScalar(sgn);
-        const tW = new THREE.Vector3(-CELL_TILT_COS, CELL_TILT_SIN, 0).multiplyScalar(sgn);
-        // Local x runs across the mouth, along the shared pivot axis (world z).
-        // Held constant so both cells keep a right-handed frame.
-        const xW = new THREE.Vector3(0, 0, -1);
+        const nW = new THREE.Vector3(0, CELL_TILT_COS, CELL_TILT_SIN).multiplyScalar(sgn);
+        const tW = new THREE.Vector3(0, CELL_TILT_SIN, -CELL_TILT_COS).multiplyScalar(sgn);
+        // Local x runs across the mouth, along the shared pivot axis (world x).
+        // tW x nW works out to +x for either sgn, so both cells keep a
+        // right-handed frame with this held constant.
+        const xW = new THREE.Vector3(1, 0, 0);
         cell.setRotationFromMatrix(new THREE.Matrix4().makeBasis(xW, tW, nW));
         cell.position.set(
-          sgn * CELL_LIP_LOW_OFF,
-          sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT),
           0,
+          sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT),
+          sgn * CELL_LIP_LOW_OFF,
         );
 
         // Tub: solid bottom (the AprilTag face) plus clear side panels. The
@@ -477,25 +487,26 @@ export class Renderer3D {
       // The arm through both CELLS sits 30 degrees above horizontal on one side
       // or the other, so the HIVE rocks 60 degrees between its two stable states
       // and that swing swaps which CELL is up (manual 9.6 + Fig 9-10). The CELLS
-      // tip toward one ALLIANCE or the other, so the swing is about world z.
-      const facesPlusX = upSide(i, s.hiveFlip[i]) === 1;
-      const base = facesPlusX ? 0 : -HIVE_TIP_SWING;
+      // tip toward one ALLIANCE or the other, and the ALLIANCE walls are the top
+      // and bottom of the FIELD, so the swing is about the pivot axis: world x.
+      const facesPlusY = upSide(i, s.hiveFlip[i]) === 1;
+      const base = facesPlusY ? 0 : HIVE_TIP_SWING;
       const anim = s.hiveAnim[i];
       if (anim > 0) {
         // During a tip the hive rocks past its rest angle and settles, for a
         // physical "clunk" rather than a dead linear slide.
         const prog = 1 - anim / TIP_ANIM; // 0 -> 1 over the tip
-        const dir = facesPlusX ? 1 : -1;
+        const dir = facesPlusY ? -1 : 1;
         const wobble = Math.sin(prog * Math.PI * 2) * (1 - prog) * 0.12 * dir;
-        g.rotation.z = lerp(g.rotation.z, base + wobble, 0.5);
+        g.rotation.x = lerp(g.rotation.x, base + wobble, 0.5);
       } else {
-        g.rotation.z = lerp(g.rotation.z, base, 0.2);
+        g.rotation.x = lerp(g.rotation.x, base, 0.2);
       }
-      // The +x-built cell (content.pos) is the up one in the un-swung state.
+      // The +y-built cell (content.pos) is the up one in the un-swung state.
       const up = s.hiveCell[i];
       const down = s.hiveDownCell[i];
-      const upDots = facesPlusX ? this.hiveContent[i].pos : this.hiveContent[i].neg;
-      const downDots = facesPlusX ? this.hiveContent[i].neg : this.hiveContent[i].pos;
+      const upDots = facesPlusY ? this.hiveContent[i].pos : this.hiveContent[i].neg;
+      const downDots = facesPlusY ? this.hiveContent[i].neg : this.hiveContent[i].pos;
       const alliance = i === 0 ? 0xef6f6c : 0x5296ff;
       upDots.forEach((d, k) => {
         d.visible = k < up.length;

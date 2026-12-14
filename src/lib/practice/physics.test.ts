@@ -50,8 +50,8 @@ describe("piece physics", () => {
     // Line up on the half of the FIELD the CELL mouth actually faces: it is
     // the only opening, so a shot from anywhere else bounces off.
     const m = cellMouth(0, g.hiveFlip[0]);
-    g.robot.x = m.cx + m.side * 40;
-    g.robot.y = m.cy;
+    g.robot.x = m.cx;
+    g.robot.y = m.cy + m.side * 40;
     // No turret on this bot, so the shot leaves the FRONT: point it at the cell.
     const face = Math.atan2(m.cy - g.robot.y, m.cx - g.robot.x);
     g.robot.heading = face;

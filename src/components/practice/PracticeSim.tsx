@@ -17,7 +17,6 @@ import {
   type Input,
   type Phase,
   type Score,
-  type AutoPlan,
 } from "@/lib/practice/engine";
 import { FIELD } from "@/lib/practice/field";
 import { buildTeamBot, SPEED_SCALE } from "@/lib/practice/profile";
@@ -65,7 +64,6 @@ export default function PracticeSim() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [done, setDone] = useState<Hud | null>(null);
   const [view, setView] = useState<"2d" | "3d">("3d");
-  const [autoPlan, setAutoPlan] = useState<AutoPlan>("two-tip");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<GameState | null>(null);
@@ -233,7 +231,7 @@ export default function PracticeSim() {
 
   const startGame = useCallback(() => {
     const bot = activeBot();
-    const g = createGame(bot, autoPlan);
+    const g = createGame(bot);
     g.phase = "auto";
     if (bot.sprite) {
       const im = new Image();
@@ -256,7 +254,7 @@ export default function PracticeSim() {
       }
       rafRef.current = requestAnimationFrame(loop);
     });
-  }, [activeBot, loop, autoPlan]);
+  }, [activeBot, loop]);
 
   // 3D driver-view renderer lifecycle (lazy-loaded so 2D doesn't pay for Three)
   useEffect(() => {
@@ -323,7 +321,7 @@ export default function PracticeSim() {
 
   if (screen === "menu") {
     return (
-      <Menu autoPlan={autoPlan} setAutoPlan={setAutoPlan} onStart={startGame} isTouch={isTouch} />
+      <Menu onStart={startGame} isTouch={isTouch} />
     );
   }
 
@@ -401,13 +399,9 @@ export default function PracticeSim() {
 /* ----------------------------------------------------------------- Menu */
 
 function Menu({
-  autoPlan,
-  setAutoPlan,
   onStart,
   isTouch,
 }: {
-  autoPlan: AutoPlan;
-  setAutoPlan: (a: AutoPlan) => void;
   onStart: () => void;
   isTouch: boolean;
 }) {
@@ -437,40 +431,19 @@ function Menu({
         <StatBars bot={bot} />
       </div>
 
-      {/* Autonomous plan */}
+      {/* Autonomous */}
       <div className="rounded-xl border p-3" style={{ background: "var(--bg-sunken)" }}>
         <div className="mb-2 flex items-center gap-1.5">
           <span className="text-sm font-semibold text-[var(--text)]">Autonomous</span>
-          <InfoTip text="The scripted 30-second opening the bot runs before you take over, like a real FTC auto: leave the wall, tip the hive, and park in the loading zone. Pick how many tips it goes for." />
+          <InfoTip text="The sim runs our real two-tip auto, taken from the team's own auto drawing and checked against the odometry in all ten of our league auto logs. It is the only auto here on purpose: practice reps should start from the same place a real match does." />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {([
-            {
-              id: "one-tip" as const,
-              label: "Tip + park",
-              desc: "Volley the preload, eat the GARDEN, tip, then park early. Safe and repeatable.",
-            },
-            {
-              id: "two-tip" as const,
-              label: "Tip + cycle",
-              desc: "Same opening, then crosses the FIELD and keeps feeding the CELL until the buzzer.",
-            },
-          ]).map((o) => (
-            <button
-              key={o.id}
-              onClick={() => setAutoPlan(o.id)}
-              className="flex-1 rounded-lg border p-2.5 text-left transition-colors"
-              style={{
-                background: "var(--bg-elev)",
-                borderColor: autoPlan === o.id ? "var(--accent)" : "var(--border)",
-                minWidth: "11rem",
-              }}
-            >
-              <div className="text-sm font-medium text-[var(--text)]">{o.label}</div>
-              <div className="mt-0.5 text-xs text-[var(--text-dim)]">{o.desc}</div>
-            </button>
-          ))}
-        </div>
+        <ol className="space-y-1 text-xs text-[var(--text-dim)]">
+          <li><span className="font-medium text-[var(--text)]">1.</span> Shoot the 4 pre-loaded POLLEN into our CELL from the starting TILE. The 4th tips it.</li>
+          <li><span className="font-medium text-[var(--text)]">2.</span> Run along our own wall and scoop the 4 GARDEN POLLEN.</li>
+          <li><span className="font-medium text-[var(--text)]">3.</span> Cross the FIELD, because the TIP swung the mouth to face the far end.</li>
+          <li><span className="font-medium text-[var(--text)]">4.</span> Shoot those 4, eat 4 out of the FLOWER on that wall, shoot those too. The 7th tips it again.</li>
+          <li><span className="font-medium text-[var(--text)]">5.</span> Park in the LOADING ZONE, diagonally opposite where we started.</li>
+        </ol>
       </div>
 
       {/* Controls legend + start */}
@@ -565,7 +538,7 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
             <span style={{ color: hud.locked ? "var(--good)" : "var(--text-faint)" }}>
               {hud.locked
                 ? "Turret locked, fire away"
-                : "No shot: get on the half of the FIELD the CELL mouth faces, about 4 feet out, back to it"}
+                : "No shot: get to the end of the FIELD the CELL mouth faces, about 4 feet out, back to it"}
             </span>
           </div>
         )}
