@@ -415,6 +415,28 @@ export const GARDEN_START_POLLEN = 4;
 export const LOADING_ZONE: Rect = { x: 0, y: 24, w: 11, h: 23 };
 export const BLUE_LOADING_ZONE: Rect = { x: FIELD - 11, y: 97, w: 11, h: 23 };
 
+/**
+ * Where the DRIVE TEAM stands: a 97" x 54" box of ALLIANCE-coloured tape on the
+ * floor OUTSIDE the FIELD, against the side wall, with that ALLIANCE's LOADING
+ * ZONE at one end of it (manual 9.5, Figures 9-2 and 9-6). Red's is on the
+ * left-hand wall and blue's on the right, so each ALLIANCE stands on the same
+ * wall as its own LOADING ZONE, NOT at either end of the FIELD.
+ */
+export const ALLIANCE_AREA_W = 97; // along the wall
+export const ALLIANCE_AREA_D = 54; // out from the wall
+export const RED_ALLIANCE_AREA: Rect = {
+  x: -ALLIANCE_AREA_D,
+  y: LOADING_ZONE.y,
+  w: ALLIANCE_AREA_D,
+  h: ALLIANCE_AREA_W,
+};
+export const BLUE_ALLIANCE_AREA: Rect = {
+  x: FIELD,
+  y: BLUE_LOADING_ZONE.y + BLUE_LOADING_ZONE.h - ALLIANCE_AREA_W,
+  w: ALLIANCE_AREA_D,
+  h: ALLIANCE_AREA_W,
+};
+
 /** 5 NECTAR wait in each ALLIANCE AREA; 1 enters per HIVE TIP, all in last 60s. */
 export const ALLIANCE_NECTAR = 5;
 

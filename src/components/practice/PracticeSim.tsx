@@ -64,10 +64,6 @@ export default function PracticeSim() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [done, setDone] = useState<Hud | null>(null);
   const [view, setView] = useState<"2d" | "3d">("3d");
-  // Where the drive team is standing. The ALLIANCE STATION is the only side
-  // our own CELL mouth faces, so it is where the opening is actually visible;
-  // the LOADING ZONE is the human player's corner on the side wall.
-  const [station, setStation] = useState<"station" | "zone">("station");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<GameState | null>(null);
@@ -79,8 +75,6 @@ export default function PracticeSim() {
   const pausedRef = useRef(false);
   const hudTick = useRef(0);
   const threeRef = useRef<HTMLDivElement | null>(null);
-  const stationRef = useRef(station);
-  stationRef.current = station;
   const r3dRef = useRef<Renderer3D | null>(null);
   const viewRef = useRef<"2d" | "3d">("3d");
 
@@ -262,11 +256,6 @@ export default function PracticeSim() {
     });
   }, [activeBot, loop]);
 
-  // Walking round to the other end just moves the camera; the scene stays put.
-  useEffect(() => {
-    r3dRef.current?.setStation(station);
-  }, [station]);
-
   // 3D driver-view renderer lifecycle (lazy-loaded so 2D doesn't pay for Three)
   useEffect(() => {
     if (screen !== "play" || view !== "3d") return;
@@ -276,7 +265,6 @@ export default function PracticeSim() {
         if (disposed || !threeRef.current) return;
         const bot = gameRef.current?.bot ?? activeBot();
         r3dRef.current = new Renderer3D(threeRef.current, bot);
-        r3dRef.current.setStation(stationRef.current);
       })
       .catch(() => {});
     const onResize = () => r3dRef.current?.resize();
@@ -347,20 +335,10 @@ export default function PracticeSim() {
           <ViewBtn active={view === "2d"} onClick={() => setView("2d")}>Top-down (2D)</ViewBtn>
         </div>
         {view === "3d" && (
-          <>
-            <span className="text-xs text-[var(--text-faint)]">Stand at</span>
-            <div className="flex gap-1 rounded-lg border p-0.5" style={{ background: "var(--bg-elev)" }}>
-              <ViewBtn active={station === "station"} onClick={() => setStation("station")}>
-                Alliance station
-              </ViewBtn>
-              <ViewBtn active={station === "zone"} onClick={() => setStation("zone")}>
-                Loading zone
-              </ViewBtn>
-            </div>
-            <span className="text-[11px] text-[var(--text-faint)]">
-              Drive is robot-centric: forward follows the robot&apos;s nose.
-            </span>
-          </>
+          <span className="text-[11px] text-[var(--text-faint)]">
+            You are in our ALLIANCE AREA on the left wall, beside the LOADING ZONE. Drive is
+            robot-centric: forward follows the robot&apos;s nose.
+          </span>
         )}
       </div>
 

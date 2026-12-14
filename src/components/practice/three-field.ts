@@ -29,6 +29,8 @@ import {
   FLOWERS,
   ROBOT_SIZE,
   LOADING_ZONE,
+  RED_ALLIANCE_AREA,
+  BLUE_ALLIANCE_AREA,
 } from "@/lib/practice/field";
 import { drawFieldStatic } from "./render";
 
@@ -42,8 +44,6 @@ export class Renderer3D {
   private camera: THREE.PerspectiveCamera;
   private robot: THREE.Group;
   private turret: THREE.Group;
-  /** Which end we are watching from: our ALLIANCE STATION or our LOADING ZONE. */
-  private station: "station" | "zone" = "station";
   private hiveGroups: THREE.Group[] = [];
   /** Per-hive content spheres sitting in each cell (neg/pos along z). */
   private hiveContent: { neg: THREE.Mesh[]; pos: THREE.Mesh[] }[] = [];
@@ -141,33 +141,20 @@ export class Renderer3D {
    * start of the match.
    */
   private setDriverCamera() {
-    if (this.station === "zone") {
-      // Behind our own LOADING ZONE, on the left-hand wall (field x = 0,
-      // y = 24 to 47), where the human player feeds NECTAR in. In world terms
-      // that is x = -72, z = -36, so back off through the wall and look across
-      // the FIELD at the HIVES.
-      const zone = LOADING_ZONE.y + LOADING_ZONE.h / 2 - FIELD / 2; // world z
-      this.camera.position.set(-(FIELD / 2) - 64, 72, zone);
-      // Driver eye height, looking across at the HIVES rather than down on
-      // them. Aiming at the middle of the FIELD rather than straight ahead
-      // keeps both HIVES and our own starting TILE in frame.
-      this.camera.lookAt(0, 16, 0);
-      return;
-    }
-    // The ALLIANCE STATION: behind our own wall, which for red is the far end
-    // of the FIELD (y = 144, world +z). This is where the drive team stands in
-    // a match, and the only place our own CELL mouth faces, so it is the view
-    // that shows the house-shaped opening we are lobbing into rather than the
-    // back of the tub.
-    this.camera.position.set(0, 72, FIELD / 2 + 64);
-    this.camera.lookAt(0, 16, 0);
-  }
-
-  /** Move between the two places our drive team can stand. */
-  setStation(where: "station" | "zone") {
-    if (where === this.station) return;
-    this.station = where;
-    this.setDriverCamera();
+    // Figure 9-2 and Figure 9-6: our ALLIANCE AREA is a 97" x 54" box on the
+    // floor against the LEFT-hand wall (field x = 0), and our LOADING ZONE sits
+    // at the top end of it, on the same wall. The DRIVE TEAM stages in that
+    // area with the OPERATOR CONSOLES near the perimeter, so we stand on the
+    // left wall right beside the LOADING ZONE, not at either end of the FIELD.
+    const beside = LOADING_ZONE.y + LOADING_ZONE.h / 2 + 10 - FIELD / 2;
+    // 50" back from the wall keeps us inside the 54" depth of the area, and
+    // 70" is a standing driver's eye height plus the riser the OPERATOR
+    // CONSOLE tables sit on.
+    this.camera.position.set(-(FIELD / 2) - 50, 70, beside);
+    // Look across at the HIVES rather than down on them: from the area the
+    // A-FRAME is above your eyeline. Aiming at the middle of the FIELD keeps
+    // both HIVES and our own starting TILE in frame the way a MATCH does.
+    this.camera.lookAt(0, 12, 0);
   }
 
   private buildFloor() {
@@ -205,14 +192,35 @@ export class Renderer3D {
       m.receiveShadow = true;
       this.scene.add(m);
     };
-    // The ALLIANCE walls are the ones the robots start against: field y = 144
-    // for red (world +z, right in front of this camera) and y = 0 for blue. The
-    // side walls carry the LOADING ZONES and are plain extrusion.
+    // The coloured walls are the ones the ROBOTS start against, red at field
+    // y = 144 and blue at y = 0. They are NOT where the DRIVE TEAMS stand: the
+    // ALLIANCE AREAS are on the side walls (manual 9.5), drawn below.
     const half = FIELD / 2;
-    add(0, half, FIELD, t, 0xef6f6c); // near = red alliance wall
-    add(0, -half, FIELD, t, 0x5296ff); // far = blue alliance wall
-    add(-half, 0, t, FIELD, 0x3a3f49); // left side
-    add(half, 0, t, FIELD, 0x3a3f49); // right side
+    add(0, half, FIELD, t, 0xef6f6c); // red starting wall
+    add(0, -half, FIELD, t, 0x5296ff); // blue starting wall
+    add(-half, 0, t, FIELD, 0x3a3f49); // left side, red ALLIANCE AREA behind it
+    add(half, 0, t, FIELD, 0x3a3f49); // right side, blue ALLIANCE AREA behind it
+
+    // The ALLIANCE AREAS themselves: taped boxes on the floor outside the
+    // FIELD, where each DRIVE TEAM stages (Figures 9-2 and 9-6). Ours is the
+    // red one, on the left wall, and this camera stands on it.
+    for (const [area, color] of [
+      [RED_ALLIANCE_AREA, 0xef6f6c],
+      [BLUE_ALLIANCE_AREA, 0x5296ff],
+    ] as const) {
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(area.w, 0.4, area.h),
+        new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.92,
+          metalness: 0,
+          envMapIntensity: 0.3,
+        }),
+      );
+      slab.position.set(wx(area.x + area.w / 2), -0.2, wz(area.y + area.h / 2));
+      slab.receiveShadow = true;
+      this.scene.add(slab);
+    }
   }
 
   private buildHives() {
