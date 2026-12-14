@@ -235,11 +235,24 @@ export class Renderer3D {
     bar.castShadow = true;
     this.scene.add(bar);
 
-    const OW = CELL_OPEN_W; // 20
-    const SL = CELL_OPEN_SLOPE; // 14
-    const DEP = CELL_DEPTH; // 12
-    const PANEL = 0.4;
-    const nectarGeo = new THREE.SphereGeometry(1.8, 12, 10);
+    // The A-FRAME stands on a rail on the TILES rather than on four loose feet
+    // (Figure 9-10), one each side joining that side's pair of legs.
+    const span = Math.abs(AFRAME_LEGS[2].y - AFRAME_LEGS[0].y) + 6;
+    for (const lx of [AFRAME_LEGS[0].x, AFRAME_LEGS[1].x]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, span), legMat);
+      rail.position.set(wx(lx), 0.7, wz(72));
+      rail.castShadow = true;
+      rail.receiveShadow = true;
+      this.scene.add(rail);
+    }
+
+    const OW = CELL_OPEN_W; // 20" across the base of the opening
+    const SL = CELL_OPEN_SLOPE; // 14" base to apex
+    const SH = CELL_SHOULDER; // 7.61" straight side before the gable
+    const DEP = CELL_DEPTH; // 12.04" deep tub
+    const PANEL = 0.35;
+    const hw = OW / 2;
+    const nectarGeo = new THREE.SphereGeometry(1.8, 14, 12);
 
     // Real clear polycarbonate: physical glass with transmission + thickness so
     // it refracts and picks up the env map, clearcoat for molded-plastic sheen.
@@ -257,18 +270,44 @@ export class Renderer3D {
       envMapIntensity: 1.2,
       side: THREE.DoubleSide,
     });
+    // The tub's back panel is the solid one, the face the AprilTags ride on.
+    const backMat = new THREE.MeshStandardMaterial({
+      color: 0xd6dbe4,
+      roughness: 0.55,
+      metalness: 0.1,
+      envMapIntensity: 0.7,
+      side: THREE.DoubleSide,
+    });
 
-    // The house outline of the mouth, in the tilted plane: straight sides to
-    // the 7.61" shoulder, then a gable to the apex at 14" (Fig 9-11).
+    // The house outline of the CELL opening (Figure 9-11): a 20" base, straight
+    // sides up to the 7.61" shoulder, then a gable to the apex at 14".
+    const pts: [number, number][] = [
+      [-hw, 0],
+      [hw, 0],
+      [hw, SH],
+      [0, SL],
+      [-hw, SH],
+    ];
     const outline = new THREE.Shape();
-    const hw = OW / 2;
-    outline.moveTo(-hw, 0);
-    outline.lineTo(hw, 0);
-    outline.lineTo(hw, CELL_SHOULDER);
-    outline.lineTo(0, SL);
-    outline.lineTo(-hw, CELL_SHOULDER);
+    outline.moveTo(pts[0][0], pts[0][1]);
+    for (const q of pts.slice(1)) outline.lineTo(q[0], q[1]);
     outline.closePath();
-    const gableGeo = new THREE.ShapeGeometry(outline);
+    const faceGeo = new THREE.ShapeGeometry(outline);
+
+    /** A tube of `len` laid along the edge from a to b, in the mouth plane. */
+    const rim = (
+      a: [number, number],
+      b: [number, number],
+      z: number,
+      mat: THREE.Material,
+    ) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, len, 10), mat);
+      t.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z);
+      t.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2;
+      t.castShadow = true;
+      return t;
+    };
 
     HIVES.forEach((h, i) => {
       const allianceColor = i === 0 ? 0xef6f6c : 0x5296ff;
@@ -278,85 +317,90 @@ export class Renderer3D {
         metalness: 0,
         envMapIntensity: 0.4,
       });
+      // The red/blue tube that frames both ends of the tub.
       const edgeMat = new THREE.MeshStandardMaterial({
         color: allianceColor,
         roughness: 0.3,
-        metalness: 0.85,
+        metalness: 0.7,
         envMapIntensity: 1.0,
       });
       const g = new THREE.Group();
       g.position.set(wx(h.x), PIVOT_Y, wz(h.y));
       const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
 
-      // sgn = +1 builds the cell whose mouth faces +field-y (world +z).
+      // sgn = +1 builds the CELL whose mouth faces +field-y (world +z). A HIVE
+      // is a rocker: the two CELLS hang on opposite ends of one arm through the
+      // pivot, so the second is the first reflected through it (Figure 9-9).
       for (const sgn of [-1, 1]) {
         const cell = new THREE.Group();
-        // Place the cell so its bottom lip lands at the manual's height and
-        // offset relative to the pivot, with the mouth leaning 30 deg off
-        // vertical. Local frame of the tub: x across the mouth, y up the slope
-        // (from the bottom lip), z out through the opening.
-        // Build the +y cell exactly where the manual puts it, then make the
-        // other one its reflection through the pivot (they sit on opposite ends
-        // of the same arm, so one is up and the other points down and away).
+        // Local frame of the tub: x across the opening, y up the slope from the
+        // bottom lip, z out through the opening. The opening leans 30 degrees
+        // off vertical, bottom lip 53.5" up and top lip 65.6" (Figure 9-10).
         const nW = new THREE.Vector3(0, CELL_TILT_COS, CELL_TILT_SIN).multiplyScalar(sgn);
         const tW = new THREE.Vector3(0, CELL_TILT_SIN, -CELL_TILT_COS).multiplyScalar(sgn);
-        // Local x runs across the mouth, along the shared pivot axis (world x).
-        // tW x nW works out to +x for either sgn, so both cells keep a
+        // tW x nW works out to +x for either sgn, so both CELLS keep a
         // right-handed frame with this held constant.
         const xW = new THREE.Vector3(1, 0, 0);
         cell.setRotationFromMatrix(new THREE.Matrix4().makeBasis(xW, tW, nW));
-        cell.position.set(
-          0,
-          sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT),
-          sgn * CELL_LIP_LOW_OFF,
-        );
+        cell.position.set(0, sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT), sgn * CELL_LIP_LOW_OFF);
 
-        // Tub: solid bottom (the AprilTag face) plus clear side panels. The
-        // only hole is the mouth at z = 0.
-        const back = new THREE.Mesh(gableGeo.clone(), glassMat);
-        back.position.z = -DEP;
-        const sideL = new THREE.Mesh(new THREE.BoxGeometry(PANEL, SL, DEP), glassMat);
-        sideL.position.set(-hw, SL / 2, -DEP / 2);
-        const sideR = new THREE.Mesh(new THREE.BoxGeometry(PANEL, SL, DEP), glassMat);
-        sideR.position.set(hw, SL / 2, -DEP / 2);
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(OW, PANEL, DEP), glassMat);
-        floor.position.set(0, 0, -DEP / 2);
-        cell.add(back, sideL, sideR, floor);
-
-        // Red/blue tube rim around the house-shaped mouth.
-        const pts: [number, number][] = [
-          [-hw, 0],
-          [hw, 0],
-          [hw, CELL_SHOULDER],
-          [0, SL],
-          [-hw, CELL_SHOULDER],
-        ];
+        // Walls: one panel per edge of the house outline, so the tub really is
+        // house-shaped and carries its two gable panels, rather than being a
+        // plain box with the corners missing.
         for (let k = 0; k < pts.length; k++) {
           const a = pts[k];
-          const bpt = pts[(k + 1) % pts.length];
-          const len = Math.hypot(bpt[0] - a[0], bpt[1] - a[1]);
-          const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, len, 8), edgeMat);
-          tube.position.set((a[0] + bpt[0]) / 2, (a[1] + bpt[1]) / 2, 0);
-          tube.rotation.z = Math.atan2(bpt[1] - a[1], bpt[0] - a[0]) - Math.PI / 2;
-          tube.castShadow = true;
-          cell.add(tube);
+          const b = pts[(k + 1) % pts.length];
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const w = new THREE.Mesh(new THREE.BoxGeometry(len, PANEL, DEP), glassMat);
+          w.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -DEP / 2);
+          w.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]);
+          cell.add(w);
+        }
+        // Solid back panel: the floor the elements rest on once the CELL is up.
+        const back = new THREE.Mesh(faceGeo.clone(), backMat);
+        back.position.z = -DEP;
+        back.receiveShadow = true;
+        cell.add(back);
+
+        // Tube frame round BOTH ends of the tub, and a post down each corner.
+        for (let k = 0; k < pts.length; k++) {
+          const a = pts[k];
+          const b = pts[(k + 1) % pts.length];
+          cell.add(rim(a, b, 0, edgeMat));
+          cell.add(rim(a, b, -DEP, edgeMat));
+          const post = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.5, 0.5, DEP, 8),
+            edgeMat,
+          );
+          post.position.set(a[0], a[1], -DEP / 2);
+          post.rotation.x = Math.PI / 2;
+          cell.add(post);
         }
 
-        // AprilTag cluster on the outside of the tub's bottom face.
-        const tag = new THREE.Mesh(
-          new THREE.BoxGeometry(12, 0.3, 4),
-          new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.9 }),
+        // The AprilTag plate on the outside of the back panel: a white board
+        // with two dark tags, which is what a ROBOT's camera looks for.
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(13, 4.6, 0.3),
+          new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.85 }),
         );
-        tag.position.set(0, -PANEL, -DEP / 2);
-        cell.add(tag);
+        board.position.set(0, 3.6, -DEP - 0.25);
+        cell.add(board);
+        for (const dx of [-3.2, 3.2]) {
+          const tagMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(3.4, 3.4, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.95 }),
+          );
+          tagMesh.position.set(dx, 3.6, -DEP - 0.45);
+          cell.add(tagMesh);
+        }
 
-        // Elements resting on the tub floor, against the back wall.
+        // Elements resting on the back panel once this CELL is the up one.
         const dots: THREE.Mesh[] = [];
-        for (let k = 0; k < 6; k++) {
+        for (let k = 0; k < 8; k++) {
           const d = new THREE.Mesh(nectarGeo, nectarMat.clone());
-          const col = (k % 3) - 1;
-          const row = k < 3 ? 0 : 1;
-          d.position.set(col * 5.5, 2, -DEP + 2.5 + row * 4);
+          const col = (k % 4) - 1.5;
+          const row = k < 4 ? 0 : 1;
+          d.position.set(col * 4.4, 2.6 + row * 4.2, -DEP + 2);
           d.visible = false;
           cell.add(d);
           dots.push(d);
@@ -366,6 +410,18 @@ export class Renderer3D {
         cell.name = sgn < 0 ? "cellNeg" : "cellPos";
         g.add(cell);
       }
+
+      // The rocker arm the two CELLS hang off, through the pivot.
+      const arm = new THREE.Mesh(
+        new THREE.BoxGeometry(3, 1.2, CELL_LIP_LOW_OFF * 2 + 4),
+        legMat,
+      );
+      arm.castShadow = true;
+      g.add(arm);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 4.4, 14), legMat);
+      hub.rotation.z = Math.PI / 2;
+      g.add(hub);
+
       this.hiveContent.push(content);
       this.hiveGroups.push(g);
       this.scene.add(g);

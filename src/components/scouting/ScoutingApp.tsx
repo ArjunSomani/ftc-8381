@@ -33,6 +33,7 @@ import {
   type ScoutContext,
 } from "@/lib/scouting/store";
 import { pickScore, summarizeAll } from "@/lib/scouting/aggregate";
+import { droppedColumns } from "@/lib/scouting/supabase";
 import { LEAGUE_NAME } from "@/lib/constants";
 
 type Tab = "match" | "pit" | "teams" | "picklist";
@@ -99,6 +100,9 @@ export default function ScoutingApp({
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Answers the shared project could not store because it is behind on its
+  // migrations. Saying so beats letting a scout believe it all went in.
+  const [lost, setLost] = useState<string[]>([]);
   const remote = isRemote();
 
   const teamsFor = ctx === "norcal" ? norcalTeams : teams;
@@ -151,6 +155,7 @@ export default function ScoutingApp({
         await op();
         await refresh();
         setError(null);
+        setLost(droppedColumns());
       } catch (e) {
         setError(e instanceof Error ? e.message : "Save failed.");
       } finally {
@@ -293,6 +298,13 @@ export default function ScoutingApp({
         {error && (
           <p className="mt-2 text-xs text-[var(--bad,#ef6f6c)]">
             {error}
+          </p>
+        )}
+        {lost.length > 0 && (
+          <p className="mt-2 text-xs text-[var(--warn,#e0a33e)]">
+            Saved, but these answers could not be stored because the shared project is missing
+            those columns: {lost.join(", ")}. Run the pending migration in Supabase, then save the
+            entry again to fill them in.
           </p>
         )}
       </Card>

@@ -17,6 +17,7 @@ import {
   OWN_HIVE,
   FLOWERS,
   RED_GARDEN,
+  BLUE_GARDEN_PIECES,
   LOADING_ZONE,
   FIELD_PIECES,
   GARDEN_PIECES,
@@ -48,6 +49,7 @@ import {
   POLLEN_RADIUS,
   NECTAR_RADIUS,
   inRect,
+  type Rect,
   dist,
   type SpawnPoint,
 } from "./field";
@@ -263,7 +265,7 @@ export function createGame(bot: BotSpec): GameState {
     robot: { x: START_X, y: START_Y, heading: START_HEADING, vx: 0, vy: 0 },
     // Robots start the MATCH pre-loaded with 4 POLLEN (manual 10.3.4).
     held: Array(Math.min(ROBOT_PRELOAD_POLLEN, bot.intake.capacity)).fill("pollen") as PieceKind[],
-    pieces: [...FIELD_PIECES, ...GARDEN_PIECES].map((p: SpawnPoint) => ({
+    pieces: [...FIELD_PIECES, ...GARDEN_PIECES, ...BLUE_GARDEN_PIECES].map((p: SpawnPoint) => ({
       ...p,
       vx: 0,
       vy: 0,
@@ -384,24 +386,32 @@ function addFlash(s: GameState, x: number, y: number, text: string, color: strin
   if (s.flashes.length > 24) s.flashes.shift();
 }
 
-function parkedInLoadingZone(s: GameState): boolean {
-  // PARK needs the ROBOT "at least partially in the LOADING ZONE" (Section
-  // 10.4.4), so test the chassis footprint against the zone, not just its
-  // centre. The footprint is a box rotated to the heading; its axis-aligned
-  // span is a close, slightly generous stand-in for "partially in".
+/**
+ * Is the chassis at least partly over `z`? The footprint is a box rotated to
+ * the heading; its axis-aligned span is a close, slightly generous stand-in.
+ * `pad` widens the test by that many inches, for reaching into a zone rather
+ * than standing in it.
+ */
+function footprintOver(s: GameState, z: Rect, pad = 0): boolean {
   const { hw, hh } = botHalf(s.bot);
   const h = s.robot.heading;
   const ca = Math.abs(Math.cos(h));
   const sa = Math.abs(Math.sin(h));
-  const ex = hw * ca + hh * sa;
-  const ey = hw * sa + hh * ca;
-  const z = LOADING_ZONE;
+  const ex = hw * ca + hh * sa + pad;
+  const ey = hw * sa + hh * ca + pad;
   return (
     s.robot.x + ex > z.x &&
     s.robot.x - ex < z.x + z.w &&
     s.robot.y + ey > z.y &&
     s.robot.y - ey < z.y + z.h
   );
+}
+
+function parkedInLoadingZone(s: GameState): boolean {
+  // PARK needs the ROBOT "at least partially in the LOADING ZONE" (Section
+  // 10.4.4), so test the chassis footprint against the zone, not just its
+  // centre.
+  return footprintOver(s, LOADING_ZONE);
 }
 
 type RobotState = GameState["robot"];
@@ -692,12 +702,6 @@ function robotPieces(s: GameState, dt: number): void {
   }
 
   if (intakeIdx >= 0) {
-    // Lifting an element out of the GARDEN gives up its 1 GARDEN point; it is
-    // worth 2 in a CELL and counts toward a TIP, so this is the trade our real
-    // auto makes on purpose.
-    if (inRect(s.pieces[intakeIdx].x, s.pieces[intakeIdx].y, RED_GARDEN)) {
-      s.score.garden = Math.max(0, s.score.garden - 1);
-    }
     s.held.push(s.pieces[intakeIdx].kind);
     s.pieces.splice(intakeIdx, 1);
     s.intakeTimer = s.bot.intake.cooldown;
@@ -796,7 +800,17 @@ function landInCell(s: GameState, kind: PieceKind, arm = 1): void {
     // A ball in the cell is worth 2 ONLY if it is still there at the buzzer
     // (a tip spills the cell), so this is a placement, not banked points.
     const pct = Math.round((cellLoad(cell, arms) / TIP_TORQUE) * 100);
-    addFlash(s, c.x, c.y, `CELL ${pct}% to TIP`, "#97a2b8");
+    // Shots land faster than a flash fades, so refresh the running total in
+    // place instead of stacking a second unreadable label over the first.
+    const live = s.flashes.find((f) => f.text.startsWith("CELL "));
+    if (live) {
+      live.text = `CELL ${pct}% to TIP`;
+      live.x = c.x;
+      live.y = c.y;
+      live.ttl = 1.1;
+    } else {
+      addFlash(s, c.x, c.y, `CELL ${pct}% to TIP`, "#97a2b8");
+    }
   }
   // Count of elements in the own up CELL. Assessed for points at the buzzer.
   s.score.cellsRemaining = s.hiveCell[OWN_HIVE].length;
@@ -937,6 +951,14 @@ export function step(s: GameState, input: Input, dt: number): void {
     }
     s.phase = "teleop";
   }
+
+  // GARDEN points are assessed at the buzzer from what is actually in the zone
+  // (Section 10.5.3), so count the tape rather than tracking a running total:
+  // an element knocked back off the line stops counting, as it should.
+  s.score.garden = s.pieces.reduce(
+    (n, q) => (q.z < 4 && inRect(q.x, q.y, RED_GARDEN) ? n + 1 : n),
+    0,
+  );
 
   const r = s.robot;
   const b = s.bot;
@@ -1179,9 +1201,30 @@ export function step(s: GameState, input: Input, dt: number): void {
         s.held = [];
         s.justScored = true;
       }
-    } else if (inRect(r.x, r.y, RED_GARDEN)) {
+    } else if (footprintOver(s, RED_GARDEN)) {
+      // The GARDEN is a 2" tape line against the wall, so a ROBOT can never
+      // have its CENTRE inside it: it drives up to the tape and places the
+      // elements over the line. Test the chassis footprint instead.
       const n = s.held.length;
-      s.score.garden += n;
+      // Placed elements become real pieces sitting on the tape, so they can be
+      // knocked back off it like any other loose element and the GARDEN count
+      // keeps telling the truth.
+      for (let k = 0; k < n; k++) {
+        const kind = s.held[k];
+        const px = Math.min(
+          RED_GARDEN.x + RED_GARDEN.w - POLLEN_RADIUS,
+          Math.max(RED_GARDEN.x + POLLEN_RADIUS, r.x + (k - (n - 1) / 2) * POLLEN_RADIUS * 2),
+        );
+        s.pieces.push({
+          x: px,
+          y: RED_GARDEN.y + RED_GARDEN.h / 2,
+          kind,
+          vx: 0,
+          vy: 0,
+          z: 0,
+          vz: 0,
+        });
+      }
       addFlash(s, r.x, r.y, `GARDEN +${n}`, "#5296ff");
       s.held = [];
       s.justScored = true;
@@ -1421,13 +1464,24 @@ export function autoController(s: GameState): Input {
   // the FLOWER on that wall.
   const LANE_X = 20;
   const LANE_Y = 66;
+  // Where we square up before taking the GARDEN: out in the FIELD opposite the
+  // pile, far enough off the wall to be nose-on to it.
+  const GARDEN_APPROACH = 22;
+  const GARDEN_LANE = 13;
 
-  // The nearest GARDEN POLLEN still on the tape.
+  // The nearest GARDEN POLLEN. The tape is only 2" deep, so the moment the
+  // intake draws one off the line it stops being "in the GARDEN"; look a little
+  // way around the strip instead, or we would drive off with three of the four.
+  const GARDEN_REACH = 14;
   let gi = -1;
   let gbest = Infinity;
   for (let i = 0; i < s.pieces.length; i++) {
     const q = s.pieces[i];
-    if (!inRect(q.x, q.y, RED_GARDEN)) continue;
+    const nearTape =
+      q.x > RED_GARDEN.x - GARDEN_REACH &&
+      q.x < RED_GARDEN.x + RED_GARDEN.w + GARDEN_REACH &&
+      q.y > RED_GARDEN.y - GARDEN_REACH;
+    if (!nearTape) continue;
     const d = dist(r.x, r.y, q.x, q.y);
     if (d < gbest) {
       gbest = d;
@@ -1534,20 +1588,32 @@ export function autoController(s: GameState): Input {
       }
       return goShoot();
 
-    // 1: run the wall to the GARDEN and take its four POLLEN, still firing
-    // anything left over from the preload on the way.
-    case 1:
+    // 1: run to the GARDEN and take its four POLLEN, still firing anything
+    // left over from the preload on the way.
+    case 1: {
       if (s.held.length >= cap || gi < 0) {
         toStep(2);
         break;
       }
-      // Point the NOSE at it: the intake is at the front, so strafing into a
-      // ball sideways just knocks it away.
+      const pile = s.pieces[gi];
+      // The four sit touching in the corner, so come at them FROM THE FIELD
+      // and face the wall. Running along the wall puts them off the robot's
+      // shoulder, outside the intake's cone, and the chassis scatters them
+      // instead of collecting them. Square up first, then creep in.
+      const squared = r.y > FIELD - GARDEN_APPROACH && r.x < GARDEN_LANE + 10;
+      if (!squared) {
+        return {
+          ...NO_INPUT,
+          ...driveTo(GARDEN_LANE, FIELD - GARDEN_APPROACH),
+          aimHeading: Math.PI / 2,
+        };
+      }
       return {
         ...NO_INPUT,
-        ...driveTo(s.pieces[gi].x, s.pieces[gi].y, 12),
-        aimHeading: aimAt(s.pieces[gi].x, s.pieces[gi].y),
+        ...driveTo(pile.x, pile.y, 10),
+        aimHeading: aimAt(pile.x, pile.y),
       };
+    }
 
     // 2: cross to the end the CELL mouth now faces, hugging the side wall.
     case 2: {

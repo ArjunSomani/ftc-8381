@@ -16,8 +16,11 @@ import {
   TIP_TORQUE,
   cellLoad,
   cellMouth,
-  GARDEN_START_POLLEN,
   upCell,
+  upSide,
+  CELL_TILT_COS,
+  CELL_SHOULDER,
+  CELL_OPEN_SLOPE,
   CELL_OPEN_W,
   downCell,
 } from "@/lib/practice/field";
@@ -177,7 +180,9 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
 
     // down cell: dark, closed, but it keeps its staged elements (shown dimly as
     // a count) so both cells read correctly before a tip rotates one up.
-    hexCell(ctx, dc.x, dc.y, dc.r * 0.92, hexA(rim, 0.7), C.hiveDown);
+    // The down CELL's mouth points the other way, and at the floor, so its
+    // apex faces the opposite wall from the up one.
+    cellFace(ctx, dc.x, dc.y, -upSide(i, flip), hexA(rim, 0.7), C.hiveDown, 0.92);
     const downContents = s.hiveDownCell[i];
     if (downContents.length > 0) {
       ctx.fillStyle = hexA(rim, 0.85);
@@ -193,7 +198,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.shadowColor = "rgba(0,0,0,0.5)";
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 2;
-    hexCell(ctx, uc.x, uc.y, upR, rim, C.hive);
+    cellFace(ctx, uc.x, uc.y, upSide(i, flip), rim, C.hive, pulse);
     ctx.restore();
     // tip-fill ring from the up cell's contents
     const contents = s.hiveCell[i];
@@ -502,50 +507,60 @@ function gardenLine(
   color: string,
   text: string,
 ) {
-  ctx.fillStyle = color;
-  ctx.fillRect(r.x, r.y, r.w, r.h);
+  // Two runs of 1" tape (Figure 9-3), flush into the corner.
   const top = r.y <= 3;
-  // 4 staged POLLEN laid in a line from the corner (Fig 10-2), just inside the
-  // field from the tape.
-  const py = top ? r.y + r.h + POLLEN_RADIUS + 1 : r.y - POLLEN_RADIUS - 1;
-  for (let k = 0; k < GARDEN_START_POLLEN; k++) {
-    const px = r.x + 3 + k * ((r.w - 6) / Math.max(1, GARDEN_START_POLLEN - 1));
-    ctx.beginPath();
-    ctx.arc(px, py, POLLEN_RADIUS, 0, Math.PI * 2);
-    ctx.fillStyle = C.pollen;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.3)";
-    ctx.lineWidth = 0.3;
-    ctx.stroke();
-  }
+  ctx.fillStyle = color;
+  ctx.fillRect(r.x, r.y, r.w, 1);
+  ctx.fillRect(r.x, r.y + r.h - 1, r.w, 1);
+  ctx.fillStyle = hexA(color, 0.22);
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  // The staged POLLEN are real pieces on the FIELD, so they are drawn with
+  // every other loose element rather than painted on here. Painting them would
+  // leave four ghosts on the tape after a ROBOT had picked them up.
   label(ctx, text, r.x + r.w / 2, r.y + (top ? r.h + 7 : -7), hexA(color, 0.9), 3);
 }
 
 /** A flat-top hexagon cell (the HIVE cell opening), filled + rimmed. */
-function hexCell(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rim: string, fill: string) {
-  const path = () => {
+function cellFace(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  sgn: number,
+  rim: string,
+  fill: string,
+  scale = 1,
+) {
+  // The CELL opening is the 20" x 14" house outline of Figure 9-11, leaning 30
+  // degrees off vertical. Seen from overhead it foreshortens to 20" across by
+  // 14 * cos(60) deep, with the apex pointing at the wall the mouth faces.
+  const hw = (CELL_OPEN_W / 2) * scale;
+  const sh = CELL_SHOULDER * CELL_TILT_COS * scale;
+  const ap = CELL_OPEN_SLOPE * CELL_TILT_COS * scale;
+  const mid = ap / 2;
+  const path = (k: number) => {
+    const pts: [number, number][] = [
+      [-hw, -mid],
+      [hw, -mid],
+      [hw, sh - mid],
+      [0, ap - mid],
+      [-hw, sh - mid],
+    ];
     ctx.beginPath();
-    for (let k = 0; k < 6; k++) {
-      const a = (Math.PI / 3) * k + Math.PI / 6;
-      const px = x + Math.cos(a) * r;
-      const py = y + Math.sin(a) * r;
-      if (k === 0) ctx.moveTo(px, py);
+    pts.forEach(([u, v], j) => {
+      const px = x + u * k;
+      const py = y + sgn * v * k;
+      if (j === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
-    }
+    });
     ctx.closePath();
   };
-  path();
+  path(1);
   ctx.fillStyle = rim;
   ctx.fill();
-  ctx.save();
-  // inner fill slightly smaller for a rim look
-  ctx.translate(x, y);
-  ctx.scale(0.8, 0.8);
-  ctx.translate(-x, -y);
-  path();
+  // Inner fill slightly smaller, so the tube frame round the opening reads.
+  path(0.82);
   ctx.fillStyle = fill;
   ctx.fill();
-  ctx.restore();
 }
 
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, size: number) {

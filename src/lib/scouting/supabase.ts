@@ -72,42 +72,62 @@ export async function sbSelect<T>(table: string, query = ""): Promise<T[]> {
 }
 
 /**
- * Is this the PostgREST complaint about a column the table does not have? That
- * happens when the app ships a new field before the project has run the
+ * The name PostgREST gives when a write names a column the table has not got:
+ * "Could not find the 'collects' column of 'pit_entries' in the schema cache".
+ * That happens when the app ships a new field before the project has run the
  * matching ALTER TABLE, and it is recoverable: drop the field and save the rest
  * rather than losing the scout's entry.
  */
-function missingColumn(err: unknown, column: string): boolean {
-  return (
-    err instanceof SupabaseError &&
-    (err.status === 400 || err.status === 404) &&
-    err.message.includes(column)
-  );
+function missingColumn(err: unknown): string | null {
+  if (!(err instanceof SupabaseError)) return null;
+  if (err.status !== 400 && err.status !== 404) return null;
+  const m = /Could not find the '([^']+)' column/.exec(err.message);
+  return m ? m[1] : null;
 }
 
 /**
- * Run a write, and if it fails only because the table has not got `column` yet,
- * strip that field and try once more. Keeps scouting usable on a project that
- * is one migration behind instead of erroring on every save.
+ * Fields the last write had to drop because the project is behind on its
+ * migrations. The UI reads this so a scout is told their entry saved WITHOUT
+ * those answers, rather than being left to assume everything went in.
+ */
+let dropped: string[] = [];
+
+/** Which fields the most recent write could not store, if any. */
+export function droppedColumns(): string[] {
+  return dropped;
+}
+
+/**
+ * Run a write, dropping any field the table has not got yet and trying again,
+ * so scouting stays usable on a project that is a migration behind. Bounded by
+ * the number of fields, and anything else is thrown as-is.
  */
 async function withoutMissing<T>(
   row: Record<string, unknown>,
-  column: string,
   send: (r: Record<string, unknown>) => Promise<T>,
 ): Promise<T> {
-  try {
-    return await send(row);
-  } catch (err) {
-    if (!(column in row) || !missingColumn(err, column)) throw err;
-    const { [column]: _dropped, ...rest } = row;
-    void _dropped;
-    return send(rest);
+  let body = row;
+  const lost: string[] = [];
+  for (let attempt = 0; attempt <= Object.keys(row).length; attempt++) {
+    try {
+      const out = await send(body);
+      dropped = lost;
+      return out;
+    } catch (err) {
+      const col = missingColumn(err);
+      if (col == null || !(col in body)) throw err;
+      const { [col]: _gone, ...rest } = body;
+      void _gone;
+      body = rest;
+      lost.push(col);
+    }
   }
+  throw new SupabaseError("Too many missing columns to retry.", 400);
 }
 
 /** INSERT a row and return the stored representation. */
 export async function sbInsert<T>(table: string, row: unknown): Promise<T> {
-  return withoutMissing(row as Record<string, unknown>, "meet", async (r) => {
+  return withoutMissing(row as Record<string, unknown>, async (r) => {
     const res = await fetch(`${REST}/${table}`, {
       method: "POST",
       headers: headers({ Prefer: "return=representation" }),
@@ -121,7 +141,7 @@ export async function sbInsert<T>(table: string, row: unknown): Promise<T> {
 
 /** UPSERT a row (insert or merge on the primary key / onConflict column). */
 export async function sbUpsert<T>(table: string, row: unknown, onConflict: string): Promise<T> {
-  return withoutMissing(row as Record<string, unknown>, "meet", async (r) => {
+  return withoutMissing(row as Record<string, unknown>, async (r) => {
     const res = await fetch(`${REST}/${table}?on_conflict=${onConflict}`, {
       method: "POST",
       headers: headers({ Prefer: "resolution=merge-duplicates,return=representation" }),

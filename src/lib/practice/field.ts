@@ -337,12 +337,22 @@ export const FLOWERS: Circle[] = [
 export const FLOWER_START_POLLEN = 4;
 
 /**
- * GARDEN is a 23" x 2" tape LINE in a corner (not a zone). Red bottom-left along
- * the bottom wall; blue top-right along the top wall. Each starts with 4 POLLEN
- * laid in a line from the corner (Fig 10-2), already worth GARDEN points.
+ * GARDEN: "an approximately 23 in. by 2 in. wide and infinitely tall volume
+ * defined by the outside edge of blue or red tape in opposite corners of the
+ * FIELD" (Section 9.3, Figure 9-3). It is two runs of 1" tape laid in the
+ * corner, flush to the perimeter, one TILE wide. The two GARDENS are in
+ * opposite corners: ours bottom-left, next to the red ALLIANCE AREA out past
+ * the left-hand wall; blue's top-right (Figure 10-2).
  */
-export const RED_GARDEN: Rect = { x: 1, y: FIELD - 3, w: 23, h: 3 };
-export const BLUE_GARDEN: Rect = { x: FIELD - 24, y: 0, w: 23, h: 3 };
+export const GARDEN_DEPTH = 2;
+export const GARDEN_LENGTH = 23;
+export const RED_GARDEN: Rect = { x: 0, y: FIELD - GARDEN_DEPTH, w: GARDEN_LENGTH, h: GARDEN_DEPTH };
+export const BLUE_GARDEN: Rect = {
+  x: FIELD - GARDEN_LENGTH,
+  y: 0,
+  w: GARDEN_LENGTH,
+  h: GARDEN_DEPTH,
+};
 export const GARDENS: Rect[] = [RED_GARDEN, BLUE_GARDEN];
 export const GARDEN_START_POLLEN = 4;
 
@@ -406,14 +416,30 @@ export const FIELD_PIECES: SpawnPoint[] = [];
  * as its second move, which is why they have to be real pieces and not just a
  * starting score.
  */
-export const GARDEN_PIECES: SpawnPoint[] = Array.from(
-  { length: GARDEN_START_POLLEN },
-  (_, i) => ({
-    x: RED_GARDEN.x + (RED_GARDEN.w * (i + 0.5)) / GARDEN_START_POLLEN,
-    y: RED_GARDEN.y + RED_GARDEN.h / 2,
+function gardenLine(g: Rect, fromRight: boolean): SpawnPoint[] {
+  // "POLLEN in the GARDEN is placed in a line starting in the corner closest
+  // to the ALLIANCE AREA and contacting the audience or rear perimeter wall"
+  // (Section 10.3.1), so they touch each other out from that corner rather
+  // than being spread along the tape. Red's ALLIANCE AREA is past the
+  // left-hand wall and blue's past the right-hand one.
+  const step = POLLEN_RADIUS * 2;
+  return Array.from({ length: GARDEN_START_POLLEN }, (_, i) => ({
+    x: fromRight
+      ? g.x + g.w - POLLEN_RADIUS - i * step
+      : g.x + POLLEN_RADIUS + i * step,
+    y: g.y + g.h / 2,
     kind: "pollen" as const,
-  }),
-);
+  }));
+}
+
+export const GARDEN_PIECES: SpawnPoint[] = gardenLine(RED_GARDEN, false);
+
+/**
+ * Blue's four. They are no use to us and score nothing for our ALLIANCE, but
+ * the manual stages them, so the FIELD a driver practises on should have them
+ * sitting there like the real one does.
+ */
+export const BLUE_GARDEN_PIECES: SpawnPoint[] = gardenLine(BLUE_GARDEN, true);
 
 export function inRect(x: number, y: number, r: Rect): boolean {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;

@@ -28,6 +28,8 @@ import {
   FIELD,
   inRect,
   RED_GARDEN,
+  POLLEN_RADIUS,
+  BLUE_GARDEN,
   GARDEN_START_POLLEN,
   PIECE_MASS,
   MUZZLE_HEIGHT,
@@ -664,5 +666,48 @@ describe("HIVE geometry matches the Competition Manual", () => {
     // the start pose is on the half its own mouth faces
     expect(onMouthSide(cellMouth(0, 0), HIVES[0], START_X, START_Y)).toBe(true);
     expect(onMouthSide(cellMouth(0, 1), HIVES[0], START_X, START_Y)).toBe(false);
+  });
+});
+
+describe("the GARDENS are built to the manual", () => {
+  it("is a 23 by 2 inch tape line flush into a corner, one per ALLIANCE", () => {
+    expect(RED_GARDEN.w).toBe(23);
+    expect(RED_GARDEN.h).toBe(2);
+    expect(BLUE_GARDEN.w).toBe(23);
+    expect(BLUE_GARDEN.h).toBe(2);
+    // Opposite corners of the FIELD: ours against the bottom-left, blue's
+    // against the top-right (Figure 10-2).
+    expect(RED_GARDEN.x).toBe(0);
+    expect(RED_GARDEN.y + RED_GARDEN.h).toBe(FIELD);
+    expect(BLUE_GARDEN.x + BLUE_GARDEN.w).toBe(FIELD);
+    expect(BLUE_GARDEN.y).toBe(0);
+  });
+
+  it("stages 4 POLLEN in each, in a line from the ALLIANCE AREA corner", () => {
+    const g = createGame(buildProfileBot(DEFAULT_PROFILE));
+    const inGarden = (r: typeof RED_GARDEN) =>
+      g.pieces.filter((p) => p.kind === "pollen" && inRect(p.x, p.y, r));
+    expect(inGarden(RED_GARDEN)).toHaveLength(GARDEN_START_POLLEN);
+    expect(inGarden(BLUE_GARDEN)).toHaveLength(GARDEN_START_POLLEN);
+    // They touch, out from the corner nearest that ALLIANCE AREA: ours is past
+    // the left-hand wall, blue's past the right-hand one.
+    const red = inGarden(RED_GARDEN).map((p) => p.x).sort((a, b) => a - b);
+    expect(red[0]).toBeCloseTo(POLLEN_RADIUS, 2);
+    expect(red[1] - red[0]).toBeCloseTo(POLLEN_RADIUS * 2, 2);
+    const blue = inGarden(BLUE_GARDEN).map((p) => p.x).sort((a, b) => b - a);
+    expect(blue[0]).toBeCloseTo(FIELD - POLLEN_RADIUS, 2);
+  });
+
+  it("scores the 4 on our tape, and stops scoring one taken off it", () => {
+    const g = createGame(buildProfileBot(DEFAULT_PROFILE));
+    g.phase = "teleop";
+    g.time = 40;
+    expect(g.score.garden).toBe(GARDEN_START_POLLEN);
+    // Knock one off the line: the GARDEN is assessed from what is in the zone,
+    // so the tally has to drop.
+    const taken = g.pieces.findIndex((p) => inRect(p.x, p.y, RED_GARDEN));
+    g.pieces[taken].y = 100;
+    step(g, NO_INPUT, 1 / 60);
+    expect(g.score.garden).toBe(GARDEN_START_POLLEN - 1);
   });
 });
