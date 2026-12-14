@@ -208,10 +208,10 @@ export class Renderer3D {
       this.scene.add(cyl);
     }
     const bar = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.4, 1.4, HIVES[1].x - HIVES[0].x + 10, 12),
+      new THREE.CylinderGeometry(1.4, 1.4, HIVES[1].y - HIVES[0].y + 10, 12),
       legMat,
     );
-    bar.rotation.z = Math.PI / 2;
+    bar.rotation.x = Math.PI / 2;
     bar.position.set(0, PIVOT_Y, 0);
     bar.castShadow = true;
     this.scene.add(bar);
@@ -266,10 +266,10 @@ export class Renderer3D {
         envMapIntensity: 1.0,
       });
       const g = new THREE.Group();
-      g.position.set(wx(h.x), PIVOT_Y, 0);
+      g.position.set(wx(h.x), PIVOT_Y, wz(h.y));
       const content: { neg: THREE.Mesh[]; pos: THREE.Mesh[] } = { neg: [], pos: [] };
 
-      // sgn = +1 builds the cell whose mouth faces +field-y (world +z).
+      // sgn = +1 builds the cell whose mouth faces +field-x (world +x).
       for (const sgn of [-1, 1]) {
         const cell = new THREE.Group();
         // Place the cell so its bottom lip lands at the manual's height and
@@ -279,14 +279,16 @@ export class Renderer3D {
         // Build the +y cell exactly where the manual puts it, then make the
         // other one its reflection through the pivot (they sit on opposite ends
         // of the same arm, so one is up and the other points down and away).
-        const nW = new THREE.Vector3(0, CELL_TILT_COS, CELL_TILT_SIN).multiplyScalar(sgn);
-        const tW = new THREE.Vector3(0, CELL_TILT_SIN, -CELL_TILT_COS).multiplyScalar(sgn);
-        const xW = new THREE.Vector3(1, 0, 0);
+        const nW = new THREE.Vector3(CELL_TILT_SIN, CELL_TILT_COS, 0).multiplyScalar(sgn);
+        const tW = new THREE.Vector3(-CELL_TILT_COS, CELL_TILT_SIN, 0).multiplyScalar(sgn);
+        // Local x runs across the mouth, along the shared pivot axis (world z).
+        // Held constant so both cells keep a right-handed frame.
+        const xW = new THREE.Vector3(0, 0, -1);
         cell.setRotationFromMatrix(new THREE.Matrix4().makeBasis(xW, tW, nW));
         cell.position.set(
-          0,
-          sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT),
           sgn * CELL_LIP_LOW_OFF,
+          sgn * (CELL_LIP_LOW_Z - HIVE_PIVOT_HEIGHT),
+          0,
         );
 
         // Tub: solid bottom (the AprilTag face) plus clear side panels. The
@@ -472,28 +474,28 @@ export class Renderer3D {
 
     // hives: tilt so the up cell rises; animate on tip
     this.hiveGroups.forEach((g, i) => {
-      // The HIVE rocks 60 degrees between its two stable states, swinging the
-      // up CELL's mouth from one half of the FIELD to the other (manual 9.6 +
-      // Fig 9-10). The cells were built with the +y one up, so a hive whose up
-      // CELL currently faces -y is the swung-over state.
-      const facesPlusY = upSide(i, s.hiveFlip[i]) === 1;
-      const base = facesPlusY ? 0 : -HIVE_TIP_SWING;
+      // The arm through both CELLS sits 30 degrees above horizontal on one side
+      // or the other, so the HIVE rocks 60 degrees between its two stable states
+      // and that swing swaps which CELL is up (manual 9.6 + Fig 9-10). The CELLS
+      // tip toward one ALLIANCE or the other, so the swing is about world z.
+      const facesPlusX = upSide(i, s.hiveFlip[i]) === 1;
+      const base = facesPlusX ? 0 : -HIVE_TIP_SWING;
       const anim = s.hiveAnim[i];
       if (anim > 0) {
         // During a tip the hive rocks past its rest angle and settles, for a
         // physical "clunk" rather than a dead linear slide.
         const prog = 1 - anim / TIP_ANIM; // 0 -> 1 over the tip
-        const dir = facesPlusY ? 1 : -1;
+        const dir = facesPlusX ? 1 : -1;
         const wobble = Math.sin(prog * Math.PI * 2) * (1 - prog) * 0.12 * dir;
-        g.rotation.x = lerp(g.rotation.x, base + wobble, 0.5);
+        g.rotation.z = lerp(g.rotation.z, base + wobble, 0.5);
       } else {
-        g.rotation.x = lerp(g.rotation.x, base, 0.2);
+        g.rotation.z = lerp(g.rotation.z, base, 0.2);
       }
-      // The +y-built cell (content.pos) is the up one in the un-swung state.
+      // The +x-built cell (content.pos) is the up one in the un-swung state.
       const up = s.hiveCell[i];
       const down = s.hiveDownCell[i];
-      const upDots = facesPlusY ? this.hiveContent[i].pos : this.hiveContent[i].neg;
-      const downDots = facesPlusY ? this.hiveContent[i].neg : this.hiveContent[i].pos;
+      const upDots = facesPlusX ? this.hiveContent[i].pos : this.hiveContent[i].neg;
+      const downDots = facesPlusX ? this.hiveContent[i].neg : this.hiveContent[i].pos;
       const alliance = i === 0 ? 0xef6f6c : 0x5296ff;
       upDots.forEach((d, k) => {
         d.visible = k < up.length;

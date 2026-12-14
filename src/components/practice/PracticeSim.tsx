@@ -445,8 +445,16 @@ function Menu({
         </div>
         <div className="flex flex-wrap gap-2">
           {([
-            { id: "one-tip" as const, label: "1-tip auto", desc: "Leave, one tip, park early. Safe and repeatable." },
-            { id: "two-tip" as const, label: "2-tip auto", desc: "Leave, two tips, then park. Needs a refill cycle." },
+            {
+              id: "one-tip" as const,
+              label: "Tip + park",
+              desc: "Volley the preload, eat the GARDEN, tip, then park early. Safe and repeatable.",
+            },
+            {
+              id: "two-tip" as const,
+              label: "Tip + cycle",
+              desc: "Same opening, then crosses the FIELD and keeps feeding the CELL until the buzzer.",
+            },
           ]).map((o) => (
             <button
               key={o.id}
@@ -557,7 +565,7 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
             <span style={{ color: hud.locked ? "var(--good)" : "var(--text-faint)" }}>
               {hud.locked
                 ? "Turret locked, fire away"
-                : "No shot: get on the side the CELL mouth faces, about 3 feet out, back to it"}
+                : "No shot: get on the half of the FIELD the CELL mouth faces, about 4 feet out, back to it"}
             </span>
           </div>
         )}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createGame, step, type Input } from "./engine";
-import { HIVES, FLOWERS, TIP_THRESHOLD, cellMouth } from "./field";
+import { HIVES, FLOWERS, cellMouth } from "./field";
 import type { BotSpec } from "./bots";
 
 const bot: BotSpec = {
@@ -50,28 +50,27 @@ describe("piece physics", () => {
     // Line up on the half of the FIELD the CELL mouth actually faces: it is
     // the only opening, so a shot from anywhere else bounces off.
     const m = cellMouth(0, g.hiveFlip[0]);
-    const face = m.side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    g.robot.x = m.cx;
-    g.robot.y = m.cy + m.side * 40;
+    g.robot.x = m.cx + m.side * 40;
+    g.robot.y = m.cy;
+    // No turret on this bot, so the shot leaves the FRONT: point it at the cell.
+    const face = Math.atan2(m.cy - g.robot.y, m.cx - g.robot.x);
     g.robot.heading = face;
     g.held = Array(10).fill("pollen");
     const SHOOT: Input = { ...NOOP, aimHeading: face, shoot: true };
     const HOLD: Input = { ...NOOP, aimHeading: face, shoot: false };
     let sawAirborne = false;
-    // Feed one lob at a time until a tip happens (a 65-degree shot has a real
-    // flight time, so let each land before firing the next).
-    for (let n = 0; n < 10 && g.score.teleopTips < 1; n++) {
-      step(g, SHOOT, 1 / 60);
-      for (let i = 0; i < 200 && g.projectiles.length > 0 && g.score.teleopTips < 1; i++) {
-        step(g, HOLD, 1 / 60);
-        if (g.pieces.some((pp) => pp.z > 2)) sawAirborne = true;
-      }
+    // Hold the trigger and let the shooter's own cooldown pace the burst, the
+    // way a real one is fed. Give it 15 simulated seconds to land the ~6 POLLEN
+    // that overbalance a CELL already holding 3 staged NECTAR.
+    for (let i = 0; i < 15 * 60 && g.score.teleopTips < 1; i++) {
+      step(g, g.held.length > 0 ? SHOOT : HOLD, 1 / 60);
+      if (g.pieces.some((pp) => pp.z > 2)) sawAirborne = true;
     }
     expect(g.score.teleopTips).toBeGreaterThanOrEqual(1);
     // right after a tip there should be pieces in the air (falling out of the cell)
     expect(sawAirborne || g.pieces.some((pp) => pp.z > 0)).toBe(true);
     // and there should be roughly a cell's worth of spilled pieces on the field
-    expect(g.pieces.length).toBeGreaterThanOrEqual(TIP_THRESHOLD - 2);
+    expect(g.pieces.length).toBeGreaterThanOrEqual(4);
   });
 
   it("transfers momentum from a rolling piece to a resting one", () => {

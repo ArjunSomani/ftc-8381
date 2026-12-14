@@ -18,12 +18,19 @@ import {
 import {
   HIVES,
   FLOWERS,
-  TIP_THRESHOLD,
+  TIP_MASS,
+  PIECE_MASS,
   MUZZLE_HEIGHT,
   cellMouth,
   insideMouth,
   CELL_OPEN_W,
+  OWN_HIVE,
   CELL_OPEN_SLOPE,
+  CELL_OPEN_OFF,
+  mouthOut,
+  onMouthSide,
+  START_X,
+  START_Y,
   CELL_SHOULDER,
 } from "./field";
 import type { BotSpec } from "./bots";
@@ -189,13 +196,15 @@ describe("step: shooting the hive scores cells and tips", () => {
     // The CELL mouth only opens toward one half of the FIELD, so line up on
     // that side and lob from a realistic distance.
     const m = cellMouth(0, g.hiveFlip[0]);
-    g.robot.x = m.cx;
-    g.robot.y = m.cy + m.side * 40;
-    g.robot.heading = -Math.PI / 2; // facing -y, back toward the cell
+    g.robot.x = m.cx + m.side * 40;
+    g.robot.y = m.cy;
+    // No turret on this bot, so the shot leaves the FRONT: point it at the cell.
+    const at = Math.atan2(m.cy - g.robot.y, m.cx - g.robot.x);
+    g.robot.heading = at;
     g.held = Array(10).fill("pollen");
 
     const AIM: Input = {
-      fwd: 0, strafe: 0, turn: 0, aimHeading: -Math.PI / 2, shoot: true, deposit: false,
+      fwd: 0, strafe: 0, turn: 0, aimHeading: at, shoot: true, deposit: false,
     };
     const HOLD: Input = { ...AIM, shoot: false };
     for (let n = 0; n < 10 && g.held.length > 0; n++) {
@@ -203,8 +212,12 @@ describe("step: shooting the hive scores cells and tips", () => {
       for (let i = 0; i < 200 && g.projectiles.length > 0; i++) step(g, HOLD, 0.02);
     }
 
-    expect(g.score.cellsRemaining + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
+    // 3 staged NECTAR already weigh 6.4 POLLEN, so about 6 more POLLEN tip the
+    // CELL; the rest of the magazine lands in the fresh CELL that rotates up.
     expect(g.score.teleopTips).toBeGreaterThanOrEqual(1);
+    // ...and the TIP swung the mouth to face the other half of the FIELD, so
+    // the rest of the magazine correctly stops scoring from here.
+    expect(cellMouth(0, g.hiveFlip[0]).side).toBe(-m.side);
   });
 });
 
@@ -221,9 +234,10 @@ describe("turret auto-aim", () => {
     g.phase = "teleop";
     g.time = 40;
     const m = cellMouth(0, g.hiveFlip[0]);
-    g.robot.x = m.cx;
-    g.robot.y = m.cy + m.side * 40;
-    g.robot.heading = Math.PI / 2; // facing away; the back points at the cell
+    g.robot.x = m.cx + m.side * 40;
+    g.robot.y = m.cy;
+    // back toward the cell: the turret looks out of the robot's rear
+    g.robot.heading = Math.atan2(g.robot.y - m.cy, g.robot.x - m.cx);
     g.held = Array(8).fill("pollen");
     // Feed one ball at a time and let each lob land before the next, the way a
     // shooter is actually fed (a 65-degree lob has a ~0.5s flight, so firing a
@@ -236,8 +250,12 @@ describe("turret auto-aim", () => {
     // Note the lock is only expected while the mouth still faces us: a TIP
     // swings it to the other half of the FIELD and the turret correctly drops
     // the target until the robot drives round.
-    expect(g.score.cellsRemaining + g.score.teleopTips * TIP_THRESHOLD).toBeGreaterThanOrEqual(5);
+    // 3 staged NECTAR already weigh 6.4 POLLEN, so about 6 more POLLEN tip the
+    // CELL; the rest of the magazine lands in the fresh CELL that rotates up.
     expect(g.score.teleopTips).toBeGreaterThanOrEqual(1);
+    // ...and the TIP swung the mouth to face the other half of the FIELD, so
+    // the rest of the magazine correctly stops scoring from here.
+    expect(cellMouth(0, g.hiveFlip[0]).side).toBe(-m.side);
   });
 
   it("does not fire when the hive is in front (outside the rear arc)", () => {
@@ -245,9 +263,10 @@ describe("turret auto-aim", () => {
     g.phase = "teleop";
     g.time = 40;
     const m = cellMouth(0, g.hiveFlip[0]);
-    g.robot.x = m.cx;
-    g.robot.y = m.cy + m.side * 40;
-    g.robot.heading = -Math.PI / 2; // facing the cell; its back points away
+    g.robot.x = m.cx + m.side * 40;
+    g.robot.y = m.cy;
+    // facing the cell, so its BACK points away and the turret cannot see it
+    g.robot.heading = Math.atan2(m.cy - g.robot.y, m.cx - g.robot.x);
     g.held = Array(8).fill("pollen");
     for (let i = 0; i < 60; i++) step(g, SHOOT_ANY, 0.02);
     expect(g.turretLocked).toBe(false);
@@ -347,9 +366,10 @@ describe("undershooter ballistics", () => {
     g.phase = "teleop";
     g.time = 40;
     const m = cellMouth(0, g.hiveFlip[0]);
-    g.robot.x = m.cx;
-    g.robot.y = m.cy + m.side * 45;
-    g.robot.heading = Math.PI / 2; // back toward the cell
+    g.robot.x = m.cx + m.side * 45;
+    g.robot.y = m.cy;
+    // back toward the cell: the turret looks out of the robot's rear
+    g.robot.heading = Math.atan2(g.robot.y - m.cy, g.robot.x - m.cx);
     g.held = ["pollen"];
     const SHOOT_ANY: Input = { ...NO_INPUT, shoot: true };
     const HOLD: Input = { ...NO_INPUT };
@@ -375,9 +395,10 @@ describe("undershooter ballistics", () => {
     g.time = 40;
     const m = cellMouth(0, g.hiveFlip[0]);
     // stand on the WRONG half of the field: the mouth faces away from us
-    g.robot.x = m.cx;
-    g.robot.y = HIVES[0].y - m.side * 40;
-    g.robot.heading = m.side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    g.robot.x = HIVES[0].x - m.side * 40;
+    g.robot.y = m.cy;
+    // back toward the cell: the turret looks out of the robot's rear
+    g.robot.heading = Math.atan2(g.robot.y - m.cy, g.robot.x - m.cx);
     g.held = Array(8).fill("pollen");
     const before = g.score.cellsRemaining;
     for (let i = 0; i < 300; i++) step(g, { ...NO_INPUT, shoot: true }, 0.02);
@@ -414,7 +435,7 @@ describe("HIVE tip swaps which half of the field can score", () => {
     g.hiveFlip[0] = g.hiveFlip[0] === 0 ? 1 : 0;
     const after = cellMouth(0, g.hiveFlip[0]);
     expect(Math.sign(after.side)).toBe(-Math.sign(before.side));
-    expect(Math.sign(after.cy - HIVES[0].y)).toBe(-Math.sign(before.cy - HIVES[0].y));
+    expect(Math.sign(after.cx - HIVES[0].x)).toBe(-Math.sign(before.cx - HIVES[0].x));
     expect(after.cz).toBeCloseTo(before.cz, 6); // same height, other side
   });
 });
@@ -436,16 +457,25 @@ describe("selectable auto plans", () => {
     expect(g.score.autoPark).toBe(PTS.park);
   });
 
-  it("two-tip auto tips at least twice, then parks", () => {
+  it("the cycling plan keeps feeding the CELL after its tip, and still parks", () => {
     const g = run("two-tip", 1);
-    expect(g.score.autoTips).toBeGreaterThanOrEqual(2);
+    // A second TIP in AUTO is not realistic for a solo robot: across 78
+    // alliance-matches of league data a whole two-robot ALLIANCE averaged 0.50
+    // AUTO tips and only 5 of 78 managed two. So the cycling plan banks the
+    // same one TIP and spends the rest of the period loading the fresh CELL,
+    // which is worth 2 per element at the buzzer.
+    expect(g.score.autoTips).toBe(1);
     expect(g.score.autoPark).toBe(PTS.park);
+    expect(g.hiveCell[OWN_HIVE].length).toBeGreaterThanOrEqual(3);
   });
 
-  it("two-tip scores more auto points than one-tip", () => {
+  it("cycling banks more than parking early, which leaves the CELL empty", () => {
     const one = run("one-tip", 7);
     const two = run("two-tip", 7);
-    expect(two.score.autoTips).toBeGreaterThan(one.score.autoTips);
+    // Both get LEAVE + one TIP + PARK; the difference is what is sitting in the
+    // CELL when the buzzer goes.
+    expect(one.score.autoTips).toBe(two.score.autoTips);
+    expect(two.hiveCell[OWN_HIVE].length).toBeGreaterThan(one.hiveCell[OWN_HIVE].length);
   });
 });
 
@@ -456,24 +486,42 @@ describe("HIVE geometry matches the Competition Manual", () => {
     // the two ends of the 14" opening, measured down and up the slope
     const lowZ = m.cz - half * m.tz;
     const highZ = m.cz + half * m.tz;
-    const lowY = m.cy - half * m.ty;
-    const highY = m.cy + half * m.ty;
+    const lowOut = mouthOut(m, m.cx - m.ax * half * m.th, m.cy - m.ay * half * m.th);
+    const highOut = mouthOut(m, m.cx + m.ax * half * m.th, m.cy + m.ay * half * m.th);
     expect(lowZ).toBeCloseTo(53.5, 1); // "Bottom of HIVE Opening above TILES"
     expect(highZ).toBeCloseTo(65.6, 1); // "Top of HIVE Opening above TILES"
-    expect(Math.abs(lowY - HIVES[0].y)).toBeCloseTo(16.54, 1);
-    expect(Math.abs(highY - HIVES[0].y)).toBeCloseTo(9.54, 1);
+    // Derived from Fig 9-9's arm, not assumed: the lips land 19.28" and 12.28"
+    // from the pivot axis, which is what reproduces those two heights.
+    expect(CELL_OPEN_OFF + lowOut).toBeCloseTo(19.28, 1);
+    expect(CELL_OPEN_OFF + highOut).toBeCloseTo(12.28, 1);
+    // and the mouth centre is where our own robot aims (15.5" at Meet 2)
+    expect(CELL_OPEN_OFF).toBeCloseTo(15.775, 2);
     // the mouth plane leans 30 degrees off vertical, so its normal is 30
     // degrees above horizontal, pointing up and out of the HIVE
-    expect(Math.atan2(m.nz, Math.abs(m.ny)) * (180 / Math.PI)).toBeCloseTo(30, 4);
-    expect(Math.hypot(m.ny, m.nz)).toBeCloseTo(1, 7);
-    expect(m.ny * m.ty + m.nz * m.tz).toBeCloseTo(0, 7); // orthonormal frame
+    expect(Math.atan2(m.nz, m.nh) * (180 / Math.PI)).toBeCloseTo(30, 4);
+    expect(Math.hypot(m.nh, m.nz)).toBeCloseTo(1, 7);
+    expect(m.nh * m.th + m.nz * m.tz).toBeCloseTo(0, 7); // orthonormal frame
   });
 
   it("stands the two HIVES 25.5 inches apart on the FIELD centre", () => {
-    expect(HIVES[1].x - HIVES[0].x).toBeCloseTo(25.5, 6);
-    expect((HIVES[0].x + HIVES[1].x) / 2).toBeCloseTo(72, 6);
-    // Fig 10-2 tips them opposite ways at the start: red up toward +y, blue -y
-    expect(cellMouth(0, 0).side).toBe(1);
-    expect(cellMouth(1, 0).side).toBe(-1);
+    // Our own odometry across all ten AUTO logs puts the aim point at a fixed
+    // coordinate along the hive-to-hive axis while the other coordinate flips
+    // on a TIP, so the HIVES sit side by side PARALLEL to the ALLIANCE walls.
+    expect(HIVES[1].y - HIVES[0].y).toBeCloseTo(25.5, 6);
+    expect((HIVES[0].y + HIVES[1].y) / 2).toBeCloseTo(72, 6);
+    expect(HIVES[0].x).toBeCloseTo(72, 6);
+    expect(HIVES[1].x).toBeCloseTo(72, 6);
+  });
+
+  it("starts each CELL mouth facing its own ALLIANCE, and swaps it on a TIP", () => {
+    // Red's wall is x = 0, so red's CELL starts facing -x and blue's +x. That
+    // is why our real auto can empty its preload from the starting TILE without
+    // moving, and why it has to cross the FIELD after the first TIP.
+    expect(cellMouth(0, 0).side).toBe(-1);
+    expect(cellMouth(1, 0).side).toBe(1);
+    expect(cellMouth(0, 1).side).toBe(1);
+    // the start pose is on the half its own mouth faces
+    expect(onMouthSide(cellMouth(0, 0), HIVES[0], START_X, START_Y)).toBe(true);
+    expect(onMouthSide(cellMouth(0, 1), HIVES[0], START_X, START_Y)).toBe(false);
   });
 });

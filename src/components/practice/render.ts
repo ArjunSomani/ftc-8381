@@ -13,10 +13,11 @@ import {
   ROBOT_SIZE,
   POLLEN_RADIUS,
   NECTAR_RADIUS,
-  TIP_THRESHOLD,
+  TIP_MASS,
+  cellMass,
+  cellMouth,
   GARDEN_START_POLLEN,
   upCell,
-  upSide,
   CELL_OPEN_W,
   downCell,
 } from "@/lib/practice/field";
@@ -146,9 +147,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.fill();
   }
 
-  // Central frame bar between the two hives
+  // Central frame bar between the two hives. The two HIVES sit side by side
+  // PARALLEL to the ALLIANCE walls, so the shared pivot bar runs along y.
   ctx.fillStyle = "#43362b";
-  ctx.fillRect(FIELD / 2 - 6, FIELD / 2 - 3, 12, 6);
+  ctx.fillRect(FIELD / 2 - 3, HIVES[0].y - 4, 6, HIVES[1].y - HIVES[0].y + 8);
 
   // Hives: two bi-stable twin-cell structures (red + blue). The up cell is open
   // and amber (the shot target); the down cell is dark. On a TIP the hive rocks
@@ -191,7 +193,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     ctx.restore();
     // tip-fill ring from the up cell's contents
     const contents = s.hiveCell[i];
-    const frac = Math.min(1, contents.length / TIP_THRESHOLD);
+    const frac = Math.min(1, cellMass(contents) / TIP_MASS);
     if (frac > 0) {
       ctx.beginPath();
       ctx.arc(uc.x, uc.y, upR - 2.5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
@@ -221,18 +223,24 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
     // The mouth: a 20" opening that leans 30 degrees off vertical and faces
     // one half of the FIELD. Every other face of the CELL is solid, so this
     // bar (and the arrow off it) is the only side you can score from.
-    const side = upSide(i, flip);
-    const my = uc.y + side * 3.2;
+    const m = cellMouth(i, flip);
+    // out = the direction the mouth faces, across = along the lip
+    const ox = m.ax;
+    const oy = m.ay;
+    const bx = m.bx;
+    const by = m.by;
+    const lipX = uc.x + ox * 3.2;
+    const lipY = uc.y + oy * 3.2;
     ctx.strokeStyle = "#2dd4bf";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(uc.x - CELL_OPEN_W / 2, my);
-    ctx.lineTo(uc.x + CELL_OPEN_W / 2, my);
+    ctx.moveTo(lipX - (bx * CELL_OPEN_W) / 2, lipY - (by * CELL_OPEN_W) / 2);
+    ctx.lineTo(lipX + (bx * CELL_OPEN_W) / 2, lipY + (by * CELL_OPEN_W) / 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(uc.x, my + side * 5.5);
-    ctx.lineTo(uc.x - 2.4, my + side * 1.8);
-    ctx.lineTo(uc.x + 2.4, my + side * 1.8);
+    ctx.moveTo(lipX + ox * 5.5, lipY + oy * 5.5);
+    ctx.lineTo(lipX + ox * 1.8 - bx * 2.4, lipY + oy * 1.8 - by * 2.4);
+    ctx.lineTo(lipX + ox * 1.8 + bx * 2.4, lipY + oy * 1.8 + by * 2.4);
     ctx.closePath();
     ctx.fillStyle = "rgba(45,212,191,0.75)";
     ctx.fill();

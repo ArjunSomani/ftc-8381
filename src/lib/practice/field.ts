@@ -27,87 +27,121 @@ export interface Rect {
 }
 
 /**
- * The two HIVES (red + blue), 25.5" center-to-center, in the field center. Each
- * has two CELLS 18.8" apart along the y axis (manual 9.6.2); the up-facing one
- * is the target (see upCell). r is a rough footprint radius used for rolling-
- * piece deflection; the scoring OPENING is the rectangle defined below, not this
- * circle.
+ * The two HIVES (red + blue), 25.5" center-to-center in the FIELD center.
  *
- * HIVES[0] is the RED hive (the player's own, since the sim is the red driver);
- * HIVES[1] is the blue (opponent) hive, shown for realism but not scored.
+ * Orientation comes from our own robot's odometry across both league meets, not
+ * guesswork. In every one of the ten AUTO logs the aim point sits at a fixed
+ * coordinate along the hive-to-hive axis (58") while the aim coordinate along
+ * the OTHER axis flips between 55" and 86" as the HIVE tips, with our ROBOT
+ * starting at 10.8" off its own ALLIANCE wall. That means:
+ *   - the two HIVES sit side by side PARALLEL to the ALLIANCE walls, and
+ *   - each HIVE's CELLS tip toward one ALLIANCE or the other.
+ * So at the start your CELL mouth faces YOU and you can shoot it from the
+ * starting TILE, and every TIP swings it to face the opponent, forcing you to
+ * drive downfield to keep scoring. That is the whole shape of the game.
+ *
+ * Red's ALLIANCE wall is x = 0, so the HIVES are offset along y and the CELLS
+ * tip along x. HIVES[0] is the RED hive (the player's own, since the sim is the
+ * red driver); HIVES[1] is the blue (opponent) hive, drawn for realism but not
+ * scored. r is a rough footprint radius used for rolling-piece deflection; the
+ * scoring OPENING is the pentagon defined below, not this circle.
  */
 export const HIVES: Circle[] = [
-  { x: 72 - 12.75, y: 72, r: 9 }, // red hive (own)
-  { x: 72 + 12.75, y: 72, r: 9 }, // blue hive (opponent)
+  { x: 72, y: 72 - 12.75, r: 9 }, // red hive (own)
+  { x: 72, y: 72 + 12.75, r: 9 }, // blue hive (opponent)
 ];
 export const OWN_HIVE = 0; // the red driver scores their own hive only
-export const HIVE_CELL_OFFSET = 9.4; // half of 18.8" (manual 9.6.2)
+export const HIVE_CELL_OFFSET = 9.42; // half of 18.84" (manual Fig 9-9)
 
 /**
  * HIVE Structure dimensions, straight from the Competition Manual (Section 9.6
  * and Figures 9-9, 9-10, 9-11):
  *   - Frame 49.46" wide x 38.95" deep at the base.
  *   - Pivot axis 43.95" above the TILES, bottom of the HIVE 30.6".
+ *   - Fig 9-9 lays the HIVE flat and dimensions it: 18.84" between the two
+ *     CELLS, 12.04" of CELL depth each, 42.91" overall. So a CELL's mouth plane
+ *     sits 18.84/2 + 12.04 = 21.46" out along the arm from the pivot.
  *   - Each CELL is a closed tub with ONE open face. That opening is 20" wide,
  *     14" along its slope and 12" deep, and it is a house/pentagon outline:
  *     straight sides up to 7.61", then a gable to the apex at 14" (Fig 9-11).
- *   - The opening is tilted 30 degrees off vertical (Fig 9-10), so its outward
- *     normal points up and outward at 30 degrees above horizontal. Its bottom
- *     lip sits 53.5" above the TILES and its top lip 65.6".
+ *   - The arm sits 30 degrees above horizontal (Fig 9-10) and the opening is
+ *     tilted 30 degrees off vertical, so its outward normal points up and out
+ *     at 30 degrees above horizontal.
  * Every other face of the CELL is solid (clear polycarbonate walls plus the
  * AprilTag-bearing bottom), so a shot can only score through the mouth and only
  * from the side the mouth faces. Shots at the back or sides bounce off.
  */
-export const FRAME_WIDTH = 49.46;
-export const FRAME_DEPTH = 38.95;
+export const FRAME_WIDTH = 49.46; // along the pivot axis (parallel to the alliance walls)
+export const FRAME_DEPTH = 38.95; // across it
 export const HIVE_PIVOT_HEIGHT = 43.95;
 export const HIVE_BOTTOM_HEIGHT = 30.6;
 
 /** Opening outline, inches (Fig 9-11). */
-export const CELL_OPEN_W = 20; // across the hive-to-hive axis
+export const CELL_OPEN_W = 20; // across the mouth, along the pivot axis
 export const CELL_OPEN_SLOPE = 14; // bottom lip to apex, measured in the tilted plane
 export const CELL_SHOULDER = 7.61; // straight-sided height before the gable starts
-export const CELL_DEPTH = 12; // how far the tub extends behind the opening
-
-/** Opening lips above the TILES, and their horizontal offset from the pivot axis. */
-export const CELL_LIP_LOW_Z = 53.5;
-export const CELL_LIP_HIGH_Z = 65.6;
-export const CELL_LIP_LOW_OFF = 16.54; // 9.55" above the pivot on the 30-degree arm
-export const CELL_LIP_HIGH_OFF = 9.54; // 16.54 - 14*cos(30 deg)
+export const CELL_DEPTH = 12.04; // how far the tub extends behind the opening (Fig 9-9)
 
 /** Opening-plane angles. The plane is 60 degrees off horizontal; its normal 30. */
-export const CELL_TILT_SIN = 0.8660254; // sin(60 deg): vertical rise per slope inch
-export const CELL_TILT_COS = 0.5; // cos(60 deg): horizontal run per slope inch
-
-/** Centre of the opening: midway between the two lips. */
-export const CELL_OPEN_OFF = (CELL_LIP_LOW_OFF + CELL_LIP_HIGH_OFF) / 2; // 13.04"
-export const CELL_OPEN_Z = (CELL_LIP_LOW_Z + CELL_LIP_HIGH_Z) / 2; // 59.55"
+export const CELL_TILT_SIN = 0.8660254; // sin(60 deg)
+export const CELL_TILT_COS = 0.5; // cos(60 deg)
 
 /**
- * Which way the up-facing CELL of a HIVE points, along the y axis.
- * Fig 10-2 stages the RED hive with its up CELL toward +y and the BLUE hive
- * toward -y (they are tipped opposite ways). Each TIP swaps the sides, so the
- * ROBOT has to cross the FIELD to keep scoring: that is the whole shape of a
- * two-tip AUTO.
+ * Where the mouth sits, derived from the arm rather than assumed. The mouth
+ * plane is ARM_REACH out along a 30-degree arm, offset ARM_RISE perpendicular to
+ * it (the arm meets the tub just above its bottom lip, as Fig 9-9 shows). Those
+ * two numbers reproduce BOTH lip heights the manual prints (53.5" and 65.6")
+ * and put the mouth centre 15.78" off the pivot axis, which is what our own
+ * robot aims at (15.5" measured at Meet 2).
  */
-export const HIVE_UP_SIDE0 = [1, -1];
+const ARM_REACH = HIVE_CELL_OFFSET + CELL_DEPTH; // 21.46"
+const ARM_RISE = 5.62;
+export const CELL_OPEN_OFF =
+  ARM_REACH * CELL_TILT_SIN - ARM_RISE * CELL_TILT_COS; // 15.776"
+export const CELL_OPEN_Z =
+  HIVE_PIVOT_HEIGHT + ARM_REACH * CELL_TILT_COS + ARM_RISE * CELL_TILT_SIN; // 59.55"
+
+/** Opening lips above the TILES, and their offset from the pivot axis. */
+export const CELL_LIP_LOW_OFF = CELL_OPEN_OFF + (CELL_OPEN_SLOPE / 2) * CELL_TILT_COS; // 19.28"
+export const CELL_LIP_HIGH_OFF = CELL_OPEN_OFF - (CELL_OPEN_SLOPE / 2) * CELL_TILT_COS; // 12.28"
+export const CELL_LIP_LOW_Z = CELL_OPEN_Z - (CELL_OPEN_SLOPE / 2) * CELL_TILT_SIN; // 53.5"
+export const CELL_LIP_HIGH_Z = CELL_OPEN_Z + (CELL_OPEN_SLOPE / 2) * CELL_TILT_SIN; // 65.6"
+
+/**
+ * Which way the up-facing CELL of a HIVE points along the tip axis (field x).
+ * Red's CELL starts facing red (-x, toward the red ALLIANCE wall at x = 0) and
+ * blue's starts facing blue, so each ALLIANCE can shoot its own HIVE from its
+ * own starting TILE. Each TIP swaps it.
+ */
+export const HIVE_UP_SIDE0 = [-1, 1];
 export function upSide(hiveIndex: number, flip: number): number {
   return HIVE_UP_SIDE0[hiveIndex] * (flip === 0 ? 1 : -1);
 }
 
-/** The full frame of a CELL mouth: where it is and which way it faces. */
+/**
+ * The full frame of a CELL mouth: where it is and which way it faces. Written
+ * axis-agnostically so the geometry does not care which way the HIVE tips:
+ * (ax, ay) is the outward horizontal direction along the tip axis and (bx, by)
+ * runs across the mouth along the pivot axis.
+ */
 export interface CellMouth {
   /** Centre of the opening in field space. */
   cx: number;
   cy: number;
   cz: number;
-  /** +1 if the mouth faces +y, -1 if -y. */
+  /** +1 / -1 along the tip axis. */
   side: number;
-  /** Outward unit normal, (y, z) components (x is always 0). */
-  ny: number;
+  /** Outward horizontal unit vector along the tip axis. */
+  ax: number;
+  ay: number;
+  /** Horizontal unit vector across the mouth (the pivot axis). */
+  bx: number;
+  by: number;
+  /** Outward normal, as (horizontal along a, vertical) components. */
+  nh: number;
   nz: number;
-  /** Up-slope unit vector inside the plane, (y, z) components. */
-  ty: number;
+  /** Up-slope unit vector inside the plane, same components. */
+  th: number;
   tz: number;
 }
 
@@ -115,23 +149,36 @@ export function cellMouth(hiveIndex: number, flip: number): CellMouth {
   const h = HIVES[hiveIndex];
   const side = upSide(hiveIndex, flip);
   return {
-    cx: h.x,
-    cy: h.y + side * CELL_OPEN_OFF,
+    cx: h.x + side * CELL_OPEN_OFF,
+    cy: h.y,
     cz: CELL_OPEN_Z,
     side,
+    ax: side,
+    ay: 0,
+    bx: 0,
+    by: 1,
     // normal: 30 degrees above horizontal, pointing outward
-    ny: side * CELL_TILT_SIN,
+    nh: CELL_TILT_SIN,
     nz: CELL_TILT_COS,
     // up the slope: perpendicular to the normal, leaning back over the tub
-    ty: -side * CELL_TILT_COS,
+    th: -CELL_TILT_COS,
     tz: CELL_TILT_SIN,
   };
 }
 
+/** How far a point is outward from the mouth centre along the tip axis. */
+export function mouthOut(m: CellMouth, x: number, y: number): number {
+  return (x - m.cx) * m.ax + (y - m.cy) * m.ay;
+}
+
+/** Is the ROBOT on the half of the FIELD this mouth faces? */
+export function onMouthSide(m: CellMouth, hive: Circle, x: number, y: number): boolean {
+  return (x - hive.x) * m.ax + (y - hive.y) * m.ay > 0;
+}
+
 /**
  * Is a point in the mouth plane inside the pentagon opening? `u` is the offset
- * across the mouth (field x) and `v` the offset up the slope from the centre,
- * both in inches.
+ * across the mouth and `v` the offset up the slope from the centre, in inches.
  */
 export function insideMouth(u: number, v: number): boolean {
   const s = v + CELL_OPEN_SLOPE / 2; // 0 at the bottom lip, 14 at the apex
@@ -152,20 +199,26 @@ export function downMouth(hiveIndex: number, flip: number): CellMouth {
   const up = cellMouth(hiveIndex, flip);
   const h = HIVES[hiveIndex];
   return {
-    cx: up.cx,
+    cx: 2 * h.x - up.cx,
     cy: 2 * h.y - up.cy,
     cz: 2 * HIVE_PIVOT_HEIGHT - up.cz,
     side: -up.side,
-    ny: -up.ny,
+    ax: -up.ax,
+    ay: -up.ay,
+    bx: up.bx,
+    by: up.by,
+    nh: -up.nh,
     nz: -up.nz,
-    ty: -up.ty,
+    th: -up.th,
     tz: -up.tz,
   };
 }
 
 /**
  * The HIVE rocks between two stable states 60 degrees apart: the arm through
- * both CELLS sits 30 degrees above horizontal on one side or the other. A TIP
+ * both CELLS sits 30 degrees above horizontal on one side or the other (Fig
+ * 9-10, confirmed by measuring the pinwheel: the two CELLS are exactly 180
+ * degrees apart about the pivot and the arms sit at +/-30.2 degrees). A TIP
  * swings it across, so the up CELL's mouth ends up facing the OTHER half of the
  * FIELD and the ROBOT has to drive over there to keep scoring.
  */
@@ -175,31 +228,49 @@ export const HIVE_TIP_SWING = Math.PI / 3;
 export const MUZZLE_HEIGHT = 10;
 
 /**
- * A HIVE TIP is a weight-driven overbalance of the up-facing CELL. Each CELL is
- * staged with 3 NECTAR (Fig 10-2) and holds ~6 elements before it pivots, so a
- * tip takes 3 more launches. After a tip the other CELL rotates up, bringing its
- * own 3 staged NECTAR with it, and now faces the opposite side of the FIELD.
+ * A HIVE TIP is a weight-driven overbalance, so what matters is the MASS in the
+ * up-facing CELL, not the element count. Foam spheres are near enough uniform
+ * density, so mass goes as the cube of the diameter: a 3.6" NECTAR weighs about
+ * 2.12x a 2.8" POLLEN. Masses below are in POLLEN-equivalents.
  */
-export const TIP_THRESHOLD = 6;
+export const PIECE_MASS = { pollen: 1, nectar: (3.6 / 2.8) ** 3 } as const;
+
+/**
+ * The overbalance point, in POLLEN-equivalents. Calibrated against what both
+ * league meets actually produced (78 alliance-matches of FTCScout breakdowns):
+ * 0.50 HIVE TIPS per alliance in AUTO (44 of 78 alliances got none, only 5 got
+ * two) and 1.97 across a whole match, with up to 7 elements seen still sitting
+ * in a CELL un-tipped. Fig 10-2 stages the up CELL with 3 NECTAR = 6.37
+ * POLLEN-equivalents, so the FIRST tip takes about 6 more POLLEN and each one
+ * after that a full 12, which is what those distributions imply.
+ */
+export const TIP_MASS = 12;
+
+/** Mass currently sitting in a CELL, in POLLEN-equivalents. */
+export function cellMass(cell: readonly ("pollen" | "nectar")[]): number {
+  let m = 0;
+  for (const k of cell) m += PIECE_MASS[k];
+  return m;
+}
 
 /** The up-facing cell of a hive for the current bi-stable state (flip 0/1). */
 export function upCell(hive: Circle, flip: number): Circle {
   const i = HIVES.indexOf(hive);
   const side = upSide(i < 0 ? 0 : i, flip);
-  return { x: hive.x, y: hive.y + side * CELL_OPEN_OFF, r: hive.r };
+  return { x: hive.x + side * CELL_OPEN_OFF, y: hive.y, r: hive.r };
 }
 export function downCell(hive: Circle, flip: number): Circle {
   const i = HIVES.indexOf(hive);
   const side = -upSide(i < 0 ? 0 : i, flip);
-  return { x: hive.x, y: hive.y + side * CELL_OPEN_OFF, r: hive.r };
+  return { x: hive.x + side * CELL_OPEN_OFF, y: hive.y, r: hive.r };
 }
 
 /** A-frame legs splay to the frame base corners (49.46" x 38.95"), on the floor. */
 export const AFRAME_LEGS: Circle[] = [
-  { x: 72 - 24.7, y: 72 - 19.5, r: 2.3 },
-  { x: 72 + 24.7, y: 72 - 19.5, r: 2.3 },
-  { x: 72 - 24.7, y: 72 + 19.5, r: 2.3 },
-  { x: 72 + 24.7, y: 72 + 19.5, r: 2.3 },
+  { x: 72 - 19.5, y: 72 - 24.7, r: 2.3 },
+  { x: 72 + 19.5, y: 72 - 24.7, r: 2.3 },
+  { x: 72 - 19.5, y: 72 + 24.7, r: 2.3 },
+  { x: 72 + 19.5, y: 72 + 24.7, r: 2.3 },
 ];
 
 /**
@@ -267,6 +338,23 @@ export interface SpawnPoint {
  * open TILES start clear; loose pieces appear only from missed shots and tips.
  */
 export const FIELD_PIECES: SpawnPoint[] = [];
+
+/**
+ * The GARDEN's 4 POLLEN, laid in a line along the tape from the corner (Fig
+ * 10-2). They sit there worth 1 GARDEN point each, but they are loose elements
+ * on the floor, so a ROBOT can scoop them up and launch them into a CELL where
+ * they are worth 2 each and count toward a TIP. Our own AUTO does exactly that
+ * as its second move, which is why they have to be real pieces and not just a
+ * starting score.
+ */
+export const GARDEN_PIECES: SpawnPoint[] = Array.from(
+  { length: GARDEN_START_POLLEN },
+  (_, i) => ({
+    x: RED_GARDEN.x + (RED_GARDEN.w * (i + 0.5)) / GARDEN_START_POLLEN,
+    y: RED_GARDEN.y + RED_GARDEN.h / 2,
+    kind: "pollen" as const,
+  }),
+);
 
 export function inRect(x: number, y: number, r: Rect): boolean {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
