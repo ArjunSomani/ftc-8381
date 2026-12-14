@@ -55,7 +55,7 @@ export const DEFAULT_PROFILE: ProfileInputs = {
   capacity: 4,
   hasShooter: true,
   shooterRangeFt: 12,
-  accuracyPct: 90,
+  accuracyPct: 98,
   nectarAccuracyPct: 70,
   fireRate: 2.1,
   hasTurret: true,

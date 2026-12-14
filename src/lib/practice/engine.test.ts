@@ -22,6 +22,7 @@ import {
   FLOWERS,
   TIP_TORQUE,
   PIECE_WEIGHT,
+  STAGED_ARM,
   cellLoad,
   landingArm,
   FIELD,
@@ -583,26 +584,38 @@ describe("what it takes to TIP a CELL", () => {
     expect(g.hiveDownCell[OWN_HIVE]).toHaveLength(0);
   });
 
-  it("needs 3 more POLLEN on the staged NECTAR, which is what our AUTO does", () => {
+  it("needs 4 more POLLEN on the staged NECTAR, which is what our AUTO does", () => {
     const g = createGame(testBot);
     g.phase = "teleop";
     g.time = 40;
     step(g, NO_INPUT, 0.02);
     expect(g.score.teleopTips).toBe(0);
     expect(g.hiveFlip[OWN_HIVE]).toBe(0);
-    const two = cell(2, HIVE_START_NECTAR);
+    // The staged NECTAR have settled deep in the tub, close to the pivot, so
+    // they carry less leverage than a freshly lobbed ball. Three POLLEN leaves
+    // it short however they land; the fourth takes it over however they land.
+    const stagedArms = Array<number>(HIVE_START_NECTAR).fill(STAGED_ARM);
+    // cell() lays the POLLEN out first and the NECTAR after it, so the arms
+    // have to be in that same order to line up element for element.
+    const withStaged = (p: number, arm: number) => [
+      ...Array<number>(p).fill(arm),
+      ...stagedArms,
+    ];
     const three = cell(3, HIVE_START_NECTAR);
-    expect(cellLoad(two, allOut(two.length))).toBeLessThan(TIP_TORQUE);
-    expect(cellLoad(three, allIn(three.length))).toBeGreaterThanOrEqual(TIP_TORQUE);
+    const four = cell(4, HIVE_START_NECTAR);
+    expect(cellLoad(three, withStaged(3, landingArm(-CELL_OPEN_SLOPE / 2)))).toBeLessThan(
+      TIP_TORQUE,
+    );
+    expect(
+      cellLoad(four, withStaged(4, landingArm(CELL_OPEN_SLOPE / 2))),
+    ).toBeGreaterThanOrEqual(TIP_TORQUE);
   });
 
-  it("matches the second TIP from League Meet 2 quals 8: 7 POLLEN + 1 NECTAR", () => {
+  it("takes a full 8 POLLEN in the fresh CELL, which is our AUTO's two fours", () => {
     const seven = cell(7, 0);
-    const withNectar = cell(7, 1);
-    // seven POLLEN on their own leave it just short, which is why our robot
-    // went and fetched the ALLIANCE NECTAR before the CELL went over
+    const eight = cell(8, 0);
     expect(cellLoad(seven, allOut(seven.length))).toBeLessThan(TIP_TORQUE);
-    expect(cellLoad(withNectar, allIn(withNectar.length))).toBeGreaterThanOrEqual(TIP_TORQUE);
+    expect(cellLoad(eight, allIn(eight.length))).toBeGreaterThanOrEqual(TIP_TORQUE);
   });
 });
 

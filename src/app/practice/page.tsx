@@ -22,10 +22,12 @@ export default function PracticePage() {
         not count: each ball&apos;s real weight times how far out from the pivot it settled, so a lob
         that drops on the outer lip tips it sooner than one that lands by the hinge. That is why some
         loads are reliable (8 POLLEN, or 7 POLLEN and a NECTAR, or 3 and 3) and some are a coin flip
-        (6 POLLEN and a NECTAR). With the 3 NECTAR it starts staged with, 3 more POLLEN tips it the
-        first time; the empty one that swings up next needs a full load. The first 30 seconds run our
-        real two-tip AUTO, timed off our own League Meet 2 quals 8 log, then it&apos;s yours. Keyboard,
-        controller and touch all work.
+        (6 POLLEN and a NECTAR). The 3 NECTAR a CELL starts staged with have settled deep in the tub
+        near the pivot, so they push with less leverage than a fresh lob: our first TIP takes 4 more
+        POLLEN, and the empty CELL that swings up next takes a full 8. The first 30 seconds run our
+        real two-tip AUTO, twelve lobs in three fours, timed off our own League Meet 2 quals 8 log,
+        and every one of those lands so you take over from the same FIELD every run. Then it&apos;s
+        yours, at the 98 percent we shoot POLLEN at now. Keyboard, controller and touch all work.
       </Callout>
       <RequireLogin blurb="Driver practice is team-only. Enter the team password.">
         <PracticeSim />

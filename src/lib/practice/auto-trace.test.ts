@@ -1,65 +1,75 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { createGame, step, autoController, AUTO_SECONDS } from "./engine";
 import { buildProfileBot, DEFAULT_PROFILE } from "./profile";
-import { LOADING_ZONE } from "./field";
+import { FLOWERS, START_X, START_Y } from "./field";
 
-/** Deterministic PRNG so the scripted auto (which uses make-rate randomness) is
- * reproducible in the test and does not flake on timing. */
-function seedRandom(seed: number) {
-  let a = seed >>> 0;
-  Math.random = () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-describe("auto never freezes and parks", () => {
+/**
+ * The scripted AUTO is deterministic by design (every lob lands, see the
+ * `sure` branch in the engine), so this needs no seeding. It is kept as a
+ * guard against the routine stranding itself.
+ */
+describe("our AUTO holds its marks and never strands itself", () => {
   const realRandom = Math.random;
   afterEach(() => {
     Math.random = realRandom;
   });
 
-  it("keeps the robot moving through auto and ends parked", () => {
-    seedRandom(12345);
+  // Everywhere the routine is supposed to come to a stop, from the team's own
+  // description: the starting TILE, the shooting spot beside the far FLOWER,
+  // square in front of that FLOWER, and the corner of the LOADING ZONE.
+  const MARKS = [
+    { name: "starting TILE", x: START_X, y: START_Y - 6 },
+    { name: "far shooting spot", x: 34, y: 9 },
+    { name: "in front of the FLOWER", x: FLOWERS[0].x, y: FLOWERS[0].y + 12 },
+    { name: "LOADING ZONE corner", x: 14.3, y: 19.4 },
+  ];
+  const atAMark = (x: number, y: number) =>
+    MARKS.some((m) => Math.hypot(x - m.x, y - m.y) < 14);
+
+  it("only ever stands still on one of its marks", () => {
     const g = createGame(buildProfileBot(DEFAULT_PROFILE));
     g.phase = "auto";
-
-    // Track the longest stretch (seconds) the robot sits still while stranded
-    // mid-field. The old bug fired the preloads then idled ~20s out of ammo in
-    // the open; guard against that. Sitting still is fine once the robot has
-    // reached the loading zone (that is PARKING, not a freeze), and while it is
-    // tucked up against a flower extracting pollen (an "eat" burst).
-    let stillSeconds = 0;
-    let maxStill = 0;
-    let prev = { x: g.robot.x, y: g.robot.y };
     const dt = 1 / 60;
-    const nearPark =
-      () =>
-        g.robot.x <= LOADING_ZONE.x + LOADING_ZONE.w + 10 &&
-        g.robot.y >= LOADING_ZONE.y - 10 &&
-        g.robot.y <= LOADING_ZONE.y + LOADING_ZONE.h + 10;
+    let prev = { x: g.robot.x, y: g.robot.y };
+    let still = 0;
+    let strandedFor = 0;
 
-    // Run through the AUTO->TELEOP boundary so the engine assesses AUTO PARK.
+    // Run through the AUTO -> TELEOP boundary so the engine assesses AUTO PARK.
     while (g.phase === "auto") {
       step(g, autoController(g), dt);
       const moved = Math.hypot(g.robot.x - prev.x, g.robot.y - prev.y);
       prev = { x: g.robot.x, y: g.robot.y };
-      // Only count idling in the open field before the final park window.
-      if (g.time < AUTO_SECONDS - 4 && !nearPark()) {
-        if (moved < 0.02) stillSeconds += dt;
-        else stillSeconds = 0;
-        maxStill = Math.max(maxStill, stillSeconds);
-      }
+      if (moved < 0.02) still += dt;
+      else still = 0;
+      // Standing still out in the open, away from every mark, is the failure
+      // we care about: that is the robot hung up on something or out of ideas.
+      if (!atAMark(g.robot.x, g.robot.y)) strandedFor = Math.max(strandedFor, still);
     }
 
-    // It should never sit idle stranded in the open for more than a few seconds.
-    expect(maxStill).toBeLessThan(4);
-    // It should finish parked: the engine awarded AUTO PARK at the buzzer.
-    expect(g.score.autoPark).toBeGreaterThan(0);
-    // And it should have been productive (at least one tip).
-    expect(g.score.autoTips).toBeGreaterThanOrEqual(1);
+    expect(strandedFor).toBeLessThan(1);
+  });
+
+  it("delivers the same two TIPS, LEAVE and PARK every single run", () => {
+    // The whole point of the AUTO being deterministic is that a driver gets the
+    // same FIELD to take over every time they practise.
+    for (let run = 0; run < 5; run++) {
+      const g = createGame(buildProfileBot(DEFAULT_PROFILE));
+      g.phase = "auto";
+      while (g.phase === "auto") step(g, autoController(g), 1 / 60);
+      expect(g.score.autoTips).toBe(2);
+      expect(g.score.autoLeave).toBeGreaterThan(0);
+      expect(g.score.autoPark).toBeGreaterThan(0);
+    }
+  });
+
+  it("fires exactly twelve lobs, in three fours", () => {
+    const g = createGame(buildProfileBot(DEFAULT_PROFILE));
+    g.phase = "auto";
+    let fired = 0;
+    while (g.phase === "auto") {
+      step(g, autoController(g), 1 / 60);
+      if (g.justShot) fired++;
+    }
+    expect(fired).toBe(12);
   });
 });

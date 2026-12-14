@@ -263,6 +263,17 @@ export const TIP_TORQUE = 0.4161;
 export const ARM_SPREAD = 0.05;
 
 /**
+ * Lever arm of the NECTAR the field crew stages in a CELL before the match.
+ * Those have been sitting in the tub long enough to settle into its deepest
+ * corner, which is tucked in behind the mouth and close to the pivot, so they
+ * press down with noticeably less leverage than a ball that has just been
+ * lobbed onto the top of the pile. That is why our first TIP of the match takes
+ * 4 POLLEN on top of the 3 staged NECTAR, while a CELL filled from scratch goes
+ * over on 3 NECTAR and 3 POLLEN, which is what the team's table says.
+ */
+export const STAGED_ARM = 0.82;
+
+/**
  * Lever arm for a ball that crossed the mouth `v` inches off its centre line.
  * `v` runs from -7 at the bottom lip, which is the corner furthest out from the
  * pivot, to +7 at the apex, which overhangs the hinge. Out at the lip a ball has
