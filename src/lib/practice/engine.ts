@@ -20,7 +20,9 @@ import {
   LOADING_ZONE,
   FIELD_PIECES,
   GARDEN_PIECES,
-  TIP_ELEMENTS,
+  TIP_THRESHOLD,
+  TIP_UNITS,
+  cellLoad,
   HIVE_UP_SIDE0,
   onMouthSide,
   START_X,
@@ -758,10 +760,10 @@ function landInCell(s: GameState, kind: PieceKind): void {
   cell.push(kind);
   s.justScored = true;
   const c = upCell(HIVES[OWN_HIVE], s.hiveFlip[OWN_HIVE]);
-  // The CELL goes over once it holds TIP_ELEMENTS elements, counting the 3
-  // NECTAR the manual stages in it. See field.ts for why this is a count and
-  // not a mass.
-  if (cell.length >= TIP_ELEMENTS) {
+  // The CELL goes over once its load reaches TIP_THRESHOLD, counting the 3
+  // NECTAR the manual stages in it. A NECTAR is worth 1.75 POLLEN; see field.ts
+  // for the loads this is fitted to.
+  if (cellLoad(cell) >= TIP_THRESHOLD) {
     // TIP: the hive pivots (+20). The up cell's contents spill onto the field
     // and the empty down cell rotates up facing the other half of the field.
     if (s.phase === "auto") s.score.autoTips += 1;
@@ -777,7 +779,7 @@ function landInCell(s: GameState, kind: PieceKind): void {
   } else {
     // A ball in the cell is worth 2 ONLY if it is still there at the buzzer
     // (a tip spills the cell), so this is a placement, not banked points.
-    const pct = Math.round((cell.length / TIP_ELEMENTS) * 100);
+    const pct = Math.round((cellLoad(cell) / TIP_THRESHOLD) * 100);
     addFlash(s, c.x, c.y, `CELL ${pct}% to TIP`, "#97a2b8");
   }
   // Count of elements in the own up CELL. Assessed for points at the buzzer.
@@ -1410,7 +1412,12 @@ export function autoController(s: GameState): Input {
     }
   }
 
-  const needed = Math.max(1, TIP_ELEMENTS - s.hiveCell[OWN_HIVE].length);
+  // How many more POLLEN this CELL needs before it goes over. NECTAR counts for
+  // more, but POLLEN is what is lying around in AUTO, so size the load in those.
+  const needed = Math.max(
+    1,
+    Math.ceil((TIP_THRESHOLD - cellLoad(s.hiveCell[OWN_HIVE])) / TIP_UNITS.pollen),
+  );
   const dHere = dist(r.x, r.y, aim.x, aim.y);
   // Shoot only from a settled pose well clear of the pivot line. A lob thrown
   // while crossing the FIELD at full tilt, or from a foot past the centreline,

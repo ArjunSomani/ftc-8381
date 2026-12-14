@@ -6,6 +6,7 @@ import {
   rpState,
   autoController,
   HIVE_START_NECTAR,
+  type PieceKind,
   solveLaunchSpeed,
   PTS,
   SOLO_SWARM,
@@ -19,10 +20,13 @@ import {
 import {
   HIVES,
   FLOWERS,
-  TIP_ELEMENTS,
+  TIP_THRESHOLD,
+  TIP_UNITS,
+  cellLoad,
   FIELD,
   inRect,
   RED_GARDEN,
+  GARDEN_START_POLLEN,
   PIECE_MASS,
   MUZZLE_HEIGHT,
   cellMouth,
@@ -473,21 +477,41 @@ describe("our real two-tip AUTO", () => {
     expect(g.robot.y).toBeLessThan(FIELD / 2 + 20); // finishes up at the far end
   });
 
-  it("empties the GARDEN tape on the way past", () => {
+  it("scoops the GARDEN tape on the way past", () => {
     const g = run(5);
     const left = g.pieces.filter((p) => inRect(p.x, p.y, RED_GARDEN)).length;
-    expect(left).toBe(0);
+    // It takes what it needs and moves on, so one may be left on the tape once
+    // the CELL is already loaded enough to go over.
+    expect(left).toBeLessThanOrEqual(1);
+    expect(g.score.garden).toBeLessThan(GARDEN_START_POLLEN);
   });
 });
 
 describe("what it takes to TIP a CELL", () => {
-  it("goes over at 7 elements, counting the 3 staged NECTAR", () => {
-    // Our robot's own numbers: the staged CELL tips on the 4th element we put
-    // in (3 + 4 = 7), and the fresh CELL that comes up empty afterwards tips
-    // partway through a second pair of 4-element volleys (its 7th).
-    expect(TIP_ELEMENTS).toBe(7);
-    expect(HIVE_START_NECTAR).toBe(3);
-    expect(HIVE_START_NECTAR + 4).toBe(TIP_ELEMENTS);
+  // Every load our robot has actually put over the balance point, and for each
+  // one the load a single element short of it, which must NOT go over.
+  const TIPS: Array<[pollen: number, nectar: number]> = [
+    [8, 0],
+    [7, 1],
+    [5, 2],
+    [3, 3],
+    [1, 4],
+    [0, 5],
+  ];
+  const cell = (pollen: number, nectar: number) =>
+    [...Array<PieceKind>(pollen).fill("pollen"), ...Array<PieceKind>(nectar).fill("nectar")];
+
+  it.each(TIPS)("tips on %i POLLEN + %i NECTAR", (pollen, nectar) => {
+    expect(cellLoad(cell(pollen, nectar))).toBeGreaterThanOrEqual(TIP_THRESHOLD);
+  });
+
+  it.each(TIPS)("does NOT tip one element short of %i POLLEN + %i NECTAR", (pollen, nectar) => {
+    const short = pollen > 0 ? cell(pollen - 1, nectar) : cell(0, nectar - 1);
+    expect(cellLoad(short)).toBeLessThan(TIP_THRESHOLD);
+  });
+
+  it("weighs a NECTAR at 1.75 POLLEN, the only ratio that fits all six", () => {
+    expect(TIP_UNITS.nectar / TIP_UNITS.pollen).toBeCloseTo(1.75, 10);
   });
 
   it("stages 3 NECTAR in the up CELL only, so the fresh one needs a full load", () => {
@@ -496,13 +520,21 @@ describe("what it takes to TIP a CELL", () => {
     expect(g.hiveDownCell[OWN_HIVE]).toHaveLength(0);
   });
 
-  it("does not tip on the staged NECTAR alone", () => {
+  it("does not tip on the staged NECTAR alone, but goes over on the 3rd POLLEN", () => {
     const g = createGame(testBot);
     g.phase = "teleop";
     g.time = 40;
     step(g, NO_INPUT, 0.02);
     expect(g.score.teleopTips).toBe(0);
     expect(g.hiveFlip[OWN_HIVE]).toBe(0);
+    // 3 NECTAR = 21, and the 3rd POLLEN takes it to 33
+    expect(cellLoad(cell(2, HIVE_START_NECTAR))).toBeLessThan(TIP_THRESHOLD);
+    expect(cellLoad(cell(3, HIVE_START_NECTAR))).toBeGreaterThanOrEqual(TIP_THRESHOLD);
+  });
+
+  it("takes a full 8 POLLEN in the empty CELL that comes up after a TIP", () => {
+    expect(cellLoad(cell(7, 0))).toBeLessThan(TIP_THRESHOLD);
+    expect(cellLoad(cell(8, 0))).toBeGreaterThanOrEqual(TIP_THRESHOLD);
   });
 });
 

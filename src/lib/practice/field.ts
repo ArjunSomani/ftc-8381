@@ -238,19 +238,31 @@ export const MUZZLE_HEIGHT = 10;
 export const PIECE_MASS = { pollen: 1, nectar: (3.6 / 2.8) ** 3 } as const;
 
 /**
- * The overbalance point, as an ELEMENT COUNT. Pinned by what our own ROBOT
- * actually does rather than by a torque model: Fig 10-2 stages the up CELL with
- * 3 NECTAR and that does not tip on its own, 4 more elements on top of it DOES
- * (3 + 4 = 7), and the fresh CELL that comes up empty afterwards tips partway
- * through a second pair of 4-element volleys (the 7th of those 8). Both of those
- * land on 7, and they only BOTH land on 7 if every element counts the same
- * toward the tip, so the threshold is a count and not a mass. That is also
- * physically reasonable: the CELL is a damped bi-stable see-saw with a wide
- * dead band, not a fine balance, so it goes over on being loaded rather than on
- * a precise gram count. (PIECE_MASS below is still real and still used, but for
- * ball-on-ball and robot-on-ball collisions, where size genuinely matters.)
+ * What it takes to overbalance a CELL, measured from our own robot rather than
+ * from a model. These are the loads the team has seen go over:
+ *
+ *   8 POLLEN                       7 POLLEN + 1 NECTAR
+ *   5 POLLEN + 2 NECTAR            3 POLLEN + 3 NECTAR
+ *   1 POLLEN + 4 NECTAR            5 NECTAR
+ *
+ * Exactly one integer rule reproduces all six and rejects every load one
+ * element short of them: a POLLEN counts 4, a NECTAR counts 7, and the CELL goes
+ * over at 32. So a NECTAR is worth 1.75 POLLEN here, a good deal less than the
+ * 2.12 you would get from the cube of the diameters, which is what you would
+ * expect: the bigger foam ball is not as dense, and the CELL is a damped
+ * bi-stable see-saw rather than a fine balance. (PIECE_MASS above is the volume
+ * ratio and is still used, but for ball-on-ball and robot-on-ball collisions,
+ * where size is what matters.)
  */
-export const TIP_ELEMENTS = 7;
+export const TIP_UNITS = { pollen: 4, nectar: 7 } as const;
+export const TIP_THRESHOLD = 32;
+
+/** How loaded a CELL is, in tip units. At or above TIP_THRESHOLD it goes over. */
+export function cellLoad(cell: readonly ("pollen" | "nectar")[]): number {
+  let u = 0;
+  for (const k of cell) u += TIP_UNITS[k];
+  return u;
+}
 
 /** Mass currently sitting in a CELL, in POLLEN-equivalents. */
 export function cellMass(cell: readonly ("pollen" | "nectar")[]): number {

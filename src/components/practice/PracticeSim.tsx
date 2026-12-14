@@ -438,10 +438,10 @@ function Menu({
           <InfoTip text="The sim runs our real two-tip auto, taken from the team's own auto drawing and checked against the odometry in all ten of our league auto logs. It is the only auto here on purpose: practice reps should start from the same place a real match does." />
         </div>
         <ol className="space-y-1 text-xs text-[var(--text-dim)]">
-          <li><span className="font-medium text-[var(--text)]">1.</span> Shoot the 4 pre-loaded POLLEN into our CELL from the starting TILE. The 4th tips it.</li>
+          <li><span className="font-medium text-[var(--text)]">1.</span> Shoot the 4 pre-loaded POLLEN into our CELL from the starting TILE. The 3rd tips it, on top of the 3 staged NECTAR.</li>
           <li><span className="font-medium text-[var(--text)]">2.</span> Run along our own wall and scoop the 4 GARDEN POLLEN.</li>
           <li><span className="font-medium text-[var(--text)]">3.</span> Cross the FIELD, because the TIP swung the mouth to face the far end.</li>
-          <li><span className="font-medium text-[var(--text)]">4.</span> Shoot those 4, eat 4 out of the FLOWER on that wall, shoot those too. The 7th tips it again.</li>
+          <li><span className="font-medium text-[var(--text)]">4.</span> Shoot those 4, eat 4 out of the FLOWER on that wall, shoot those too. The 8th tips the fresh CELL.</li>
           <li><span className="font-medium text-[var(--text)]">5.</span> Park in the LOADING ZONE, diagonally opposite where we started.</li>
         </ol>
       </div>
