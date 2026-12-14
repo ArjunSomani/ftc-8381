@@ -19,7 +19,7 @@ import {
   type Score,
 } from "@/lib/practice/engine";
 import { FIELD } from "@/lib/practice/field";
-import { buildTeamBot, SPEED_SCALE } from "@/lib/practice/profile";
+import { buildTeamBot, STRAIGHT_CAP, STRAFE_CAP } from "@/lib/practice/profile";
 import { DEFAULT_THRESHOLDS } from "@/lib/scoring";
 import { SectionTitle, InfoTip } from "@/components/ui";
 import { draw } from "./render";
@@ -424,8 +424,13 @@ function Menu({
             {foot.w}&quot; wide &times; {foot.h}&quot; long
           </span>
           <span>
-            {bot.drive.maxSpeed} in/s ({Math.round(SPEED_SCALE * 100)}% speed)
+            {bot.drive.maxSpeed} in/s forward at {STRAIGHT_CAP}
           </span>
+          <span>
+            {Math.round(bot.drive.maxSpeed * (bot.drive.strafeFactor ?? 1))} in/s strafe at{" "}
+            {STRAFE_CAP}
+          </span>
+          <span>{Math.round(bot.drive.turnSpeed)}&deg;/s turn</span>
           <span>auto-aim turret &middot; 65&deg; lob</span>
         </div>
         <StatBars bot={bot} />
@@ -435,16 +440,16 @@ function Menu({
       <div className="rounded-xl border p-3" style={{ background: "var(--bg-sunken)" }}>
         <div className="mb-2 flex items-center gap-1.5">
           <span className="text-sm font-semibold text-[var(--text)]">Autonomous</span>
-          <InfoTip text="The sim runs our real two-tip auto: twelve lobs in three fours, timed off the odometry from League Meet 2 quals 8, our red-side log. Every auto lob lands on purpose, so both tips happen every run and you take over from the same field each time. It is the only auto here on purpose: practice reps should start from the same place a real match does." />
+          <InfoTip text="The sim runs our real two-tip auto: twelve lobs in three fours, the routine from League Meet 2 quals 8, our red-side log. It runs flat out rather than to the real robot's clock, so both tips are banked by about 15 seconds and it parks early. Every auto lob lands on purpose, so both tips happen every run and you take over from the same field each time. It is the only auto here on purpose: practice reps should start from the same place a real match does." />
         </div>
         <ol className="space-y-1 text-xs text-[var(--text-dim)]">
-          <li><span className="font-medium text-[var(--text)]">0.0s</span> Flywheel to 1500, then shoot all 4 pre-loaded POLLEN into our CELL from the starting TILE. The 4th tips it.</li>
-          <li><span className="font-medium text-[var(--text)]">3.5s</span> Run our own wall to the GARDEN and scoop its 4 POLLEN.</li>
-          <li><span className="font-medium text-[var(--text)]">6.8s</span> Cross the FIELD, because the TIP swung the mouth to face the far end.</li>
-          <li><span className="font-medium text-[var(--text)]">11.0s</span> Shoot those 4 from against the end wall, beside the FLOWER on it, on the LOADING ZONE side.</li>
-          <li><span className="font-medium text-[var(--text)]">14.0s</span> Come off the wall, square up in front of the FLOWER, proboscis out for its 4 POLLEN.</li>
-          <li><span className="font-medium text-[var(--text)]">19.6s</span> Back to the same spot and shoot those 4. That is 8 in a fresh CELL, and the 8th tips it.</li>
-          <li><span className="font-medium text-[var(--text)]">22.6s</span> Park on the CORNER of the LOADING ZONE, only a bit of the chassis inside it.</li>
+          <li><span className="font-medium text-[var(--text)]">1</span> Flywheel to 1500, then shoot all 4 pre-loaded POLLEN into our CELL from the starting TILE. The 4th tips it.</li>
+          <li><span className="font-medium text-[var(--text)]">2</span> Run our own wall to the GARDEN and scoop its 4 POLLEN.</li>
+          <li><span className="font-medium text-[var(--text)]">3</span> Cross the FIELD, because the TIP swung the mouth to face the far end.</li>
+          <li><span className="font-medium text-[var(--text)]">4</span> Shoot those 4 from against the end wall, beside the FLOWER on it, on the LOADING ZONE side.</li>
+          <li><span className="font-medium text-[var(--text)]">5</span> Come off the wall, square up in front of the FLOWER, proboscis out for its 4 POLLEN.</li>
+          <li><span className="font-medium text-[var(--text)]">6</span> Back to the same spot and shoot those 4. That is 8 in a fresh CELL, and the 8th tips it.</li>
+          <li><span className="font-medium text-[var(--text)]">7</span> Park on the CORNER of the LOADING ZONE, only a bit of the chassis inside it.</li>
         </ol>
       </div>
 

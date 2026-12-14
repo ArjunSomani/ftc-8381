@@ -12,6 +12,14 @@ export type Tier = "Rookie" | "Starter" | "Mid" | "Competitive" | "Elite" | "Spe
 export interface DriveSpec {
   /** Top speed, inches/second. A real FTC bot is ~60-70 in/s flat out. */
   maxSpeed: number;
+  /**
+   * Top STRAFE speed as a fraction of `maxSpeed`. Mecanum rollers are about
+   * 85% as efficient sideways as they are forward, so this is usually below 1,
+   * but a bot that caps its strafe stick higher than its straight stick (ours
+   * runs 0.8 against 0.6) comes out faster sideways than forwards. Defaults to
+   * 0.86 when a bot does not say.
+   */
+  strafeFactor?: number;
   /** Acceleration, inches/second^2. Lower = more momentum / harder to control. */
   accel: number;
   /** How fast friction bleeds speed when you let off, 1/second. */

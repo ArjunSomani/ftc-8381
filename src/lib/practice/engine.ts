@@ -115,6 +115,11 @@ const WALL_RESTITUTION = 0.45; // energy kept bouncing off a wall
 const FLOOR_RESTITUTION = 0.35; // bounce when a falling piece lands
 const REST_SPEED = 2.2; // below this the piece is treated as settled
 const AIR_DRAG = 0.22; // light drag on airborne pieces (per second, exponential)
+/**
+ * How much harder the chassis brakes with the sticks at rest than it does under
+ * power, measured off our own odometry: 0.30 s from 40 in/s to a stop.
+ */
+const COAST_BRAKE = 1.8;
 const BALL_RESTITUTION = 0.5; // bounciness of piece-on-piece contacts
 const KNOCK_E = 0.35; // extra kick when the robot bumps a piece off its side
 const MIN_SHOVE = 10; // in/s nudge even a near-still robot gives a touched piece
@@ -937,9 +942,11 @@ export function step(s: GameState, input: Input, dt: number): void {
   const b = s.bot;
   const rad = botRadius(b);
 
-  // ---- Movement (holonomic with momentum). Mecanum strafes a bit slower than
-  // it drives forward, so lateral thrust is scaled down for a realistic feel.
-  const STRAFE_FACTOR = 0.86;
+  // ---- Movement (holonomic with momentum). Mecanum rollers are only about
+  // 85% as efficient sideways as forwards, but we cap the strafe stick at 0.8
+  // against 0.6 on straight, so our robot measures FASTER sideways than
+  // forwards: 54 in/s against 48. That ratio comes from the drive spec.
+  const STRAFE_FACTOR = b.drive.strafeFactor ?? 0.86;
   const mag = Math.hypot(input.fwd, input.strafe);
   let fwd = input.fwd;
   let strafe = input.strafe;
@@ -956,15 +963,18 @@ export function step(s: GameState, input: Input, dt: number): void {
   const driveS = strafe * b.drive.accel * STRAFE_FACTOR;
   const ax = driveF * ch - driveS * sh;
   const ay = driveF * sh + driveS * ch;
-  r.vx += ax * dt;
-  r.vy += ay * dt;
-  // Friction tuned so full thrust settles at maxSpeed; a touch more drag when
-  // coasting (no input) so the robot brakes rather than drifting forever.
+  // Friction tuned so full thrust settles at maxSpeed; more drag when coasting
+  // (no input) so the robot brakes rather than drifting forever. The real
+  // chassis comes down from 40 in/s to a standstill in 0.30 s, which is about
+  // 1.8 times the driving-friction rate.
   const coasting = mag < 0.05;
-  const k = (b.drive.accel / b.drive.maxSpeed) * (coasting ? 1.5 : 1);
+  const k = (b.drive.accel / b.drive.maxSpeed) * (coasting ? COAST_BRAKE : 1);
   const f = Math.max(0, 1 - k * dt);
-  r.vx *= f;
-  r.vy *= f;
+  // Bleed first, then push. Pushing first makes the speed the robot settles at
+  // depend on the frame rate (it came out 3 in/s under the measured 48 at
+  // 60 fps); this way full thrust settles on exactly maxSpeed at any dt.
+  r.vx = r.vx * f + ax * dt;
+  r.vy = r.vy * f + ay * dt;
   // Hard stop at very low speed with no input (kills creep).
   if (coasting && Math.hypot(r.vx, r.vy) < 1.5) {
     r.vx = 0;
@@ -979,7 +989,7 @@ export function step(s: GameState, input: Input, dt: number): void {
     let diff = input.aimHeading - r.heading;
     while (diff > Math.PI) diff -= 2 * Math.PI;
     while (diff < -Math.PI) diff += 2 * Math.PI;
-    const maxStep = turnRate * dt * 1.6;
+    const maxStep = turnRate * dt;
     r.heading += Math.max(-maxStep, Math.min(maxStep, diff));
   } else {
     r.heading += input.turn * turnRate * dt;
@@ -1377,16 +1387,20 @@ export function autoController(s: GameState): Input {
    *  19.6 - 22.6  burst of 4, the second TIP
    *  22.6 - 30.0  park on the corner of the LOADING ZONE
    *
-   * STEP_BY below is that schedule. A step ends when its work is done or when
-   * its slot runs out, whichever comes first, so the routine keeps the real
-   * cadence without seizing up.
+   * STEP_BY below is that schedule, used as a CEILING rather than a cadence:
+   * a step hands on the moment its work is done, and its slot only exists to
+   * stop one stuck ball eating the whole period. Our AUTO lobs all land, so in
+   * practice the routine finishes well inside those marks and parks early,
+   * which is what we want for driver practice: the teleop handover comes as
+   * soon as the robot is done, not on the real robot's clock.
    *
    * Steps 2 onward read the CELL's CURRENT facing rather than assuming the
    * first TIP landed, so a missed volley degrades into "shoot from this end"
    * instead of driving to the wrong end of the FIELD.
    */
 
-  // When each step is due to be finished by, in match seconds (see above).
+  // The latest each step may run to, in match seconds (see above). A step that
+  // finishes early moves straight on.
   const STEP_BY = [3.5, 6.8, 11.0, 14.0, 19.6, 22.6];
   // The flywheel needs about a second and a half to come up to 1500 rpm before
   // the first lob of the match is worth taking.
@@ -1497,13 +1511,6 @@ export function autoController(s: GameState): Input {
     // gives the next volley a part load, a volley moves along either way.
     toStep(s.autoStep + 1);
   }
-  // A step that finishes EARLY holds its place until its slot is up, which is
-  // what keeps the sim on the real clock. Our lobs all land here, so without
-  // this the whole routine would be done inside 15 seconds and the robot would
-  // sit parked for half of AUTO. The real one holds too: it sits on the TILE
-  // for half a second after the last preload, and waits on the far spot
-  // between a burst and the next trajectory.
-  const holding = (): Input => ({ ...NO_INPUT, aimHeading: shootHeading });
   // If a reload has made no progress for 7 seconds we are hung up on something.
   // Shoot whatever we have and get home rather than grinding against a post.
   if ((s.autoStep === 1 || s.autoStep === 4) && t - s.autoStepAt > 7) {
@@ -1513,20 +1520,27 @@ export function autoController(s: GameState): Input {
   // Each case either returns this frame's input or advances the script. A step
   // that finishes part way through a frame has to re-enter the switch rather
   // than drop out of it, or we would run the PARK branch below with a hopper
-  // still full and throw a lob away. Three steps can retire in one frame at
-  // most, so a small bounded loop covers it.
-  for (let guard = 0; guard < 4; guard++) {
+  // still full and throw a lob away. Now that steps hand on as soon as they are
+  // done, a whole chain of them can retire in one frame, so the loop covers
+  // every step plus the fall-through to PARK.
+  for (let guard = 0; guard <= PARK_STEP + 1; guard++) {
   switch (s.autoStep) {
     // 0: shoot all four pre-loaded POLLEN from the starting TILE. The CELL is
     // facing us, so the shot is on before we have moved, and the 4th tips it.
     case 0:
-      if (s.held.length === 0) return holding();
+      if (s.held.length === 0) {
+        toStep(1);
+        break;
+      }
       return goShoot();
 
     // 1: run the wall to the GARDEN and take its four POLLEN, still firing
     // anything left over from the preload on the way.
     case 1:
-      if (s.held.length >= cap || gi < 0) return holding();
+      if (s.held.length >= cap || gi < 0) {
+        toStep(2);
+        break;
+      }
       // Point the NOSE at it: the intake is at the front, so strafing into a
       // ball sideways just knocks it away.
       return {
@@ -1537,7 +1551,10 @@ export function autoController(s: GameState): Input {
 
     // 2: cross to the end the CELL mouth now faces, hugging the side wall.
     case 2: {
-      if (dist(r.x, r.y, spot.x, spot.y) <= 4) return holding();
+      if (dist(r.x, r.y, spot.x, spot.y) <= 4) {
+        toStep(3);
+        break;
+      }
       const crossing = !facingUs && r.y > 100;
       return crossing
         ? { ...NO_INPUT, ...driveTo(LANE_X, LANE_Y) }
@@ -1546,7 +1563,10 @@ export function autoController(s: GameState): Input {
 
     // 3: volley B. Four into the fresh CELL from up against the end wall.
     case 3:
-      if (s.held.length === 0) return holding();
+      if (s.held.length === 0) {
+        toStep(4);
+        break;
+      }
       return goShoot();
 
     // 4: come off the wall, square up in front of the FLOWER on this end and
@@ -1554,8 +1574,8 @@ export function autoController(s: GameState): Input {
     // routine does not go scavenging for loose balls.
     case 4:
       if (s.held.length >= cap || s.flowerPollen[FAR_FLOWER] <= 0) {
-        // Sit in front of the FLOWER with the load aboard until the slot ends.
-        return { ...NO_INPUT, aimHeading: aimAt(FLOWERS[FAR_FLOWER].x, FLOWERS[FAR_FLOWER].y) };
+        toStep(5);
+        break;
       }
       return {
         ...NO_INPUT,
@@ -1573,7 +1593,7 @@ export function autoController(s: GameState): Input {
       return goShoot();
 
     default:
-      guard = 4; // PARK_STEP: fall out to the park branch below
+      guard = PARK_STEP + 1; // PARK_STEP: fall out to the park branch below
   }
   }
 

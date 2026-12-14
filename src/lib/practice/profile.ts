@@ -13,9 +13,11 @@ export interface ProfileInputs {
   /** Footprint in inches (FTC starts at 18" max, a little expansion is fine). */
   footprintW: number;
   footprintL: number;
-  /** Flat-out speed, feet/second (measure over a known distance). */
+  /** Top FORWARD speed as we actually drive it, feet/second. */
   topSpeedFps: number;
-  /** Seconds to reach roughly full speed from a stop. */
+  /** Top STRAFE speed as we actually drive it, feet/second. */
+  strafeTopFps: number;
+  /** Seconds from a stop to roughly full speed (about 95% of it). */
   timeToFullSpeed: number;
   /** Seconds to spin 180 degrees in place. */
   turn180Time: number;
@@ -48,10 +50,22 @@ export const DEFAULT_PROFILE: ProfileInputs = {
   name: "Team 8381",
   footprintW: 16.2,
   footprintL: 17.6,
-  topSpeedFps: 5,
-  timeToFullSpeed: 0.5,
-  turn180Time: 0.8,
-  intakeCycle: 0.5,
+  // Measured off our own odometry across all twenty League Meet 1 and 2 logs,
+  // on the frames where the drive command sat at its cap long enough for the
+  // chassis to be up to speed (see MEASUREMENTS for the method). Forward tops
+  // out at 48 in/s under our 0.6 straight cap and strafe at 54 in/s under our
+  // 0.8 strafe cap, so with our settings the robot is quicker sideways than
+  // forwards, which is worth feeling in practice.
+  topSpeedFps: 4.0, // 48 in/s
+  strafeTopFps: 4.5, // 54 in/s
+  // 0.36 s to three quarters of top speed puts the velocity time constant at
+  // 0.26 s, so about 95% of it inside 0.78 s.
+  timeToFullSpeed: 0.78,
+  // Sustained yaw tops out at 265 deg/s, which the heading trace agrees with.
+  turn180Time: 0.68,
+  // 4 POLLEN out of the GARDEN takes 1.25 s (0.31 s each) and 4 out of a
+  // FLOWER takes 2.03 s through the proboscis (0.51 s each); call it 0.42.
+  intakeCycle: 0.42,
   capacity: 4,
   hasShooter: true,
   shooterRangeFt: 12,
@@ -65,23 +79,23 @@ export const DEFAULT_PROFILE: ProfileInputs = {
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /**
- * We drive the real robot at 80% of its flat-out speed for control, so the
- * practice bot is capped the same way. Change this if you run a different cap.
+ * The stick caps we actually drive with. These are already baked into the
+ * measured speeds above, so they are here to be shown in the UI rather than
+ * multiplied in again.
  */
-export const SPEED_SCALE = 0.8;
+export const STRAIGHT_CAP = 0.6;
+export const STRAFE_CAP = 0.8;
 
 /**
  * The canonical practice robot: team 8381's real machine. The sim is locked to
- * this one bot (no roster, no builder), with the measured footprint and the
- * 80% speed cap applied.
+ * this one bot (no roster, no builder), with the measured footprint.
  */
 export function buildTeamBot(sprite?: string): BotSpec {
   const bot = buildProfileBot(DEFAULT_PROFILE, sprite);
   return {
     ...bot,
     name: "Team 8381",
-    blurb: "Our robot: mecanum drive at 80% speed, auto-aiming under-shooter turret.",
-    drive: { ...bot.drive, maxSpeed: Math.round(bot.drive.maxSpeed * SPEED_SCALE) },
+    blurb: "Our robot: mecanum drive at our own stick caps, auto-aiming under-shooter turret.",
     footprint: { w: 16.2, h: 17.6 },
   };
 }
@@ -93,6 +107,7 @@ export function buildProfileBot(p: ProfileInputs, sprite?: string): BotSpec {
   // robot reaches ~full speed in about 3 time-constants.
   const accel = clamp((3 * maxSpeed) / Math.max(0.15, p.timeToFullSpeed), 60, 600);
   const turnSpeed = clamp(180 / Math.max(0.2, p.turn180Time), 60, 540);
+  const strafeFactor = clamp(p.strafeTopFps / Math.max(0.5, p.topSpeedFps), 0.4, 1.4);
   const w = clamp(p.footprintW, 10, 19);
   const h = clamp(p.footprintL, 10, 19);
 
@@ -113,7 +128,7 @@ export function buildProfileBot(p: ProfileInputs, sprite?: string): BotSpec {
     name: p.name || "Your Robot",
     tier: "Specialist",
     blurb: "Your real robot, tuned to measured numbers.",
-    drive: { maxSpeed, accel, drag: 3.6, turnSpeed },
+    drive: { maxSpeed, accel, drag: 3.6, turnSpeed, strafeFactor },
     intake: {
       level: intakeLevel,
       range: w / 2 + 4,
@@ -146,9 +161,10 @@ export function buildProfileBot(p: ProfileInputs, sprite?: string): BotSpec {
 /** What to measure, shown next to the inputs so the numbers are easy to get. */
 export const MEASUREMENTS: { field: keyof ProfileInputs; how: string }[] = [
   { field: "footprintW", how: "Measure the chassis width and length with a tape (inches). FTC starts at 18\" max." },
-  { field: "topSpeedFps", how: "Drive flat-out across a known distance and time it. Speed = distance / time (ft/s)." },
+  { field: "topSpeedFps", how: "Hold the straight stick at your cap down a long run and read the odometry once the speed stops climbing (ft/s). Ours is 48 in/s at a 0.6 cap." },
+  { field: "strafeTopFps", how: "Same run sideways, at your strafe cap. Ours is 54 in/s at 0.8, so we strafe faster than we drive." },
   { field: "timeToFullSpeed", how: "From a dead stop, time how long until it stops speeding up (usually 0.3-1.0s)." },
-  { field: "turn180Time", how: "Time a 180-degree spin in place. Point-turns are quicker than you'd guess." },
+  { field: "turn180Time", how: "Time a 180-degree spin in place, or divide 180 by the yaw rate the logs settle at. Ours settles at 265 deg/s." },
   { field: "intakeCycle", how: "Time from touching a piece to having it secured and ready. Average a few." },
   { field: "shooterRangeFt", how: "The farthest distance you still reliably score from, in feet." },
   { field: "accuracyPct", how: "At that range, out of 10 shots, how many score? That's your percent." },
