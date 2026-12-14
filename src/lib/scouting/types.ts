@@ -12,6 +12,25 @@ export type Alliance = "red" | "blue";
 export const DRIVETRAINS = ["mecanum", "tank", "swerve", "other", "unknown"] as const;
 export type Drivetrain = (typeof DRIVETRAINS)[number];
 
+/**
+ * Which event an entry was gathered at. Scouting goes stale fast: a team that
+ * could not shoot at LM1 is often a different robot by LM3, so every entry is
+ * stamped with the meet it came from and the views can be filtered down to one.
+ */
+export const MEETS = ["LM1", "LM2", "LM3", "LT", "Pre-Norcal", "Norcal"] as const;
+export type Meet = (typeof MEETS)[number];
+export const DEFAULT_MEET: Meet = "LM1";
+
+/** Long labels for the meet codes, for anywhere a code alone is cryptic. */
+export const MEET_LABELS: Record<Meet, string> = {
+  LM1: "League Meet 1",
+  LM2: "League Meet 2",
+  LM3: "League Meet 3",
+  LT: "League Tournament",
+  "Pre-Norcal": "Pre-NorCal",
+  Norcal: "NorCal Regional",
+};
+
 /** Which game element a robot primarily collects / scores. */
 export const COLLECTS = ["pollen", "nectar", "both"] as const;
 export type Collects = (typeof COLLECTS)[number];
@@ -20,6 +39,8 @@ export type Collects = (typeof COLLECTS)[number];
 export interface MatchEntry {
   id: string;
   scout: string;
+  /** Which event this was scouted at. */
+  meet: Meet;
   team: number;
   /** Qualification match number. */
   match: number;
@@ -45,6 +66,8 @@ export interface MatchEntry {
 export interface PitEntry {
   id: string;
   scout: string;
+  /** Which event this profile was gathered at. */
+  meet: Meet;
   team: number;
   drivetrain: Drivetrain;
   // Core mechanisms (free text, from the pit interview). Required in the form.

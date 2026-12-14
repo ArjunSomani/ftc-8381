@@ -71,28 +71,66 @@ export async function sbSelect<T>(table: string, query = ""): Promise<T[]> {
   return (await res.json()) as T[];
 }
 
+/**
+ * Is this the PostgREST complaint about a column the table does not have? That
+ * happens when the app ships a new field before the project has run the
+ * matching ALTER TABLE, and it is recoverable: drop the field and save the rest
+ * rather than losing the scout's entry.
+ */
+function missingColumn(err: unknown, column: string): boolean {
+  return (
+    err instanceof SupabaseError &&
+    (err.status === 400 || err.status === 404) &&
+    err.message.includes(column)
+  );
+}
+
+/**
+ * Run a write, and if it fails only because the table has not got `column` yet,
+ * strip that field and try once more. Keeps scouting usable on a project that
+ * is one migration behind instead of erroring on every save.
+ */
+async function withoutMissing<T>(
+  row: Record<string, unknown>,
+  column: string,
+  send: (r: Record<string, unknown>) => Promise<T>,
+): Promise<T> {
+  try {
+    return await send(row);
+  } catch (err) {
+    if (!(column in row) || !missingColumn(err, column)) throw err;
+    const { [column]: _dropped, ...rest } = row;
+    void _dropped;
+    return send(rest);
+  }
+}
+
 /** INSERT a row and return the stored representation. */
 export async function sbInsert<T>(table: string, row: unknown): Promise<T> {
-  const res = await fetch(`${REST}/${table}`, {
-    method: "POST",
-    headers: headers({ Prefer: "return=representation" }),
-    body: JSON.stringify(row),
+  return withoutMissing(row as Record<string, unknown>, "meet", async (r) => {
+    const res = await fetch(`${REST}/${table}`, {
+      method: "POST",
+      headers: headers({ Prefer: "return=representation" }),
+      body: JSON.stringify(r),
+    });
+    if (!res.ok) return parseError(res);
+    const rows = (await res.json()) as T[];
+    return rows[0];
   });
-  if (!res.ok) return parseError(res);
-  const rows = (await res.json()) as T[];
-  return rows[0];
 }
 
 /** UPSERT a row (insert or merge on the primary key / onConflict column). */
 export async function sbUpsert<T>(table: string, row: unknown, onConflict: string): Promise<T> {
-  const res = await fetch(`${REST}/${table}?on_conflict=${onConflict}`, {
-    method: "POST",
-    headers: headers({ Prefer: "resolution=merge-duplicates,return=representation" }),
-    body: JSON.stringify(row),
+  return withoutMissing(row as Record<string, unknown>, "meet", async (r) => {
+    const res = await fetch(`${REST}/${table}?on_conflict=${onConflict}`, {
+      method: "POST",
+      headers: headers({ Prefer: "resolution=merge-duplicates,return=representation" }),
+      body: JSON.stringify(r),
+    });
+    if (!res.ok) return parseError(res);
+    const rows = (await res.json()) as T[];
+    return rows[0];
   });
-  if (!res.ok) return parseError(res);
-  const rows = (await res.json()) as T[];
-  return rows[0];
 }
 
 /** DELETE rows matching the PostgREST filter (e.g. `id=eq.<uuid>`). */

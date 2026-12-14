@@ -35,8 +35,10 @@ export default async function ScoutingPage() {
         {LEAGUE_NAME} teams) and <strong>NorCal</strong> (search any team in the region). Match
         entries, pit profiles and the alliance picklist are <strong>shared with your whole team</strong>{" "}
         through a Supabase backend, so every scout&apos;s phone and laptop sees the same pooled data.
-        Enter the team password once to start, and use Export CSV any time you want a spreadsheet
-        copy or backup.
+        Set the meet you are at once when you arrive and every entry you save is stamped with it, so
+        you can filter the tables down to a single meet later (a team that could not shoot at LM1 is
+        often a different robot by LM3). Enter the team password once to start, and use Export CSV
+        any time you want a spreadsheet copy or backup.
       </Callout>
       <RequireLogin blurb="Scouting is team-only. Enter the team password.">
         <ScoutingApp teams={teams} norcalTeams={norcalTeams} />

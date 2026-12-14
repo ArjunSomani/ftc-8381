@@ -13,7 +13,17 @@
  * All localStorage access is wrapped in try/catch: it can throw (private mode,
  * blocked storage) and the app must still render.
  */
-import { EMPTY_DATA, type ScoutingData, type MatchEntry, type PitEntry, type Drivetrain, type Collects } from "./types";
+import {
+  EMPTY_DATA,
+  MEETS,
+  DEFAULT_MEET,
+  type ScoutingData,
+  type MatchEntry,
+  type PitEntry,
+  type Drivetrain,
+  type Collects,
+  type Meet,
+} from "./types";
 import { isRemote, sbSelect, sbInsert, sbUpsert, sbDelete } from "./supabase";
 
 export { isRemote } from "./supabase";
@@ -57,11 +67,20 @@ const uid = (): string =>
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
+/**
+ * Rows written before the `meet` column existed come back null, and a Supabase
+ * project that has not run the migration yet drops the field entirely. Either
+ * way they are LM1 data, so read them as that rather than losing the entry.
+ */
+const asMeet = (v: string | null | undefined): Meet =>
+  (MEETS as readonly string[]).includes(v ?? "") ? (v as Meet) : DEFAULT_MEET;
+
 /* ----------------------------------------------------- snake_case row mapping */
 
 interface MatchRow {
   id: string;
   scout: string;
+  meet: string | null;
   team: number;
   match: number;
   alliance: string;
@@ -82,6 +101,7 @@ interface MatchRow {
 interface PitRow {
   team: number;
   scout: string;
+  meet: string | null;
   drivetrain: string;
   collects: string | null;
   intake_mech: string | null;
@@ -103,6 +123,7 @@ interface PitRow {
 const rowToMatch = (r: MatchRow): MatchEntry => ({
   id: r.id,
   scout: r.scout,
+  meet: asMeet(r.meet),
   team: r.team,
   match: r.match,
   alliance: r.alliance === "blue" ? "blue" : "red",
@@ -122,6 +143,7 @@ const rowToMatch = (r: MatchRow): MatchEntry => ({
 
 const matchToRow = (e: Omit<MatchEntry, "id" | "ts">) => ({
   scout: e.scout,
+  meet: e.meet,
   team: e.team,
   match: e.match,
   alliance: e.alliance,
@@ -141,6 +163,7 @@ const matchToRow = (e: Omit<MatchEntry, "id" | "ts">) => ({
 const rowToPit = (r: PitRow): PitEntry => ({
   id: String(r.team),
   scout: r.scout,
+  meet: asMeet(r.meet),
   team: r.team,
   drivetrain: r.drivetrain as Drivetrain,
   // `collects` is the new source of truth; legacy rows fall back to the old
@@ -163,6 +186,7 @@ const rowToPit = (r: PitRow): PitEntry => ({
 const pitToRow = (e: Omit<PitEntry, "id" | "ts">) => ({
   team: e.team,
   scout: e.scout,
+  meet: e.meet,
   drivetrain: e.drivetrain,
   collects: e.collects,
   intake_mech: e.intakeMech,
@@ -353,7 +377,7 @@ export function toCsv(data: ScoutingData): string {
   lines.push("# MATCH SCOUTING");
   lines.push(
     [
-      "team", "match", "alliance", "scout", "autoLeave", "autoPark", "autoTips",
+      "meet", "team", "match", "alliance", "scout", "autoLeave", "autoPark", "autoTips",
       "teleopTips", "flowers", "garden", "teleopPark", "defense", "brokeDown",
       "driving", "notes",
     ].join(","),
@@ -361,7 +385,7 @@ export function toCsv(data: ScoutingData): string {
   for (const r of data.matches) {
     lines.push(
       [
-        r.team, r.match, r.alliance, r.scout, r.autoLeave, r.autoPark, r.autoTips,
+        r.meet, r.team, r.match, r.alliance, r.scout, r.autoLeave, r.autoPark, r.autoTips,
         r.teleopTips, r.flowers, r.garden, r.teleopPark, r.defense, r.brokeDown,
         r.driving, r.notes,
       ].map(esc).join(","),
@@ -371,7 +395,7 @@ export function toCsv(data: ScoutingData): string {
   lines.push("# PIT SCOUTING");
   lines.push(
     [
-      "team", "scout", "drivetrain", "collects", "intakeMech", "shootingMech",
+      "meet", "team", "scout", "drivetrain", "collects", "intakeMech", "shootingMech",
       "flowerMech", "canHiveTips", "canFlowers", "canGarden", "currentAutos",
       "defenseCap", "meshWithUs", "reliability", "notes",
     ].join(","),
@@ -379,7 +403,7 @@ export function toCsv(data: ScoutingData): string {
   for (const p of data.pits) {
     lines.push(
       [
-        p.team, p.scout, p.drivetrain, p.collects, p.intakeMech, p.shootingMech,
+        p.meet, p.team, p.scout, p.drivetrain, p.collects, p.intakeMech, p.shootingMech,
         p.flowerMech, p.canHiveTips, p.canFlowers, p.canGarden, p.autoDesc,
         p.defenseCap, p.meshNotes, p.reliability, p.notes,
       ].map(esc).join(","),
@@ -407,6 +431,7 @@ export function sampleData(teams: number[]): ScoutingData {
       matches.push({
         id: `sample-${team}-${i}`,
         scout: "sample",
+        meet: (["LM1", "LM2"] as const)[i % 2],
         team,
         match: i + 1,
         alliance: i % 2 === 0 ? "red" : "blue",
@@ -428,6 +453,7 @@ export function sampleData(teams: number[]): ScoutingData {
   const pits: PitEntry[] = pick.slice(0, 4).map((team, i) => ({
     id: `sample-pit-${team}`,
     scout: "sample",
+    meet: DEFAULT_MEET,
     team,
     drivetrain: (["mecanum", "tank", "swerve", "mecanum"] as const)[i % 4],
     collects: (["both", "pollen", "nectar", "both"] as const)[i % 4],

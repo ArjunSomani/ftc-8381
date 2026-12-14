@@ -12,6 +12,10 @@ import {
   type PitEntry,
   type ScoutingData,
   type ScoutTeam,
+  MEETS,
+  MEET_LABELS,
+  DEFAULT_MEET,
+  type Meet,
 } from "@/lib/scouting/types";
 import {
   addMatch,
@@ -63,6 +67,31 @@ export default function ScoutingApp({
       /* storage blocked */
     }
   }, []);
+  /**
+   * Which meet the scout is currently recording at. A preference rather than a
+   * per-entry field: you scout a whole event at a time, so you set it once when
+   * you arrive and every entry you save that day is stamped with it.
+   */
+  const [meet, setMeet] = useState<Meet>(DEFAULT_MEET);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("ftc8381.scout.meet");
+      if (v && (MEETS as readonly string[]).includes(v)) setMeet(v as Meet);
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+  const updateMeet = useCallback((v: Meet) => {
+    setMeet(v);
+    try {
+      localStorage.setItem("ftc8381.scout.meet", v);
+    } catch {
+      /* storage blocked */
+    }
+  }, []);
+  /** Which meet the tables and picklist are showing. "" means every meet. */
+  const [meetFilter, setMeetFilter] = useState<Meet | "">("");
+
   const [ctx, setCtx] = useState<ScoutContext>("league");
   const [ready, setReady] = useState(false);
   const [data, setData] = useState<ScoutingData>({ matches: [], pits: [], picklist: [] });
@@ -73,6 +102,23 @@ export default function ScoutingApp({
   const remote = isRemote();
 
   const teamsFor = ctx === "norcal" ? norcalTeams : teams;
+
+  /**
+   * What the tables show. Scouting goes stale: a team that could not shoot at
+   * LM1 is often a different robot by LM3, so you can narrow everything down to
+   * a single meet. The picklist itself is one shared ordering, not per-meet.
+   */
+  const view = useMemo<ScoutingData>(
+    () =>
+      meetFilter === ""
+        ? data
+        : {
+            matches: data.matches.filter((m) => m.meet === meetFilter),
+            pits: data.pits.filter((p) => p.meet === meetFilter),
+            picklist: data.picklist,
+          },
+    [data, meetFilter],
+  );
 
   // Pull the shared (or local) dataset for the active context.
   const refresh = useCallback(async () => {
@@ -174,11 +220,41 @@ export default function ScoutingApp({
               className="w-40 rounded-md border bg-[var(--bg)] px-2 py-1 text-sm"
               aria-label="Scout name"
             />
+            <span className="text-[var(--text-faint)]">at</span>
+            <select
+              value={meet}
+              onChange={(e) => updateMeet(e.target.value as Meet)}
+              className="rounded-md border bg-[var(--bg)] px-2 py-1 text-sm"
+              aria-label="Meet being scouted"
+              title="New entries are stamped with this meet"
+            >
+              {MEETS.map((m) => (
+                <option key={m} value={m}>
+                  {MEET_LABELS[m]}
+                </option>
+              ))}
+            </select>
             <span className="text-[11px]" style={{ color: remote ? "var(--accent)" : "var(--text-faint)" }}>
               {busy ? "saving…" : loading ? "syncing…" : remote ? "● shared" : "● this device"}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-sm">
+              <span className="text-[var(--text-faint)]">Show</span>
+              <select
+                value={meetFilter}
+                onChange={(e) => setMeetFilter(e.target.value as Meet | "")}
+                className="rounded-md border bg-[var(--bg)] px-2 py-1 text-sm"
+                aria-label="Filter by meet"
+              >
+                <option value="">All meets</option>
+                {MEETS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
             {remote && (
               <button onClick={() => void refresh()} className="btn-sm" disabled={loading || busy}>
                 Refresh
@@ -249,8 +325,8 @@ export default function ScoutingApp({
         <MatchForm
           teams={teamsFor}
           scout={scout}
-          onSave={(entry) => void mutate(() => addMatch(entry, ctx))}
-          recent={data.matches.slice(0, 8)}
+          onSave={(entry) => void mutate(() => addMatch({ ...entry, meet }, ctx))}
+          recent={view.matches.slice(0, 8)}
           nameOf={nameOf}
           onDelete={(id) => void mutate(() => deleteMatch(id, ctx))}
         />
@@ -259,14 +335,14 @@ export default function ScoutingApp({
         <PitForm
           teams={teamsFor}
           scout={scout}
-          pits={data.pits}
-          onSave={(entry) => void mutate(() => upsertPit(entry, ctx))}
+          pits={view.pits}
+          onSave={(entry) => void mutate(() => upsertPit({ ...entry, meet }, ctx))}
           onDelete={(team) => void mutate(() => deletePit(team, ctx))}
           nameOf={nameOf}
         />
       )}
-      {tab === "teams" && <TeamsTable data={data} nameOf={nameOf} onPicklist={setPicklist} />}
-      {tab === "picklist" && <Picklist data={data} nameOf={nameOf} onChange={setPicklist} />}
+      {tab === "teams" && <TeamsTable data={view} nameOf={nameOf} onPicklist={setPicklist} />}
+      {tab === "picklist" && <Picklist data={view} nameOf={nameOf} onChange={setPicklist} />}
 
       <p className="text-[11px] text-[var(--text-faint)]">
         <strong>{ctx === "norcal" ? "NorCal" : "League"}</strong> and{" "}
@@ -467,6 +543,9 @@ function PitField({
 
 const emptyMatch = (scout: string): Omit<MatchEntry, "id" | "ts"> => ({
   scout,
+  // Stamped with the current meet by the parent on save, so changing the meet
+  // preference always applies to whatever is submitted next.
+  meet: DEFAULT_MEET,
   team: 0,
   match: 1,
   alliance: "red",
@@ -584,6 +663,7 @@ function MatchForm({
                 <span>
                   <strong className="tnum">{m.team}</strong>
                   <span className="text-[var(--text-faint)]"> Q{m.match}</span>{" "}
+                  <span className="text-[11px] text-[var(--text-faint)]">{m.meet}</span>{" "}
                   <span className="text-[var(--text-dim)]">
                     {m.autoTips + m.teleopTips} tips
                     {m.brokeDown ? " · broke" : ""}
@@ -610,6 +690,7 @@ function MatchForm({
 
 const emptyPit = (scout: string): Omit<PitEntry, "id" | "ts"> => ({
   scout,
+  meet: DEFAULT_MEET,
   team: 0,
   drivetrain: "unknown",
   collects: "both",
@@ -746,6 +827,7 @@ function PitForm({
                   <strong className="tnum">{p.team}</strong>{" "}
                   <span className="text-[var(--text-faint)]">{nameOf.get(p.team) ?? ""}</span>
                   <span className="ml-1 capitalize text-[var(--text-dim)]">· {p.drivetrain}</span>
+                  <span className="ml-1 text-[11px] text-[var(--text-faint)]">{p.meet}</span>
                 </span>
                 <button onClick={() => onDelete(p.team)} className="text-xs text-[var(--text-faint)] hover:text-[var(--bad,#ef6f6c)]">
                   delete

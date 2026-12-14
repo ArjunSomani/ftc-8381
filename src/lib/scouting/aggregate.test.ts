@@ -6,6 +6,7 @@ function m(partial: Partial<MatchEntry>): MatchEntry {
   return {
     id: Math.random().toString(36).slice(2),
     scout: "s",
+    meet: "LM1",
     team: 8381,
     match: 1,
     alliance: "red",
