@@ -132,37 +132,53 @@ export const ROBOT = {
 
   /** Dual GripForce Gecko 96 mm, 15A (goBILDA 3632-0014-0096). */
   /**
-   * The shooter is a single UNDERSHOOTER: one flywheel stack on a transverse
-   * shaft, with the element passing underneath it and being squeezed between
-   * the wheel and a hood. Measured off the CAD top and side elevations: a
-   * goBILDA 61 mm wheel, three discs on one shaft, the axle just under the
-   * camera so the whole assembly stays inside the 18 inch cube.
+   * The shooter, read off the CAD rather than guessed at. There are TWO
+   * transverse shafts, not one:
+   *
+   *  - the MOTOR shaft, high at the back of the turret, carrying a stack of
+   *    machined steel discs and a toothed drive pulley. Those discs are dead
+   *    weight on purpose: they are inertia, so the wheel speed barely dips
+   *    when an element goes through. They never touch a game element, which
+   *    is also why the shot counter in our telemetry under-reports.
+   *  - the FLYWHEEL shaft, lower and forward inside the cowl, belt driven off
+   *    that pulley, carrying the two dimpled wheels that actually throw the
+   *    element.
+   *
+   * Lengths come from the side elevation (0.013677 in/px) and the lateral
+   * offsets from the top view (0.01369 in/px).
    */
   shooter: {
-    /** 61 mm goBILDA flywheel. */
-    flywheelDiameter: 2.4,
-    /** One disc. */
-    flywheelWidth: 0.24,
-    /** Three of them stacked on the shaft. */
-    discs: 3,
-    /** Total width of the stack, including the spacing between discs. */
-    stackWidth: 0.71,
-    /** Height of the single transverse flywheel axle above the TILE. */
-    axleHeight: 15.99,
+    /** The steel inertia stack on the motor shaft. */
+    inertia: {
+      diameter: 2.28,
+      discs: 3,
+      stackWidth: 0.71,
+      axleHeight: 15.7,
+      /** Out to one side of the turret axis, past the drive pulley. */
+      offset: 3.42,
+    },
+    /** The toothed pulley the belt leaves from, on the same motor shaft. */
+    drivePulleyDiameter: 1.12,
+    drivePulleyOffset: 2.57,
+    /** The motor itself, roughly on the turret axis. */
+    motorOffset: -1.1,
+
+    /** The dimpled wheels that touch the element, on the belt driven shaft. */
+    flywheelDiameter: 3.08,
+    flywheelWidth: 0.9,
+    /** There are two of them, coaxial, this far apart. */
+    flywheelSpacing: 2.08,
+    drivenPulleyDiameter: 1.45,
+    /** Height of the flywheel shaft above the TILE, down inside the cowl. */
+    axleHeight: 12.6,
+    /** Forward of the turret axis, toward the muzzle. */
+    axleForward: -1.6,
+
     /**
-     * The nip: how far the guide sits off the wheel where the element passes.
-     * A 2.8 in POLLEN is squeezed through it, so it is a little under the
-     * ball, not a little over the wheel.
+     * The nip: how far the guide sits off the wheels where the element goes
+     * through. A 2.8 in POLLEN is squeezed through it.
      */
     hoodGap: 2.3,
-    /**
-     * The stack sits on the turret axis, so the element leaves along the aim
-     * line. The motor and pulley hang off to one side of it, which is what
-     * the CAD top view shows beside the wheel.
-     */
-    stackOffset: 0,
-    /** Diameter of the timing pulley on the motor side of the shaft. */
-    pulleyDiameter: 1.12,
     hoodLength: 4.2,
   },
 

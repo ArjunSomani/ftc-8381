@@ -622,7 +622,7 @@ export class Renderer3D {
    * fills the chassis and funnels down to a throat. The front carries three
    * full width intake shafts on grey end pulleys with rubber bands between.
    * The turret is a toothed ring driven by a pinion, carrying the dual
-   * flywheel under-shooter, its motor and grooved pulley hanging out one side.
+   * belt driven under-shooter, with its inertia stack and motor behind it.
    */
   private buildRobot(bot: BotSpec): THREE.Group {
     const g = new THREE.Group();
@@ -1258,124 +1258,208 @@ export class Renderer3D {
     chute.position.set(0.7, 1.2, 0);
     turret.add(chute);
 
-    // ---- The UNDERSHOOTER. One flywheel stack on a transverse shaft, with
-    // the element passing underneath it and squeezed between the wheel and a
-    // hood. A Yellow Jacket sits beside it and drives the shaft through a
-    // timing pulley, exactly as the CAD top view has it.
+    // ---- The UNDERSHOOTER, built the way the CAD has it: two shafts and a
+    // belt between them, not one shaft doing both jobs.
+    //
+    // High at the back sits the MOTOR shaft, carrying a stack of machined
+    // steel discs and a toothed drive pulley. Those discs never touch a game
+    // element: they are inertia, so the wheel speed hardly dips when one goes
+    // through. Low and forward, inside the cowl, sits the FLYWHEEL shaft,
+    // belt driven off that pulley, carrying the two dimpled wheels that do
+    // the throwing. The element runs UNDER them and out of the cowl mouth.
     const SH = ROBOT.shooter;
     const fr = SH.flywheelDiameter / 2;
-    const dz = SH.axleHeight - ROBOT.turret.ringHeight;
-    const sx0 = -2.1; // the shaft sits behind the turret axis
-    const sz0 = SH.stackOffset; // and off to one side
-    const flyMat = new THREE.MeshStandardMaterial({
+    // local heights, measured from the turret ring the group sits on
+    const flyY = SH.axleHeight - ROBOT.turret.ringHeight;
+    const motY = SH.inertia.axleHeight - ROBOT.turret.ringHeight;
+    const flyX = SH.axleForward;
+    const motX = 0.4;
+
+    const steelDisc = new THREE.MeshStandardMaterial({
       color: 0xd8d3c6,
-      roughness: 0.62,
-      metalness: 0.12,
+      roughness: 0.4,
+      metalness: 0.75,
+      envMapIntensity: 0.5,
     });
-    // the three discs on one shaft
-    const discGeo = new THREE.CylinderGeometry(fr, fr, SH.flywheelWidth, 26);
-    discGeo.rotateX(Math.PI / 2);
-    const stack = new THREE.Group();
-    stack.name = "flywheel";
-    const pitch = (SH.stackWidth - SH.flywheelWidth) / (SH.discs - 1);
-    for (let i = 0; i < SH.discs; i++) {
-      const disc = new THREE.Mesh(discGeo, flyMat);
-      disc.position.z = -SH.stackWidth / 2 + SH.flywheelWidth / 2 + i * pitch;
-      disc.castShadow = true;
-      stack.add(disc);
-      // the hex hub each disc is bolted to
+    const dimpled = new THREE.MeshStandardMaterial({
+      color: 0x3b4048,
+      roughness: 0.75,
+      metalness: 0.25,
+      map: perforatedTexture(),
+    });
+    const beltMat = new THREE.MeshStandardMaterial({
+      color: 0x16181c,
+      roughness: 0.92,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+
+    // --- the flywheel shaft: two dimpled wheels, the thing that throws
+    const wheels = new THREE.Group();
+    wheels.name = "flywheel";
+    const wheelGeo = new THREE.CylinderGeometry(fr, fr, SH.flywheelWidth, 30);
+    wheelGeo.rotateX(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const w = new THREE.Mesh(wheelGeo, dimpled);
+      w.position.z = (side * SH.flywheelSpacing) / 2;
+      w.castShadow = true;
+      wheels.add(w);
       const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.46, 0.46, SH.flywheelWidth + 0.06, 6),
-        darkMat,
+        new THREE.CylinderGeometry(0.55, 0.55, SH.flywheelWidth + 0.08, 6),
+        steelMat,
       );
       hub.rotation.x = Math.PI / 2;
-      hub.position.z = disc.position.z;
-      stack.add(hub);
+      hub.position.z = w.position.z;
+      wheels.add(hub);
     }
-    stack.position.set(sx0, dz, sz0);
-    turret.add(stack);
-    // the shaft carrying the stack, running right across and out as a stub
-    const flyShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 5.6, 12), steelMat);
+    wheels.position.set(flyX, flyY, 0);
+    turret.add(wheels);
+    const flyShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, SH.drivePulleyOffset * 2 + 1.4, 12),
+      steelMat,
+    );
     flyShaft.rotation.x = Math.PI / 2;
-    flyShaft.position.set(sx0, dz, sz0 - 1.3);
+    flyShaft.position.set(flyX, flyY, 0);
     turret.add(flyShaft);
-    // the black timing pulley partway along it
-    const pulley = new THREE.Mesh(
-      new THREE.CylinderGeometry(SH.pulleyDiameter / 2, SH.pulleyDiameter / 2, 0.38, 20),
+    // the driven pulley, out level with the drive pulley so the belt is square
+    const dp = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        SH.drivenPulleyDiameter / 2,
+        SH.drivenPulleyDiameter / 2,
+        0.36,
+        20,
+      ),
       darkMat,
     );
-    pulley.rotation.x = Math.PI / 2;
-    pulley.position.set(sx0, dz, sz0 - 1.5);
-    turret.add(pulley);
-    // the Yellow Jacket beside it, in its pale blue U bracket under a dark cover
+    dp.rotation.x = Math.PI / 2;
+    dp.position.set(flyX, flyY, SH.drivePulleyOffset);
+    turret.add(dp);
+
+    // --- the motor shaft: the Yellow Jacket, its drive pulley, the inertia
+    const IN = SH.inertia;
     const shooterMotor = new THREE.Mesh(
       new THREE.CylinderGeometry(0.67, 0.67, 2.6, 16),
       motorMat,
     );
     shooterMotor.rotation.x = Math.PI / 2;
-    shooterMotor.position.set(sx0 - 0.1, dz - 0.15, sz0 - 3.5);
+    shooterMotor.position.set(motX, motY, SH.motorOffset);
     turret.add(shooterMotor);
-    const mGear = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 1.1), darkMat);
-    mGear.position.set(sx0 - 0.1, dz - 0.15, sz0 - 2.1);
+    const mCap = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.0, 14), darkMat);
+    mCap.rotation.x = Math.PI / 2;
+    mCap.position.set(motX, motY, SH.motorOffset - 1.8);
+    turret.add(mCap);
+    const mGear = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 1.5), darkMat);
+    mGear.position.set(motX, motY, SH.motorOffset + 2.1);
     turret.add(mGear);
-    // the pale blue U bracket cradling the motor, and the dark cover over it.
-    // Neither reaches across the wheel: the flywheel has to stay open to the
-    // air, both because that is how it looks and so you can see it spin.
-    for (const sy of [-1, 1]) {
-      const bracket = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 2.4), anodized);
-      bracket.position.set(sx0 - 0.1, dz - 0.15 + sy * 0.85, sz0 - 3.3);
-      turret.add(bracket);
+    const motorShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.19, 0.19, 7.4, 12),
+      steelMat,
+    );
+    motorShaft.rotation.x = Math.PI / 2;
+    motorShaft.position.set(motX, motY, SH.motorOffset + 2.6);
+    turret.add(motorShaft);
+    const drivePulley = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        SH.drivePulleyDiameter / 2,
+        SH.drivePulleyDiameter / 2,
+        0.36,
+        20,
+      ),
+      darkMat,
+    );
+    drivePulley.rotation.x = Math.PI / 2;
+    drivePulley.position.set(motX, motY, SH.drivePulleyOffset);
+    turret.add(drivePulley);
+    // the inertia: a stack of steel discs, dead weight by design
+    const inertia = new THREE.Group();
+    inertia.name = "inertia";
+    const discGeo = new THREE.CylinderGeometry(IN.diameter / 2, IN.diameter / 2, 0.2, 28);
+    discGeo.rotateX(Math.PI / 2);
+    const gap = (IN.stackWidth - 0.2) / (IN.discs - 1);
+    for (let i = 0; i < IN.discs; i++) {
+      const d = new THREE.Mesh(discGeo, steelDisc);
+      d.position.z = -IN.stackWidth / 2 + 0.1 + i * gap;
+      d.castShadow = true;
+      inertia.add(d);
     }
-    const bracketBack = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.9, 2.4), anodized);
-    bracketBack.position.set(sx0 - 1.0, dz - 0.15, sz0 - 3.3);
-    turret.add(bracketBack);
-    const cover = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 1.9), darkMat);
-    cover.position.set(sx0 - 0.1, dz + 1.0, sz0 - 3.3);
-    turret.add(cover);
+    const ihub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.42, IN.stackWidth + 0.1, 6),
+      darkMat,
+    );
+    ihub.rotation.x = Math.PI / 2;
+    inertia.add(ihub);
+    inertia.position.set(motX, motY, IN.offset);
+    turret.add(inertia);
 
-    // The hood. An UNDERSHOOTER feeds the element in UNDER the wheel, so the
-    // guide is a curved plate below the axle, set off by the nip, and a short
-    // ramp at the mouth sets the exit angle. The guide deliberately does not
-    // orbit up the front of the wheel: with a 2.3 inch nip that arc would
-    // stand a foot and a half over the TILE, far outside the 18 inch cube.
+    // --- the belt between the two pulleys: two straight runs on the tangents
+    const bdx = flyX - motX;
+    const bdy = flyY - motY;
+    const span = Math.hypot(bdx, bdy);
+    const beltAng = Math.atan2(bdy, bdx);
+    for (const edge of [-1, 1]) {
+      const run = new THREE.Mesh(new THREE.BoxGeometry(span, 0.09, 0.32), beltMat);
+      // offset each run out to the rim of the pulleys it wraps
+      const off = (edge * (SH.drivePulleyDiameter + SH.drivenPulleyDiameter)) / 4;
+      run.position.set(
+        motX + bdx / 2 - Math.sin(beltAng) * off,
+        motY + bdy / 2 + Math.cos(beltAng) * off,
+        SH.drivePulleyOffset,
+      );
+      run.rotation.z = beltAng;
+      turret.add(run);
+    }
+
+    // --- the cowl: a dark scoop wrapping UNDER the wheels, with a flared
+    // mouth. The element is squeezed between the wheels and this plate.
     const exit = ((bot.shooter.exitAngleDeg ?? 65) * Math.PI) / 180;
     const cowl = fr + SH.hoodGap;
     const hoodMat = new THREE.MeshStandardMaterial({
-      color: 0x6f7883,
-      roughness: 0.35,
-      metalness: 0.7,
-      envMapIntensity: 0.45,
+      color: 0x3f444b,
+      roughness: 0.55,
+      metalness: 0.45,
+      envMapIntensity: 0.35,
       side: THREE.DoubleSide,
     });
     // After the mesh is laid down (rotation.x = PI / 2) a vertex at theta sits
-    // at height -cos(theta) * r, so theta near 2 PI is directly under the axle.
+    // at height -cos(theta) * r, so theta near 2 PI is directly underneath.
     const hood = new THREE.Mesh(
-      new THREE.CylinderGeometry(cowl, cowl, SH.stackWidth + 1.2, 26, 1, true, 5.0, 2.4),
+      new THREE.CylinderGeometry(cowl, cowl, SH.flywheelSpacing + SH.flywheelWidth + 0.8, 26, 1, true, 5.0, 2.4),
       hoodMat,
     );
     hood.rotation.x = Math.PI / 2;
-    hood.position.set(sx0, dz, sz0);
+    hood.position.set(flyX, flyY, 0);
     hood.castShadow = true;
     turret.add(hood);
-    // the ramp off the mouth of the guide, which is what sets the exit angle
+    // the flared mouth off the end of it, which sets the exit angle
     const rampLen = 1.9;
+    const mouthX = flyX - Math.sin(5.0) * cowl;
+    const mouthY = flyY - Math.cos(5.0) * cowl;
     const ramp2 = new THREE.Mesh(
-      new THREE.BoxGeometry(rampLen, 0.16, SH.stackWidth + 1.2),
+      new THREE.BoxGeometry(rampLen, 0.16, SH.flywheelSpacing + SH.flywheelWidth + 1.4),
       hoodMat,
     );
-    // the mouth sits at the front-bottom of the guide, on the muzzle side
-    const mouthX = sx0 - Math.sin(5.0) * cowl;
-    const mouthY = dz - Math.cos(5.0) * cowl;
     ramp2.position.set(
       mouthX - (Math.cos(exit) * rampLen) / 2,
       mouthY + (Math.sin(exit) * rampLen) / 2,
-      sz0,
+      0,
     );
     ramp2.rotation.z = exit;
     turret.add(ramp2);
+    // the side cheeks of the scoop, which close the channel
+    for (const edge of [-1, 1]) {
+      // sized and dropped so they close the ball channel without standing up
+      // past the wheels, where the belt and the motor shaft live
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(cowl * 1.5, cowl * 1.25, 0.14), hoodMat);
+      cheek.position.set(
+        flyX - 0.4,
+        flyY - cowl * 0.42,
+        edge * ((SH.flywheelSpacing + SH.flywheelWidth) / 2 + 0.45),
+      );
+      turret.add(cheek);
+    }
 
     // ---- The transfer tray, which rides with the turret: a trough that takes
-    // the element off the transfer barrel and carries it to the nip.
+    // the element off the transfer barrel and carries it under the wheels.
     const TR = ROBOT.tray;
     const trayMat = new THREE.MeshStandardMaterial({
       color: ROBOT.structure.color,
@@ -1383,11 +1467,13 @@ export class Renderer3D {
       metalness: 0.4,
       side: THREE.DoubleSide,
     });
+    // the floor sits a nip below the wheels and runs back toward the transfer
+    const trayY = flyY - fr - SH.hoodGap + 0.1;
     const trayFloor = new THREE.Mesh(
       new THREE.BoxGeometry(TR.length, TR.thickness, TR.width),
       trayMat,
     );
-    trayFloor.position.set(sx0 + 1.1, dz - cowl - 0.55, sz0 - 0.3);
+    trayFloor.position.set(flyX + TR.length / 2 + 0.4, trayY, 0);
     trayFloor.rotation.z = -0.1;
     turret.add(trayFloor);
     for (const sy of [-1, 1]) {
@@ -1396,9 +1482,9 @@ export class Renderer3D {
         trayMat,
       );
       wall.position.set(
-        sx0 + 1.1,
-        dz - cowl - 0.55 + TR.wallHeight / 2,
-        sz0 - 0.3 + sy * (TR.width / 2),
+        flyX + TR.length / 2 + 0.4,
+        trayY + TR.wallHeight / 2,
+        sy * (TR.width / 2),
       );
       wall.rotation.z = -0.1;
       turret.add(wall);
@@ -1409,10 +1495,10 @@ export class Renderer3D {
       rubberMat,
     );
     feedRoll.rotation.x = Math.PI / 2;
-    feedRoll.position.set(sx0 + 1.5, dz - cowl - 0.1, sz0 - 0.3);
+    feedRoll.position.set(flyX + 1.5, trayY + 0.5, 0);
     turret.add(feedRoll);
 
-    // muzzle marker at the lip of the cowl: lights up when the turret has the CELL
+    // muzzle marker at the mouth of the cowl: lit when the turret has the CELL
     const muzzle = new THREE.Mesh(
       new THREE.TorusGeometry(0.4, 0.1, 8, 18),
       new THREE.MeshStandardMaterial({
@@ -1426,15 +1512,12 @@ export class Renderer3D {
     muzzle.position.set(
       mouthX - Math.cos(exit) * rampLen,
       mouthY + Math.sin(exit) * rampLen,
-      sz0,
+      0,
     );
     muzzle.rotation.y = Math.PI / 2;
     muzzle.rotation.x = exit;
     turret.add(muzzle);
-    // the shutter that meters one element in at a time
-    const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 2.0), darkMat);
-    shutter.position.set(-0.3, dz - 0.9, 0);
-    turret.add(shutter);
+
     g.add(turret);
     this.turret = turret;
 
@@ -1505,12 +1588,15 @@ export class Renderer3D {
       const mat = barrel.material as THREE.MeshStandardMaterial;
       mat.color.set(s.turretLocked ? 0x2dd4bf : 0x97a2b8);
       mat.emissive.set(s.turretLocked ? 0x114b44 : 0x1a1d22);
-      // Spin the stack up while there is a shot on, so you can see the shooter
-      // is live. An UNDERSHOOTER throws the element over the top of the wheel,
-      // so it turns toward the muzzle.
+      // Spin up while there is a shot on, so you can see the shooter is live.
+      // The inertia stack is belted to the wheels, so it turns with them, and
+      // being the heavy part it is the one that keeps turning: it winds down
+      // far more slowly than the wheels would on their own.
       const spin = s.turretLocked && s.held.length > 0 ? 0.9 : 0.12;
-      const wheel = this.turret.getObjectByName("flywheel");
-      if (wheel) wheel.rotation.z += spin;
+      for (const name of ["flywheel", "inertia"]) {
+        const o = this.turret.getObjectByName(name);
+        if (o) o.rotation.z += spin;
+      }
     }
 
     // The proboscis slides out of the nose while we are drawing POLLEN from a

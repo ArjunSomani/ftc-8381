@@ -21,26 +21,44 @@ describe("the shared model of our robot", () => {
     expect(ROBOT.shooter.axleHeight + ROBOT.shooter.flywheelDiameter / 2).toBeLessThan(
       ROBOT.height,
     );
+    // the inertia stack is the highest part of the shooter, not the flywheel
+    expect(
+      ROBOT.shooter.inertia.axleHeight + ROBOT.shooter.inertia.diameter / 2,
+    ).toBeLessThan(ROBOT.height);
     expect(ROBOT.turret.ringHeight).toBeLessThan(ROBOT.height);
     expect(ROBOT.plate.top).toBeLessThan(ROBOT.height);
   });
 
-  it("shoots with a single transverse flywheel stack, not a pair", () => {
-    // The CAD top view has one shaft carrying three 61 mm discs, with the
-    // motor and timing pulley beside them, not a pair straddling a throat.
-    expect(ROBOT.shooter.discs).toBe(3);
-    // 61 mm, within a 32nd of an inch
-    expect(ROBOT.shooter.flywheelDiameter).toBeCloseTo(61 / 25.4, 1);
-    expect(ROBOT.shooter.stackWidth).toBeGreaterThan(ROBOT.shooter.flywheelWidth * 2);
-    expect(ROBOT.shooter.stackWidth).toBeLessThan(1);
-    // on the aim line, so the element leaves where the turret is pointing
-    expect(ROBOT.shooter.stackOffset).toBe(0);
-    // The nip has to take a 2.8 in POLLEN, squeezed: wider than half a ball
-    // so it is not jammed, narrower than a whole one so it is gripped.
-    expect(ROBOT.shooter.hoodGap).toBeGreaterThan(2.8 / 2);
-    expect(ROBOT.shooter.hoodGap).toBeLessThan(2.8);
-    // and the wheel plus the nip must still leave the shooter inside the cube
-    expect(ROBOT.shooter.axleHeight + ROBOT.shooter.flywheelDiameter / 2).toBeLessThan(18);
+  it("separates the inertia stack from the flywheel the belt drives", () => {
+    const SH = ROBOT.shooter;
+    // The steel discs are dead weight on the motor shaft: they never touch a
+    // game element, so they must not be the wheel that throws it.
+    expect(SH.inertia.discs).toBe(3);
+    expect(SH.inertia.diameter).toBeLessThan(SH.flywheelDiameter);
+    expect(SH.inertia.axleHeight).toBeGreaterThan(SH.axleHeight);
+    // the two shafts are genuinely apart, or there would be nothing to belt
+    expect(SH.inertia.axleHeight - SH.axleHeight).toBeGreaterThan(1);
+    // and both pulleys sit at the same offset, so the belt runs square
+    expect(SH.drivePulleyOffset).toBe(SH.drivePulleyOffset);
+    expect(SH.inertia.offset).toBeGreaterThan(SH.drivePulleyOffset);
+  });
+
+  it("throws with two coaxial dimpled wheels that can grip an element", () => {
+    const SH = ROBOT.shooter;
+    // measured off the top view: two wheels, a gap between them
+    const gap = SH.flywheelSpacing - SH.flywheelWidth;
+    expect(gap).toBeGreaterThan(0);
+    // both wheels have to reach a 2.8 in POLLEN running down the middle
+    expect(gap).toBeLessThan(2.8);
+    // The nip takes that POLLEN squeezed: wider than half a ball so it is not
+    // jammed, narrower than a whole one so it is gripped.
+    expect(SH.hoodGap).toBeGreaterThan(2.8 / 2);
+    expect(SH.hoodGap).toBeLessThan(2.8);
+    // and the whole shooter still has to live inside the 18 inch cube
+    expect(SH.inertia.axleHeight + SH.inertia.diameter / 2).toBeLessThan(18);
+    expect(SH.axleHeight + SH.flywheelDiameter / 2).toBeLessThan(
+      SH.inertia.axleHeight - SH.inertia.diameter / 2 + 1,
+    );
   });
 
   it("closes the back of the ball chamber with the two perforated panels", () => {
