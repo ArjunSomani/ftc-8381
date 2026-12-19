@@ -61,6 +61,39 @@ describe("the shared model of our robot", () => {
     );
   });
 
+  it("hangs the cowl over the back of the robot, roof highest at the mouth", () => {
+    const CW = ROBOT.shooter.cowl;
+    // the mouth is forward of the turret axis and the tail runs back from it
+    expect(CW.mouth).toBeGreaterThan(0);
+    expect(CW.tail).toBeLessThan(0);
+    // it is compact: short enough either side of the axis that it can swing
+    // right round without sweeping through the hopper behind it
+    expect(CW.mouth + Math.abs(CW.tail)).toBeLessThan(ROBOT.turret.centreFromBack);
+    // and its roof pokes just above the red side plates, as the CAD shows
+    expect(CW.roofAtMouth).toBeGreaterThan(ROBOT.plate.top);
+    expect(CW.roofAtMouth - ROBOT.plate.top).toBeLessThan(0.6);
+    // the roof slopes down toward that tail
+    expect(CW.roofAtMouth).toBeGreaterThan(CW.roofAtTail);
+    // and it all stays under the camera
+    expect(CW.roofAtMouth).toBeLessThan(ROBOT.height);
+    expect(CW.halfWidth * 2).toBeLessThan(ROBOT.width);
+  });
+
+  it("leaves a nip between the wheels and the cowl floor an element fits", () => {
+    const SH = ROBOT.shooter;
+    const wheelTop = SH.axleHeight + SH.flywheelDiameter / 2;
+    const wheelBottom = SH.axleHeight - SH.flywheelDiameter / 2;
+    // the wheels clear the roof they sit under
+    expect(wheelTop).toBeLessThanOrEqual(SH.cowl.roofAtMouth);
+    // a 2.8 in POLLEN on the floor is squeezed, not swallowed or missed
+    const squeeze = SH.cowl.floor + 2.8 - wheelBottom;
+    expect(squeeze).toBeGreaterThan(0.2);
+    expect(squeeze).toBeLessThan(1.2);
+    // and the wheels sit up at the mouth end, where the roof is high
+    expect(SH.axleForward).toBeGreaterThan(0);
+    expect(SH.axleForward).toBeLessThan(SH.cowl.mouth);
+  });
+
   it("closes the back of the ball chamber with the two perforated panels", () => {
     const BP = ROBOT.backPanel;
     expect(BP.top).toBeGreaterThan(BP.bottom);

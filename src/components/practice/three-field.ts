@@ -1272,7 +1272,8 @@ export class Renderer3D {
     // local heights, measured from the turret ring the group sits on
     const flyY = SH.axleHeight - ROBOT.turret.ringHeight;
     const motY = SH.inertia.axleHeight - ROBOT.turret.ringHeight;
-    const flyX = SH.axleForward;
+    // the muzzle is at turret-local -x, so a forward measurement lands at -value
+    const flyX = -SH.axleForward;
     const motX = 0.4;
 
     const steelDisc = new THREE.MeshStandardMaterial({
@@ -1409,10 +1410,23 @@ export class Renderer3D {
       turret.add(run);
     }
 
-    // --- the cowl: a dark scoop wrapping UNDER the wheels, with a flared
-    // mouth. The element is squeezed between the wheels and this plate.
+    // --- the cowl, traced off the side elevation rather than guessed at. It
+    // is not a drum wrapped round the wheels: it is a long wedge hanging over
+    // the back of the robot, its roof highest at the mouth and sloping away to
+    // the back edge, with a floor the element runs along underneath. The
+    // element is squeezed between the wheels and that floor and thrown out of
+    // the open mouth, which is what makes it an undershooter.
     const exit = ((bot.shooter.exitAngleDeg ?? 65) * Math.PI) / 180;
-    const cowl = fr + SH.hoodGap;
+    const CW = SH.cowl;
+    // local coordinates in the turret group: the muzzle is at -x, so a
+    // measurement taken toward the muzzle lands at minus that value.
+    const mouthX = -CW.mouth;
+    const tailX = -CW.tail;
+    const roofMouthY = CW.roofAtMouth - ROBOT.turret.ringHeight;
+    const roofTailY = CW.roofAtTail - ROBOT.turret.ringHeight;
+    const floorY = CW.floor - ROBOT.turret.ringHeight;
+    // the roof is flat over the wheels and only starts dropping behind them
+    const kneeX = flyX + 0.8;
     const hoodMat = new THREE.MeshStandardMaterial({
       color: 0x3f444b,
       roughness: 0.55,
@@ -1420,43 +1434,96 @@ export class Renderer3D {
       envMapIntensity: 0.35,
       side: THREE.DoubleSide,
     });
-    // After the mesh is laid down (rotation.x = PI / 2) a vertex at theta sits
-    // at height -cos(theta) * r, so theta near 2 PI is directly underneath.
-    const hood = new THREE.Mesh(
-      new THREE.CylinderGeometry(cowl, cowl, SH.flywheelSpacing + SH.flywheelWidth + 0.8, 26, 1, true, 5.0, 2.4),
-      hoodMat,
-    );
-    hood.rotation.x = Math.PI / 2;
-    hood.position.set(flyX, flyY, 0);
-    hood.castShadow = true;
-    turret.add(hood);
-    // the flared mouth off the end of it, which sets the exit angle
-    const rampLen = 1.9;
-    const mouthX = flyX - Math.sin(5.0) * cowl;
-    const mouthY = flyY - Math.cos(5.0) * cowl;
-    const ramp2 = new THREE.Mesh(
-      new THREE.BoxGeometry(rampLen, 0.16, SH.flywheelSpacing + SH.flywheelWidth + 1.4),
-      hoodMat,
-    );
-    ramp2.position.set(
-      mouthX - (Math.cos(exit) * rampLen) / 2,
-      mouthY + (Math.sin(exit) * rampLen) / 2,
-      0,
-    );
-    ramp2.rotation.z = exit;
-    turret.add(ramp2);
-    // the side cheeks of the scoop, which close the channel
+
+    // the two side cheeks, extruded from the measured silhouette
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(mouthX, roofMouthY);
+    cheekShape.lineTo(kneeX, roofMouthY);
+    cheekShape.lineTo(tailX, roofTailY);
+    cheekShape.lineTo(tailX, floorY);
+    cheekShape.lineTo(mouthX, floorY);
+    cheekShape.closePath();
+    const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
+      depth: 0.14,
+      bevelEnabled: false,
+    });
     for (const edge of [-1, 1]) {
-      // sized and dropped so they close the ball channel without standing up
-      // past the wheels, where the belt and the motor shaft live
-      const cheek = new THREE.Mesh(new THREE.BoxGeometry(cowl * 1.5, cowl * 1.25, 0.14), hoodMat);
-      cheek.position.set(
-        flyX - 0.4,
-        flyY - cowl * 0.42,
-        edge * ((SH.flywheelSpacing + SH.flywheelWidth) / 2 + 0.45),
-      );
+      const cheek = new THREE.Mesh(cheekGeo, hoodMat);
+      cheek.position.z = edge * CW.halfWidth - (edge > 0 ? 0 : 0.14);
+      cheek.castShadow = true;
       turret.add(cheek);
     }
+
+    const cowlSpan = CW.halfWidth * 2;
+    // the roof stops a little short of the mouth, so you can see the wheels
+    // through the opening they throw out of
+    const roofLip = mouthX + 0.55;
+    const roofFlat = new THREE.Mesh(
+      new THREE.BoxGeometry(kneeX - roofLip, 0.14, cowlSpan),
+      hoodMat,
+    );
+    roofFlat.position.set((roofLip + kneeX) / 2, roofMouthY - 0.07, 0);
+    roofFlat.castShadow = true;
+    turret.add(roofFlat);
+    // and the long sloping stretch behind them
+    const slopeLen = Math.hypot(tailX - kneeX, roofTailY - roofMouthY);
+    const roofSlope = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.16, cowlSpan), hoodMat);
+    roofSlope.position.set((kneeX + tailX) / 2, (roofMouthY + roofTailY) / 2 - 0.08, 0);
+    roofSlope.rotation.z = Math.atan2(roofTailY - roofMouthY, tailX - kneeX);
+    roofSlope.castShadow = true;
+    turret.add(roofSlope);
+    // the flange turned down off the front edge of the roof
+    const flange = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, cowlSpan), hoodMat);
+    flange.position.set(roofLip, roofMouthY - 0.45, 0);
+    turret.add(flange);
+    // the pedestal that carries the motor shaft above the roof, rather than
+    // leaving the motor and its inertia hanging in the air
+    const pedW = Math.abs(SH.motorOffset) + 1.2;
+    const roofAtMot = roofMouthY + ((motX - kneeX) / (tailX - kneeX)) * (roofTailY - roofMouthY);
+    const ped = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, motY - roofAtMot, pedW),
+      greyMat,
+    );
+    ped.position.set(motX, (motY + roofAtMot) / 2, SH.motorOffset / 2);
+    ped.castShadow = true;
+    turret.add(ped);
+    // and the two bearing bosses the flywheel shaft turns in
+    for (const edge of [-1, 1]) {
+      const boss = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.5, 0.5, 0.3, 16),
+        steelMat,
+      );
+      boss.rotation.x = Math.PI / 2;
+      boss.position.set(flyX, flyY, edge * (CW.halfWidth + 0.15));
+      turret.add(boss);
+    }
+
+    // the floor the element runs along, a nip under the wheels
+    const cowlFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(tailX - mouthX, 0.16, cowlSpan),
+      hoodMat,
+    );
+    cowlFloor.position.set((mouthX + tailX) / 2, floorY + 0.08, 0);
+    turret.add(cowlFloor);
+    // and the plate closing the back of it
+    const cowlBack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, roofTailY - floorY, cowlSpan),
+      hoodMat,
+    );
+    cowlBack.position.set(tailX - 0.08, (roofTailY + floorY) / 2, 0);
+    turret.add(cowlBack);
+
+    // the flared lip off the mouth, which sets the exit angle
+    const rampLen = 1.9;
+    // the element leaves up and toward -x
+    const ux = -Math.cos(exit);
+    const uy = Math.sin(exit);
+    const cowlLip = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.16, cowlSpan + 0.5), hoodMat);
+    cowlLip.position.set(mouthX + (ux * rampLen) / 2, floorY + (uy * rampLen) / 2, 0);
+    // the box runs along its own +x, so tilting by -exit lifts its -x end
+    cowlLip.rotation.z = -exit;
+    cowlLip.castShadow = true;
+    turret.add(cowlLip);
 
     // ---- The transfer tray, which rides with the turret: a trough that takes
     // the element off the transfer barrel and carries it under the wheels.
@@ -1509,11 +1576,7 @@ export class Renderer3D {
       }),
     );
     muzzle.name = "barrel";
-    muzzle.position.set(
-      mouthX - Math.cos(exit) * rampLen,
-      mouthY + Math.sin(exit) * rampLen,
-      0,
-    );
+    muzzle.position.set(mouthX + ux * rampLen, floorY + uy * rampLen, 0);
     muzzle.rotation.y = Math.PI / 2;
     muzzle.rotation.x = exit;
     turret.add(muzzle);

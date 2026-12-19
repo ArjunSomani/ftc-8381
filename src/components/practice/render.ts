@@ -574,8 +574,17 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
     const SH = ROBOT.shooter;
     const IN = SH.inertia;
     const fr = SH.flywheelDiameter / 2;
-    const fx = SH.axleForward;
+    // the muzzle points along turret-local -x, so forward measurements negate
+    const fx = -SH.axleForward;
     const mx = 0.4;
+    const CW = SH.cowl;
+    // the cowl footprint: a long wedge over the back of the robot, open at the
+    // mouth, drawn first so the running gear sits on top of it
+    ctx.fillStyle = "#33373d";
+    ctx.fillRect(-CW.mouth, -CW.halfWidth, CW.mouth - CW.tail, CW.halfWidth * 2);
+    ctx.strokeStyle = "#5a6068";
+    ctx.lineWidth = 0.18;
+    ctx.strokeRect(-CW.mouth, -CW.halfWidth, CW.mouth - CW.tail, CW.halfWidth * 2);
     // the tray, which rides round with the turret
     ctx.fillStyle = "#8fb4ce";
     roundRect(ctx, fx + 0.4, -ROBOT.tray.width / 2, ROBOT.tray.length, ROBOT.tray.width, 0.3);
@@ -606,11 +615,9 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
       const cy = (side * SH.flywheelSpacing) / 2;
       ctx.fillRect(fx - fr, cy - SH.flywheelWidth / 2, fr * 2, SH.flywheelWidth);
     }
-    // the cowl wrapping under them
-    ctx.strokeStyle = "#3f444b";
-    ctx.lineWidth = 0.22;
-    const cw = SH.flywheelSpacing + SH.flywheelWidth + 0.8;
-    ctx.strokeRect(fx - fr - SH.hoodGap * 0.4, -cw / 2, fr * 2 + SH.hoodGap * 0.8, cw);
+    // the flared lip at the mouth
+    ctx.fillStyle = "#5a6068";
+    ctx.fillRect(-CW.mouth - 0.8, -CW.halfWidth - 0.25, 0.8, CW.halfWidth * 2 + 0.5);
     // muzzle line out the back of the turret, lit when the CELL is locked
     ctx.strokeStyle = lockColor;
     ctx.lineWidth = 1.4;

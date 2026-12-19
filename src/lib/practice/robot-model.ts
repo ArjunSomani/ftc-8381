@@ -169,17 +169,37 @@ export const ROBOT = {
     /** There are two of them, coaxial, this far apart. */
     flywheelSpacing: 2.08,
     drivenPulleyDiameter: 1.45,
-    /** Height of the flywheel shaft above the TILE, down inside the cowl. */
-    axleHeight: 12.6,
-    /** Forward of the turret axis, toward the muzzle. */
-    axleForward: -1.6,
+    /** Height of the flywheel shaft above the TILE, just under the cowl roof. */
+    axleHeight: 12.8,
+    /** Toward the muzzle from the turret axis, up under the high roof. */
+    axleForward: 0.9,
 
     /**
      * The nip: how far the guide sits off the wheels where the element goes
      * through. A 2.8 in POLLEN is squeezed through it.
      */
     hoodGap: 2.3,
-    hoodLength: 4.2,
+
+    /**
+     * The cowl, traced off the CAD rather than inferred. It is a compact
+     * housing round the wheels, not a long wedge: the side elevation shows its
+     * roof poking above the red plate (14.17) only over a short band 1.2 to
+     * 2.3 in forward of the turret axis, and the top view puts the same dense
+     * grey band at 1.2 to 2.0 in forward of it. Compact is also the only way
+     * it can be: an 8 in housing on an axis 5.8 in from the back edge would
+     * sweep through the hopper every time the turret came round.
+     *
+     * Measured from the turret axis, positive toward the muzzle.
+     */
+    cowl: {
+      mouth: 2.3,
+      tail: -2.6,
+      roofAtMouth: 14.4,
+      roofAtTail: 13.2,
+      /** The floor the element runs along, a nip under the wheels. */
+      floor: 8.96,
+      halfWidth: 1.75,
+    },
   },
 
   /**
@@ -189,7 +209,7 @@ export const ROBOT = {
    */
   tray: {
     width: 4.0,
-    length: 4.6,
+    length: 3.4,
     wallHeight: 1.5,
     thickness: 0.14,
   },
