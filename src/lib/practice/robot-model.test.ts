@@ -38,6 +38,23 @@ describe("the shared model of our robot", () => {
     expect(ROBOT.wheel.base + ROBOT.wheel.diameter).toBeLessThanOrEqual(ROBOT.length);
   });
 
+  it("runs the proboscis out along the TILE, not across the nose", () => {
+    const P = ROBOT.proboscis;
+    // The side elevation has the slide leaving through the notch in the
+    // bottom of the front plate, a couple of inches off the floor, well under
+    // the lowest intake shaft.
+    expect(P.z).toBeLessThan(ROBOT.intake.firstHeight);
+    expect(P.z).toBeGreaterThan(0.5);
+    expect(P.z).toBeLessThan(2.5);
+    // and the scoop under it still clears the floor
+    expect(P.z - P.height / 2 - P.scoopDepth).toBeGreaterThan(0.3);
+    // fully out it reaches about three inches past the intake face
+    expect(proboscisOut(1)).toBeGreaterThan(2.5);
+    expect(proboscisOut(1)).toBeLessThan(4);
+    // stowed it does not stick out at all, so the robot still measures 17.47
+    expect(proboscisOut(0)).toBe(0);
+  });
+
   it("stows and extends the proboscis between known limits", () => {
     expect(proboscisOut(0)).toBeCloseTo(ROBOT.proboscis.stowed, 6);
     expect(proboscisOut(1)).toBeCloseTo(ROBOT.proboscis.stowed + ROBOT.proboscis.reach, 6);

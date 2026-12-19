@@ -137,14 +137,25 @@ export const ROBOT = {
 
   /** The lead-screw slide that reaches into a FLOWER for its POLLEN. */
   proboscis: {
-    /** Stowed length ahead of the intake face: tucked in behind the tiers. */
-    stowed: 0.15,
+    /**
+     * Measured off the side elevation with the slide fully out: a thin dark
+     * rail that leaves the chassis through the notch in the bottom of the
+     * front plate, just above the TILE, carrying a shallow pale blue scoop at
+     * its tip. It runs along the floor, not across the nose at intake height.
+     */
+    stowed: 0,
     /** How far past the intake face it reaches, fully out. */
-    reach: 7.5,
+    reach: 3.0,
+    /** Across the robot. */
     width: 1.5,
-    height: 0.75,
-    /** Axle height of the slide, just under the top intake tier. */
-    z: 9.4,
+    /** Thickness of the rail itself. */
+    height: 0.32,
+    /** How deep the scoop at the tip hangs below the rail. */
+    scoopDepth: 0.45,
+    /** Length of the scoop at the tip. */
+    scoopLength: 1.65,
+    /** Rail height above the TILE: it rides just clear of the floor. */
+    z: 1.7,
     color: 0x9dc3dd,
   },
 

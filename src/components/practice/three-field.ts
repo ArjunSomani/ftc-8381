@@ -1159,25 +1159,52 @@ export class Renderer3D {
     // ---- The proboscis: the lead-screw slide that reaches into a FLOWER.
     const prob = new THREE.Group();
     prob.name = "proboscis";
+    const P = ROBOT.proboscis;
+    // The rail: a thin dark bar running out along the TILE, long enough that
+    // it is still carried by the chassis when the slide is fully out.
     const probArm = new THREE.Mesh(
-      new THREE.BoxGeometry(4.4, ROBOT.proboscis.height, ROBOT.proboscis.width),
-      anodized,
+      new THREE.BoxGeometry(P.reach + 3.2, P.height, P.width * 0.55),
+      new THREE.MeshStandardMaterial({ color: 0x1d2025, roughness: 0.6, metalness: 0.35 }),
     );
     probArm.name = "probArm";
-    probArm.position.set(halfL - 2.2, ROBOT.proboscis.z, 0);
+    probArm.position.set(halfL - (P.reach + 3.2) / 2 + P.reach, P.z, 0);
     prob.add(probArm);
+    // The pale blue scoop on the end: a shallow trough, open upward, with the
+    // lip turned up at the very tip.
+    const scoopMat = new THREE.MeshStandardMaterial({
+      color: P.color,
+      roughness: 0.5,
+      metalness: 0.4,
+      side: THREE.DoubleSide,
+    });
     const probScoop = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.45, 0.8, 14, 1, true),
-      greyMat,
+      new THREE.CylinderGeometry(
+        P.scoopDepth,
+        P.scoopDepth,
+        P.scoopLength,
+        16,
+        1,
+        true,
+        Math.PI,
+        Math.PI,
+      ),
+      scoopMat,
     );
     probScoop.name = "probScoop";
     probScoop.rotation.z = Math.PI / 2;
-    probScoop.position.set(halfL + 0.4, ROBOT.proboscis.z, 0);
+    probScoop.scale.set(1, 1, (P.width / 2) / P.scoopDepth);
+    probScoop.position.set(
+      halfL + P.reach - P.scoopLength / 2,
+      P.z - P.height / 2 - P.scoopDepth * 0.2,
+      0,
+    );
     prob.add(probScoop);
-    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 5.0, 8), steelMat);
-    screw.rotation.z = Math.PI / 2;
-    screw.position.set(halfL - 2.8, ROBOT.proboscis.z - 0.8, 0);
-    prob.add(screw);
+    const probLip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, P.scoopDepth * 1.1, P.width),
+      scoopMat,
+    );
+    probLip.position.set(halfL + P.reach - 0.09, P.z - P.height / 2, 0);
+    prob.add(probLip);
     g.add(prob);
 
     return g;
@@ -1209,12 +1236,10 @@ export class Renderer3D {
     // FLOWER and runs back in the moment we pull away.
     const prob = this.robot.getObjectByName("proboscis");
     if (prob) {
-      const halfL = (this.bot.footprint?.h ?? ROBOT.length) / 2;
       const out = proboscisOut(s.proboscis);
-      const arm = prob.getObjectByName("probArm");
-      const scoop = prob.getObjectByName("probScoop");
-      if (arm) arm.position.set(halfL - 2.2 + out, ROBOT.proboscis.z, 0);
-      if (scoop) scoop.position.set(halfL + out + 0.4, ROBOT.proboscis.z, 0);
+      // The whole slide rides out as one piece; it is built at full
+      // extension, so back it off by what is still stowed.
+      prob.position.x = out - ROBOT.proboscis.reach;
     }
 
     // hives: tilt so the up cell rises; animate on tip

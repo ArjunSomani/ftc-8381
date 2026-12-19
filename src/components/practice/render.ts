@@ -451,14 +451,20 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
   roundRect(ctx, -hw + ROBOT.hub.fromBack - ROBOT.hub.w / 2, hh - pt - 1.1, ROBOT.hub.w, 1.0, 0.3);
   ctx.fill();
 
-  // proboscis, sliding out of the nose while it works a FLOWER
+  // proboscis: a narrow rail out of the bottom of the nose, carrying the pale
+  // blue scoop at its tip. It runs along the TILE, so from above it is a thin
+  // line with a tray on the end.
   const out = proboscisOut(s.proboscis);
   if (out > 0.05) {
-    ctx.fillStyle = "#b8bec8";
-    ctx.fillRect(hw - 2.0, -0.25, out + 2.0, 0.5);
+    const P = ROBOT.proboscis;
+    ctx.fillStyle = "#1d2025";
+    ctx.fillRect(hw - 0.4, (-P.width * 0.55) / 2, out + 0.4, P.width * 0.55);
     ctx.fillStyle = "#9dc3dd";
-    roundRect(ctx, hw + out - 1.4, -ROBOT.proboscis.width / 2, 1.8, ROBOT.proboscis.width, 0.5);
+    roundRect(ctx, hw + out - P.scoopLength, -P.width / 2, P.scoopLength, P.width, 0.3);
     ctx.fill();
+    ctx.strokeStyle = "#6b93ad";
+    ctx.lineWidth = 0.18;
+    ctx.stroke();
   }
 
   // outline last, so the plates read as the edge of the robot
