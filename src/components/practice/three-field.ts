@@ -36,6 +36,50 @@ import { ROBOT, proboscisOut } from "@/lib/practice/robot-model";
 import { drawFieldStatic } from "./render";
 
 /**
+ * The dimples on the grip wheels. They are blind pockets, not holes, so this
+ * is a separate pattern from the perforated sheet: a staggered grid of soft
+ * dark pits that catch the light round their rim.
+ */
+let dimpleTex: THREE.Texture | null = null;
+function dimpleTexture(): THREE.Texture {
+  if (dimpleTex) return dimpleTex;
+  const px = 128;
+  const c = document.createElement("canvas");
+  c.width = px;
+  c.height = px;
+  const x = c.getContext("2d");
+  if (!x) {
+    dimpleTex = new THREE.Texture();
+    return dimpleTex;
+  }
+  x.fillStyle = "#5d646d";
+  x.fillRect(0, 0, px, px);
+  const step = px / 4;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 4; j++) {
+      // stagger every other row, the way the real pattern runs
+      const cx = (i + (j % 2 ? 0.5 : 0)) * step + step / 2;
+      const cy = (j + 0.5) * step;
+      const r = step * 0.3;
+      const grad = x.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
+      grad.addColorStop(0, "#2b3036");
+      grad.addColorStop(0.75, "#3c424a");
+      grad.addColorStop(1, "#6b727b");
+      x.fillStyle = grad;
+      x.beginPath();
+      x.arc(cx, cy, r, 0, Math.PI * 2);
+      x.fill();
+    }
+  }
+  dimpleTex = new THREE.CanvasTexture(c);
+  dimpleTex.wrapS = THREE.RepeatWrapping;
+  dimpleTex.wrapT = THREE.RepeatWrapping;
+  dimpleTex.repeat.set(6, 1);
+  dimpleTex.anisotropy = 4;
+  return dimpleTex;
+}
+
+/**
  * The hole pattern on goBILDA perforated sheet, drawn once into a canvas and
  * reused. Real geometry for a few hundred holes would cost far more than it
  * reads at driver distance.
@@ -81,6 +125,14 @@ export class Renderer3D {
   private camera: THREE.PerspectiveCamera;
   private robot: THREE.Group;
   private turret: THREE.Group;
+  /**
+   * How fast the motor shaft is turning, in radians a frame. It is eased
+   * rather than set, because the steel stack on that shaft is there precisely
+   * to resist a change of speed: it winds up briskly under the motor and then
+   * coasts down over seconds. That is also why our own shot counter
+   * under-reports, since a passing element barely dents the speed.
+   */
+  private shaftSpin = 0;
   private hiveGroups: THREE.Group[] = [];
   /** Per-hive content spheres sitting in each cell (neg/pos along z). */
   private hiveContent: { neg: THREE.Mesh[]; pos: THREE.Mesh[] }[] = [];
@@ -1250,13 +1302,10 @@ export class Renderer3D {
     const deck = new THREE.Mesh(new THREE.CylinderGeometry(ringR - 0.2, ringR - 0.2, 0.5, 24), greyMat);
     deck.castShadow = true;
     turret.add(deck);
-    // the dark feeder chute standing on the deck, which the hopper drops into
-    const chute = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 0.75, 1.9, 10, 1, true),
-      darkMat,
-    );
-    chute.position.set(0.7, 1.2, 0);
-    turret.add(chute);
+    // There is no chute standing on this deck. An element never comes up
+    // through the middle of the turret: it runs along the tray, under the
+    // wheels and out of the cowl mouth, all of it well below this deck. The
+    // cone that used to stand here poked straight through the cowl roof.
 
     // ---- The UNDERSHOOTER, built the way the CAD has it: two shafts and a
     // belt between them, not one shaft doing both jobs.
@@ -1283,10 +1332,13 @@ export class Renderer3D {
       envMapIntensity: 0.5,
     });
     const dimpled = new THREE.MeshStandardMaterial({
-      color: 0x3b4048,
-      roughness: 0.75,
-      metalness: 0.25,
-      map: perforatedTexture(),
+      // white, so the dimple pattern carries the shade rather than being
+      // multiplied down into a flat dark disc
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.2,
+      envMapIntensity: 0.25,
+      map: dimpleTexture(),
     });
     const beltMat = new THREE.MeshStandardMaterial({
       color: 0x16181c,
@@ -1652,13 +1704,20 @@ export class Renderer3D {
       mat.color.set(s.turretLocked ? 0x2dd4bf : 0x97a2b8);
       mat.emissive.set(s.turretLocked ? 0x114b44 : 0x1a1d22);
       // Spin up while there is a shot on, so you can see the shooter is live.
-      // The inertia stack is belted to the wheels, so it turns with them, and
-      // being the heavy part it is the one that keeps turning: it winds down
-      // far more slowly than the wheels would on their own.
-      const spin = s.turretLocked && s.held.length > 0 ? 0.9 : 0.12;
+      const want = s.turretLocked && s.held.length > 0 ? 0.92 : 0;
+      // brisk under power, slow to coast down: the stack carries the energy
+      const ease = want > this.shaftSpin ? 0.035 : 0.004;
+      this.shaftSpin += (want - this.shaftSpin) * ease;
+      // The inertia rides on the motor shaft. The wheels hang off the belt, so
+      // they turn at the pulley ratio, the same way round but slower.
+      const ratio = ROBOT.shooter.drivePulleyDiameter / ROBOT.shooter.drivenPulleyDiameter;
+      const rate: Record<string, number> = {
+        inertia: this.shaftSpin,
+        flywheel: this.shaftSpin * ratio,
+      };
       for (const name of ["flywheel", "inertia"]) {
         const o = this.turret.getObjectByName(name);
-        if (o) o.rotation.z += spin;
+        if (o) o.rotation.z += rate[name];
       }
     }
 

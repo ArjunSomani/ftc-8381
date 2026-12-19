@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ROBOT, proboscisOut, proboscisTarget } from "./robot-model";
 import { buildTeamBot } from "./profile";
+import { MUZZLE_HEIGHT } from "./field";
 
 describe("the shared model of our robot", () => {
   it("carries the dimensions we measured on the machine", () => {
@@ -115,6 +116,27 @@ describe("the shared model of our robot", () => {
       ROBOT.intake.firstHeight + (ROBOT.intake.tiers - 1) * ROBOT.intake.pitch,
     );
     expect(IW.width).toBeLessThan(ROBOT.width);
+  });
+
+  it("puts the cowl mouth where the engine fires from", () => {
+    const SH = ROBOT.shooter;
+    // the element leaves off the lip, which rises off the cowl floor at the
+    // exit angle. The engine's ballistics use a fixed muzzle height, and the
+    // two have to agree or the shot you watch is not the shot that scores.
+    const exit = (65 * Math.PI) / 180;
+    const lipTop = SH.cowl.floor + Math.sin(exit) * 1.9;
+    expect(Math.abs(lipTop - MUZZLE_HEIGHT)).toBeLessThan(1);
+  });
+
+  it("gears the wheels down off the motor shaft, the heavy one", () => {
+    const SH = ROBOT.shooter;
+    // a plain belt turns both pulleys the same way, at the diameter ratio
+    const ratio = SH.drivePulleyDiameter / SH.drivenPulleyDiameter;
+    expect(ratio).toBeGreaterThan(0.5);
+    expect(ratio).toBeLessThan(1);
+    // the inertia rides on the faster shaft, which is where it stores most,
+    // since the energy it holds goes with the square of the speed
+    expect(SH.inertia.offset).toBeGreaterThan(SH.drivePulleyOffset);
   });
 
   it("carries the feed tray on the turret so it follows the aim", () => {
