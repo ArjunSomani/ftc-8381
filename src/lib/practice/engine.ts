@@ -884,10 +884,11 @@ function landInCell(s: GameState, kind: PieceKind, arm = 1): void {
     if (live) {
       live.text = `CELL ${pct}% to TIP`;
       live.x = c.x;
-      live.y = c.y;
+      // above the A-FRAME, so the running total does not sit over the CELLS
+      live.y = c.y - 11;
       live.ttl = 1.1;
     } else {
-      addFlash(s, c.x, c.y, `CELL ${pct}% to TIP`, "#97a2b8");
+      addFlash(s, c.x, c.y - 11, `CELL ${pct}% to TIP`, "#97a2b8");
     }
   }
   // Count of elements in the own up CELL. Assessed for points at the buzzer.

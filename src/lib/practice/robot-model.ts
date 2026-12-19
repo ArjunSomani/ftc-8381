@@ -65,26 +65,48 @@ export const ROBOT = {
     diameter: 4.094,
     width: 1.75,
     /** Centre to centre across the robot, off the bottom view. */
-    track: 13.1,
-    /** Centre to centre along the robot, off the side views. */
-    base: 10.0,
+    track: 13.36,
+    /** Centre to centre along the robot, off the bottom view. */
+    base: 9.46,
   },
 
-  /** Three tiers of rubber bands across the front, lowest one at the floor. */
+  /**
+   * Three tiers across the front. The isometric shows each tier as a long
+   * shaft spanning nearly the whole width with a grey pulley on each end and
+   * the rubber bands strung between them, not a fat roller.
+   */
   intake: {
     tiers: 3,
-    rollerDiameter: 2.3,
-    /** Height of the bottom roller's axle. */
-    firstHeight: 1.5,
-    /** Vertical spacing between tiers. */
-    pitch: 3.3,
-    /** How much of the width the rollers span. */
-    span: 12.1,
+    /** The end pulleys the bands run on. */
+    pulleyDiameter: 2.2,
+    shaftDiameter: 0.4,
+    /**
+     * Off the front elevation: the three shafts run the full width at about
+     * 4.9, 9.6 and 14.0 inches, so the stack feeds the funnel rather than
+     * sweeping the floor (the proboscis is what reaches the TILE).
+     */
+    firstHeight: 4.85,
+    pitch: 4.55,
+    span: 15.0,
     color: 0x23262c,
   },
 
-  /** Clear polycarbonate hopper walls between the side plates. */
-  hopper: { height: 9.4, floor: 2.6, inset: 2.0, backInset: 3.4 },
+  /**
+   * The hopper. The front and top views show a big clear bowl filling most of
+   * the chassis between the plates, its lip just under the turret, funnelling
+   * down to a throat that feeds the shooter.
+   */
+  hopper: {
+    /**
+     * The front elevation is mostly hopper: a clear funnel the full width of
+     * the chassis, its rim just under the turret deck, tapering to the throat
+     * that feeds the shooter.
+     */
+    lip: 13.6,
+    bowlRadius: 7.1,
+    throatWidth: 3.2,
+    floor: 3.2,
+  },
 
   /**
    * The turret ring and everything it carries. `centreFromBack` is measured
@@ -92,9 +114,12 @@ export const ROBOT = {
    * chassis and fires back over it, which is why the arc is about the rear.
    */
   turret: {
-    ringDiameter: 6.0,
-    ringHeight: 14.5,
-    centreFromBack: 6.6,
+    /** The toothed ring, 400 px across on the top view. */
+    ringDiameter: 5.48,
+    /** The pinion that drives it. */
+    pinionDiameter: 1.03,
+    ringHeight: 13.1,
+    centreFromBack: 5.83,
     /** Total swing, 45 degrees either side of straight back. */
     arcDeg: 90,
   },
@@ -112,14 +137,14 @@ export const ROBOT = {
 
   /** The lead-screw slide that reaches into a FLOWER for its POLLEN. */
   proboscis: {
-    /** Stowed length ahead of the intake face. */
-    stowed: 0.6,
+    /** Stowed length ahead of the intake face: tucked in behind the tiers. */
+    stowed: 0.15,
     /** How far past the intake face it reaches, fully out. */
     reach: 7.5,
-    width: 2.2,
-    height: 0.9,
-    /** Axle height of the slide. */
-    z: 11.2,
+    width: 1.5,
+    height: 0.75,
+    /** Axle height of the slide, just under the top intake tier. */
+    z: 9.4,
     color: 0x9dc3dd,
   },
 
@@ -129,6 +154,12 @@ export const ROBOT = {
    * thing on the robot, so it is what sets the measured 17.48" height.
    */
   camera: { w: 2.0, h: 1.8, d: 1.6, fromFront: 2.4, color: 0x1b1e24 },
+
+  /**
+   * The dark goBILDA rail that caps each side plate, running the length of
+   * the chassis, and the pale blue inner plates behind the red ones.
+   */
+  rail: { h: 1.2, w: 0.9, color: 0x3a3f47 },
 
   /** REV Control Hub, on the right-hand side plate. */
   hub: { w: 4.3, h: 3.3, d: 0.9, z: 9.75, fromBack: 5.54, color: 0x4a515c },

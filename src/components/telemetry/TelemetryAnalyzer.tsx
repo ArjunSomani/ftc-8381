@@ -58,9 +58,12 @@ export default function TelemetryAnalyzer({
     initialMatchId != null && initialEventCode != null
       ? preloadedMatchById(initialEventCode, initialMatchId)
       : undefined;
-  const initialMatch = fixed ?? preselect ?? matches[0];
+  // Nothing is chosen to begin with: the analyzer opens blank and waits for a
+  // match to be picked or a CSV to be dropped in. A deep link from a match
+  // page, or the per-match embed, is what preselects one.
+  const initialMatch = fixed ?? preselect;
 
-  const [selectedId, setSelectedId] = useState(initialMatch?.id ?? matches[0]?.id);
+  const [selectedId, setSelectedId] = useState(initialMatch?.id ?? "");
   const [segment, setSegment] = useState<Segment>("teleop");
   const [data, setData] = useState<TelemetryData | null>(null);
   const [derived, setDerived] = useState<Derived | null>(null);
@@ -75,7 +78,7 @@ export default function TelemetryAnalyzer({
   const [stateBands, setStateBands] = useState(true);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
 
-  const match = matches.find((m) => m.id === selectedId) ?? matches[0];
+  const match = matches.find((m) => m.id === selectedId);
   const alliance: Alliance = match?.alliance ?? "red";
   const reqRef = useRef(0);
 
@@ -94,7 +97,13 @@ export default function TelemetryAnalyzer({
   // Load a preloaded segment whenever the selection changes (unless viewing an upload).
   useEffect(() => {
     if (uploadName) return;
-    const entry = segment === "auto" ? match?.auto : match?.teleop;
+    if (!match) {
+      setData(null);
+      setDerived(null);
+      setError("");
+      return;
+    }
+    const entry = segment === "auto" ? match.auto : match.teleop;
     if (!entry) {
       setError(`No ${segment} telemetry for this match.`);
       setData(null);
@@ -302,6 +311,7 @@ export default function TelemetryAnalyzer({
                 disabled={!!uploadName}
                 onChange={(e) => setSelectedId(e.target.value)}
               >
+                <option value="">Select match…</option>
                 {PRELOADED_EVENTS.map((ev) => (
                   <optgroup key={ev.eventCode} label={ev.eventName}>
                     {ev.matches.map((m) => (
@@ -353,8 +363,14 @@ export default function TelemetryAnalyzer({
             <>Showing uploaded file <strong>{uploadName}</strong> (this device only, not saved).</>
           ) : (
             <>
-              {match?.label} &middot; {segment} &middot; {match?.eventName} &middot;{" "}
-              {alliance} alliance{data ? ` · ${data.points.length} samples` : ""}
+              {match ? (
+                <>
+                  {match.label} &middot; {segment} &middot; {match.eventName} &middot;{" "}
+                  {alliance} alliance{data ? ` \u00b7 ${data.points.length} samples` : ""}
+                </>
+              ) : (
+                <>Pick a match, or upload a telemetry CSV from this device.</>
+              )}
             </>
           )}
           {data?.loggedAlliance && <> &middot; logged side: {data.loggedAlliance}</>}
@@ -362,6 +378,17 @@ export default function TelemetryAnalyzer({
         </div>
         {error && <p className="mt-2 text-sm text-[var(--bad)]">{error}</p>}
       </Card>
+
+      {/* Nothing picked yet. */}
+      {!match && !uploadName && !loading && (
+        <Card elevated={false}>
+          <p className="text-sm text-[var(--text-faint)]">
+            Pick a match above to load its telemetry, or upload a CSV straight off
+            the robot. Nothing loads until you choose, so the panels below stay
+            empty to begin with.
+          </p>
+        </Card>
+      )}
 
       {/* Time window controls */}
       {data && (

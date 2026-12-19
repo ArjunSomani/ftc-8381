@@ -332,7 +332,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   for (const fl of s.flashes) {
     ctx.globalAlpha = Math.max(0, Math.min(1, fl.ttl));
     ctx.fillStyle = fl.color;
-    ctx.font = "bold 6px ui-sans-serif, sans-serif";
+    ctx.font = "bold 4.6px ui-sans-serif, sans-serif";
     ctx.fillText(fl.text, fl.x, fl.y);
   }
   ctx.globalAlpha = 1;
@@ -345,15 +345,27 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
 function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, hh: number) {
   const pt = ROBOT.plate.thickness;
 
-  // light blue anodized base plate between the side rails
+  // Looking straight down on the CAD: pale blue anodized structure between
+  // the plates, a big clear hopper bowl filling the middle, the turret ring
+  // over the back of it, and the three intake shafts across the nose.
   roundRect(ctx, -hw + 0.6, -hh + pt, hw * 2 - 1.2, hh * 2 - pt * 2, 1.6);
   ctx.fillStyle = "#7fa6bf";
   ctx.fill();
 
-  // clear polycarbonate hopper walls, as a lighter inset panel
+  // The hopper, which is what you mostly see looking down on the real robot:
+  // a dark drum in the middle with the clear funnel walls around it.
   const hop = ROBOT.hopper;
+  ctx.beginPath();
+  ctx.ellipse(-0.4, 0, hop.bowlRadius, hh - 1.9, 0, 0, Math.PI * 2);
   ctx.fillStyle = "rgba(205,236,230,0.5)";
-  ctx.fillRect(-hw + hop.backInset, -hh + 1.9, hw * 2 - hop.inset - hop.backInset, hh * 2 - 3.8);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(143,150,159,0.9)";
+  ctx.lineWidth = 0.3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(-0.4, 0, hop.bowlRadius * 0.6, (hh - 1.9) * 0.6, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#474d56";
+  ctx.fill();
 
   // mecanum wheels: dark tyre with the canted roller stripes that make them
   // read as mecanum rather than plain wheels
@@ -385,30 +397,56 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
     }
   }
 
-  // red side plates, with a run of lightening pockets along each
+  // the dark goBILDA rail capping each plate, then the red plate itself
+  ctx.fillStyle = "#3a3f47";
+  for (const sy of [-1, 1]) {
+    ctx.fillRect(-hw + 0.3, sy * (hh - 0.95) - 0.45, hw * 2 - 0.6, 0.9);
+  }
   ctx.fillStyle = "#a81f24";
   for (const sy of [-1, 1]) {
     ctx.fillRect(-hw, sy * hh - (sy < 0 ? 0 : pt), hw * 2, pt);
   }
-  // front and back cross members
+  // back cross member
   ctx.fillStyle = "#8d949e";
   ctx.fillRect(-hw, -hh, 0.9, hh * 2);
 
-  // the three intake tiers across the nose, stacked in the real robot but
-  // drawn here as the bands you see looking down into the mouth
-  ctx.fillStyle = "#15171b";
-  ctx.fillRect(hw - 3.0, -ROBOT.intake.span / 2, 2.6, ROBOT.intake.span);
-  ctx.strokeStyle = "#2f333a";
-  ctx.lineWidth = 0.4;
+  // The three intake shafts across the nose, each on its grey end pulleys,
+  // with the rubber bands spaced along it.
+  const span = ROBOT.intake.span;
+  const pr = ROBOT.intake.pulleyDiameter / 2;
   for (let i = 0; i < ROBOT.intake.tiers; i++) {
-    const x = hw - 2.7 + i * 0.85;
+    const x = hw - 1.0 - i * 0.35;
+    ctx.strokeStyle = "#b8bec8";
+    ctx.lineWidth = ROBOT.intake.shaftDiameter;
     ctx.beginPath();
-    ctx.moveTo(x, -ROBOT.intake.span / 2);
-    ctx.lineTo(x, ROBOT.intake.span / 2);
+    ctx.moveTo(x, -span / 2);
+    ctx.lineTo(x, span / 2);
     ctx.stroke();
+    ctx.fillStyle = "#8f969f";
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(x, side * (span / 2 - 0.4), pr * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#101216";
+    for (let k = -1; k <= 1; k++) {
+      ctx.fillRect(x - 0.3, k * 4.2 - 0.6, 0.6, 1.2);
+    }
   }
 
-  // REV Control Hub on the right-hand plate
+  // the turret ring the shooter swings on, over the back of the hopper
+  const tc = -hw + ROBOT.turret.centreFromBack;
+  ctx.beginPath();
+  ctx.arc(tc, 0, ROBOT.turret.ringDiameter / 2, 0, Math.PI * 2);
+  ctx.strokeStyle = "#b8bec8";
+  ctx.lineWidth = 0.42;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(tc + ROBOT.turret.ringDiameter / 2 + 0.7, -1.6, ROBOT.turret.pinionDiameter / 2, 0, Math.PI * 2);
+  ctx.fillStyle = "#b8bec8";
+  ctx.fill();
+
+  // REV Control Hub, behind its window in the right-hand plate
   ctx.fillStyle = "#4a515c";
   roundRect(ctx, -hw + ROBOT.hub.fromBack - ROBOT.hub.w / 2, hh - pt - 1.1, ROBOT.hub.w, 1.0, 0.3);
   ctx.fill();

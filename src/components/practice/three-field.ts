@@ -576,6 +576,17 @@ export class Renderer3D {
    * the absolute aim angle by the caller, and the shooter hangs off the BACK of
    * that group, which is why the arc is 45 degrees either side of straight
    * back rather than around the nose.
+   */  /**
+   * Team 8381's robot, built off the eight CAD renders.
+   *
+   * What the orthographic views give us, at 0.0137 in/px: the red side plates
+   * are stepped, tall at the intake end and pocketed into an organic web of
+   * rounded triangles, capped by a dark goBILDA rail and backed by pale blue
+   * anodized inner plates. Behind them sits a big clear hopper bowl that
+   * fills the chassis and funnels down to a throat. The front carries three
+   * full width intake shafts on grey end pulleys with rubber bands between.
+   * The turret is a toothed ring driven by a pinion, carrying the dual
+   * flywheel under-shooter, its motor and grooved pulley hanging out one side.
    */
   private buildRobot(bot: BotSpec): THREE.Group {
     const g = new THREE.Group();
@@ -593,23 +604,60 @@ export class Renderer3D {
     });
     const anodized = new THREE.MeshStandardMaterial({
       color: ROBOT.structure.color,
-      roughness: 0.3,
-      metalness: 0.78,
-      envMapIntensity: 1.0,
+      roughness: 0.52,
+      metalness: 0.5,
+      envMapIntensity: 0.45,
     });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 0.5, metalness: 0.5 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xb8bec8, roughness: 0.25, metalness: 0.95, envMapIntensity: 1.1 });
-    const motorMat = new THREE.MeshStandardMaterial({ color: 0xe8b317, roughness: 0.42, metalness: 0.45 });
-    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.95, metalness: 0 });
+    // The chassis pan and the bracketry carrying it: dark, bead-blasted
+    // aluminium. It lives under the hopper and reads as shadow from outside.
+    const chassisMat = new THREE.MeshStandardMaterial({
+      color: 0x24282d,
+      roughness: 0.88,
+      metalness: 0.12,
+      envMapIntensity: 0.18,
+    });
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x23262c,
+      roughness: 0.5,
+      metalness: 0.5,
+    });
+    const railMat = new THREE.MeshStandardMaterial({
+      color: ROBOT.rail.color,
+      roughness: 0.55,
+      metalness: 0.6,
+      envMapIntensity: 0.4,
+    });
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa2ad,
+      roughness: 0.34,
+      metalness: 0.85,
+      envMapIntensity: 0.6,
+    });
+    const greyMat = new THREE.MeshStandardMaterial({
+      color: 0x7b828b,
+      roughness: 0.5,
+      metalness: 0.6,
+      envMapIntensity: 0.45,
+    });
+    const motorMat = new THREE.MeshStandardMaterial({
+      color: 0xe8b317,
+      roughness: 0.42,
+      metalness: 0.45,
+    });
+    const rubberMat = new THREE.MeshStandardMaterial({
+      color: 0x15171b,
+      roughness: 0.95,
+      metalness: 0,
+    });
     const clearMat = new THREE.MeshPhysicalMaterial({
       color: 0xdff0ec,
-      transmission: 0.9,
-      thickness: 0.4,
+      transmission: 0.92,
+      thickness: 0.35,
       ior: 1.49,
-      roughness: 0.08,
+      roughness: 0.06,
       metalness: 0,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.4,
       side: THREE.DoubleSide,
       envMapIntensity: 1.0,
     });
@@ -620,26 +668,21 @@ export class Renderer3D {
       return m;
     };
 
-    // ---- Red side plates, with the organic lightening pockets of the CAD.
-    // An extruded shape with holes is how those pockets read at driver height:
-    // the wheels and the hopper show through them exactly as they do on the
-    // real robot.
     const pt = ROBOT.plate.thickness;
     const pb = ROBOT.plate.bottom;
     const ph = ROBOT.plate.top - pb;
     const pbody = ROBOT.plate.bodyTop - pb;
     const tl = ROBOT.plate.towerLength;
+
+    // ---- The red side plates.
     const outline = new THREE.Shape();
     const r = 1.5;
-    // Bottom edge, back to front.
     outline.moveTo(-halfL + 0.9, 0);
     outline.lineTo(halfL - 0.9, 0);
     outline.quadraticCurveTo(halfL, 0, halfL, 0.9);
-    // Up the front face of the tower and over its rounded top.
     outline.lineTo(halfL, ph - r);
     outline.quadraticCurveTo(halfL, ph, halfL - r, ph);
     outline.lineTo(halfL - tl + 0.4, ph);
-    // Step down onto the main body.
     outline.quadraticCurveTo(halfL - tl, ph, halfL - tl, ph - 0.6);
     outline.lineTo(halfL - tl, pbody + 0.5);
     outline.quadraticCurveTo(halfL - tl, pbody, halfL - tl - 0.5, pbody);
@@ -647,17 +690,17 @@ export class Renderer3D {
     outline.quadraticCurveTo(-halfL, pbody, -halfL, pbody - r);
     outline.lineTo(-halfL, 0.9);
     outline.quadraticCurveTo(-halfL, 0, -halfL + 0.9, 0);
-    // The plate is pocketed into an organic web of rounded triangles between
-    // its bolt circles, which is what makes it read as our plate and not a
-    // slab, and the wheels and the hopper show through it as they really do.
-    const pocket = (cx: number, cy: number, sz: number, rot: number, squash = 1) => {
-      const corner = sz * 0.3;
+
+    // A rounded triangle, the shape the plate is pocketed into.
+    const pocket = (cx: number, cy: number, sz: number, rot: number) => {
+      const corner = sz * 0.32;
       const pts: THREE.Vector2[] = [];
       for (let i = 0; i < 3; i++) {
         const a2 = rot + (i * Math.PI * 2) / 3;
-        pts.push(new THREE.Vector2(cx + Math.cos(a2) * sz, cy + Math.sin(a2) * sz * squash));
+        pts.push(new THREE.Vector2(cx + Math.cos(a2) * sz, cy + Math.sin(a2) * sz));
       }
       const path = new THREE.Path();
+      let first: THREE.Vector2 | null = null;
       for (let i = 0; i < 3; i++) {
         const p0 = pts[i];
         const p1 = pts[(i + 1) % 3];
@@ -666,40 +709,84 @@ export class Renderer3D {
         const u = d.clone().multiplyScalar(1 / len);
         const from = p0.clone().add(u.clone().multiplyScalar(corner));
         const to = p0.clone().add(u.clone().multiplyScalar(len - corner));
-        if (i === 0) path.moveTo(from.x, from.y);
-        else path.quadraticCurveTo(p0.x, p0.y, from.x, from.y);
+        if (!first) {
+          first = from;
+          path.moveTo(from.x, from.y);
+        } else {
+          path.quadraticCurveTo(p0.x, p0.y, from.x, from.y);
+        }
         path.lineTo(to.x, to.y);
       }
-      path.quadraticCurveTo(pts[0].x, pts[0].y, pts[0].x + (pts[1].x - pts[0].x) * 0.3, pts[0].y + (pts[1].y - pts[0].y) * 0.3);
+      if (first) path.quadraticCurveTo(pts[0].x, pts[0].y, first.x, first.y);
       outline.holes.push(path);
     };
-    // Laid out by hand off the CAD: big cutouts over the wheels and the
-    // hopper, smaller ones through the webs between them, alternating point
-    // up and point down the way a triangulated web does.
+    // A rounded rectangle, for the window the Control Hub shows through.
+    const window2 = (cx: number, cy: number, w: number, h: number) => {
+      const rr = 0.25;
+      const path = new THREE.Path();
+      path.moveTo(cx - w / 2 + rr, cy - h / 2);
+      path.lineTo(cx + w / 2 - rr, cy - h / 2);
+      path.quadraticCurveTo(cx + w / 2, cy - h / 2, cx + w / 2, cy - h / 2 + rr);
+      path.lineTo(cx + w / 2, cy + h / 2 - rr);
+      path.quadraticCurveTo(cx + w / 2, cy + h / 2, cx + w / 2 - rr, cy + h / 2);
+      path.lineTo(cx - w / 2 + rr, cy + h / 2);
+      path.quadraticCurveTo(cx - w / 2, cy + h / 2, cx - w / 2, cy + h / 2 - rr);
+      path.lineTo(cx - w / 2, cy - h / 2 + rr);
+      path.quadraticCurveTo(cx - w / 2, cy - h / 2, cx - w / 2 + rr, cy - h / 2);
+      outline.holes.push(path);
+    };
+
+    // The Control Hub window, where the CAD has it: high on the plate, back
+    // of centre, with the hub itself bolted behind it.
+    const hubCx = -halfL + ROBOT.hub.fromBack;
+    const hubCy = ROBOT.hub.z - pb;
+    window2(hubCx, hubCy, ROBOT.hub.w + 0.5, ROBOT.hub.h + 0.5);
+
+    // The pocket web, laid out by hand off the isometric: bigger cutouts over
+    // the wheels and the hopper, smaller ones through the webs between them,
+    // alternating point up and point down the way a triangulated web does.
     const cells: [number, number, number, number][] = [
-      [0.08, 0.26, 1.35, 0.5],
-      [0.08, 0.72, 1.2, -0.5],
-      [0.22, 0.2, 1.1, -0.3],
-      [0.22, 0.52, 1.3, 0.7],
-      [0.22, 0.86, 1.0, 0.2],
-      [0.36, 0.26, 1.35, 1.3],
-      [0.36, 0.68, 1.15, -1.0],
-      [0.5, 0.2, 1.05, 0.4],
-      [0.5, 0.52, 1.25, -0.6],
-      [0.5, 0.86, 1.0, 1.1],
-      [0.64, 0.28, 1.3, -1.2],
-      [0.64, 0.7, 1.1, 0.9],
-      [0.78, 0.22, 1.1, 0.8],
-      [0.78, 0.58, 1.2, -0.2],
-      [0.91, 0.3, 1.1, -0.9],
-      [0.91, 0.66, 1.0, 0.3],
+      [0.08, 0.17, 1.26, 0.0],
+      [0.3, 0.17, 1.12, 1.187],
+      [0.5, 0.17, 1.26, -0.1],
+      [0.7, 0.17, 1.12, 1.127],
+      [0.92, 0.17, 1.26, -0.13],
+      [0.08, 0.5, 1.12, 1.047],
+      [0.3, 0.5, 1.26, 0.14],
+      [0.5, 0.5, 1.12, 0.947],
+      [0.7, 0.5, 1.26, 0.08],
+      [0.92, 0.5, 1.12, 0.917],
+      [0.08, 0.83, 1.26, 0.0],
+      [0.3, 0.83, 1.12, 1.187],
+      [0.5, 0.83, 1.26, -0.1],
+      [0.7, 0.83, 1.12, 1.127],
+      [0.92, 0.83, 1.26, -0.13],
     ];
     for (const [fx, fy, sz, rot] of cells) {
       const cx = -halfL + 1.1 + fx * (L - 2.2);
       const top = fx > 1 - tl / L ? ph : pbody;
       const cy = 1.0 + fy * (top - 2.0);
+      // keep clear of the Control Hub window
+      if (
+        Math.abs(cx - hubCx) < ROBOT.hub.w / 2 + sz * 0.8 &&
+        Math.abs(cy - hubCy) < ROBOT.hub.h / 2 + sz * 0.8
+      ) {
+        continue;
+      }
       pocket(cx, cy, sz, rot);
     }
+    // The goBILDA hole pattern, two rows of it the way the renders show.
+    for (const row of [0.22, 0.42]) {
+      for (let i = 0; i < 16; i++) {
+        const cx = -halfL + 2.0 + (i / 15) * (L - 6.0);
+        const cy = pbody * row;
+        if (Math.abs(cx - hubCx) < ROBOT.hub.w / 2 + 0.6) continue;
+        const hole = new THREE.Path();
+        hole.absarc(cx, cy, 0.09, 0, Math.PI * 2, false);
+        outline.holes.push(hole);
+      }
+    }
+
     const plateGeo = new THREE.ExtrudeGeometry(outline, { depth: pt, bevelEnabled: false });
     for (const side of [-1, 1]) {
       const plate = new THREE.Mesh(plateGeo, plateMat);
@@ -707,43 +794,86 @@ export class Renderer3D {
       add(plate);
     }
 
-    // ---- Light blue anodized base plate and the two inner uprights it carries
+    // ---- The dark rail capping each plate, and the pale blue inner plates.
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(L - 0.6, ROBOT.rail.h, ROBOT.rail.w),
+        railMat,
+      );
+      rail.position.set(0, ROBOT.plate.bodyTop + ROBOT.rail.h / 2, side * (halfW - 0.6));
+      add(rail);
+      const inner = new THREE.Mesh(new THREE.BoxGeometry(L - 4.4, 1.5, 0.22), anodized);
+      inner.position.set(-0.6, ROBOT.plate.bodyTop - 1.3, side * (halfW - 1.5));
+      add(inner);
+    }
+
+    // ---- Base plate the whole thing stands on.
     const base = new THREE.Mesh(
       new THREE.BoxGeometry(L - 1.2, ROBOT.structure.baseThickness, W - 2 * pt - 1.0),
-      anodized,
+      chassisMat,
     );
     base.position.y = ROBOT.structure.baseHeight;
     add(base);
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(L - 2.4, 1.2, 0.5), anodized);
-      rail.position.set(0, ROBOT.plate.bodyTop - 0.7, side * (halfW - 1.6));
-      add(rail);
+    const padY = ROBOT.structure.baseHeight + 0.2;
+    const battery = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.9, 2.3), darkMat);
+    battery.position.set(-halfL + 3.4, padY + 0.95, -2.9);
+    add(battery);
+    for (const sz2 of [-1, 1]) {
+      for (const sx2 of [-1, 1]) {
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 3.2, 12), darkMat);
+        pod.rotation.x = Math.PI / 2;
+        pod.position.set(sx2 * 3.4, padY + 0.78, sz2 * (halfW - 2.6));
+        add(pod);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.8, 12), motorMat);
+        band.rotation.x = Math.PI / 2;
+        band.position.set(sx2 * 3.4, padY + 0.78, sz2 * (halfW - 3.5));
+        add(band);
+        const gearbox = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 1.5), darkMat);
+        gearbox.position.set(sx2 * 3.4, padY + 0.8, sz2 * (halfW - 4.5));
+        add(gearbox);
+      }
     }
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 3.2), darkMat);
+    tray.position.set(-halfL + 3.6, padY + 0.45, 2.6);
+    add(tray);
 
     // ---- Mecanum wheels: GripForce 104 mm with 40A rollers. The rollers are
-    // the thing that reads as mecanum from the driver station, so they are
-    // modelled as the canted barrels they are rather than a tyre band.
+    // what reads as mecanum from the driver station, so they are modelled as
+    // the canted barrels they are rather than a tyre band.
     const wr = ROBOT.wheel.diameter / 2;
-    const hubGeo = new THREE.CylinderGeometry(wr * 0.52, wr * 0.52, ROBOT.wheel.width, 18);
+    const hubGeo = new THREE.CylinderGeometry(wr * 0.56, wr * 0.56, ROBOT.wheel.width * 0.58, 20);
     hubGeo.rotateX(Math.PI / 2);
-    const rollerGeo = new THREE.CapsuleGeometry(0.28, ROBOT.wheel.width * 0.5, 3, 8);
-    const rollerMat = new THREE.MeshStandardMaterial({ color: 0xd8a01a, roughness: 0.78, metalness: 0.05 });
+    // The side discs the roller pins run between, which is what gives a
+    // mecanum its rim even where the rollers leave a gap.
+    const diskGeo = new THREE.CylinderGeometry(wr * 0.74, wr * 0.74, 0.16, 24);
+    diskGeo.rotateX(Math.PI / 2);
+    const rollerGeo = new THREE.CapsuleGeometry(0.33, ROBOT.wheel.width * 0.62, 4, 10);
+    const rollerMat = new THREE.MeshStandardMaterial({
+      color: 0xd8a01a,
+      roughness: 0.78,
+      metalness: 0.05,
+    });
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const wheel = new THREE.Group();
         wheel.position.set((sx * ROBOT.wheel.base) / 2, wr, (sz * ROBOT.wheel.track) / 2);
-        const hub = new THREE.Mesh(hubGeo, darkMat);
-        hub.castShadow = true;
-        wheel.add(hub);
-        // Mecanum rollers: all canted 45 degrees off the axle and mirrored
-        // corner to corner, which is the whole reason the drive can strafe.
+        const whub = new THREE.Mesh(hubGeo, darkMat);
+        whub.castShadow = true;
+        wheel.add(whub);
+        for (const dz2 of [-1, 1]) {
+          const disk = new THREE.Mesh(diskGeo, darkMat);
+          disk.position.z = (dz2 * ROBOT.wheel.width) / 2;
+          wheel.add(disk);
+        }
+        // all canted 45 degrees off the axle and mirrored corner to corner,
+        // which is the whole reason the drive can strafe
         const cant = ((sx * sz > 0 ? 1 : -1) * Math.PI) / 4;
-        for (let i = 0; i < 9; i++) {
-          const a = (i / 9) * Math.PI * 2;
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
           const slot = new THREE.Group();
           slot.rotation.z = a;
           const arm = new THREE.Group();
-          arm.position.y = wr * 0.72;
+          arm.position.y = wr * 0.775;
           const cantG = new THREE.Group();
           cantG.rotation.y = cant;
           const roller = new THREE.Mesh(rollerGeo, rollerMat);
@@ -757,137 +887,170 @@ export class Renderer3D {
       }
     }
 
-    // ---- Front intake: three tiers of rubber bands across the nose, lowest
-    // at the floor, on a gear and chain off a Yellow Jacket.
-    const rollerBar = new THREE.CylinderGeometry(
-      ROBOT.intake.rollerDiameter / 2,
-      ROBOT.intake.rollerDiameter / 2,
-      ROBOT.intake.span,
-      14,
+    // ---- The hopper. The front elevation is mostly hopper: a clear funnel
+    // spanning the chassis between the plates, rim just under the turret deck,
+    // tapering down to the throat that feeds the shooter.
+    const br = ROBOT.hopper.bowlRadius;
+    const funnelH = ROBOT.hopper.lip - ROBOT.hopper.floor;
+    const funnel = new THREE.Mesh(
+      new THREE.CylinderGeometry(br, ROBOT.hopper.throatWidth / 2 + 0.6, funnelH, 30, 1, true),
+      clearMat,
     );
-    rollerBar.rotateX(Math.PI / 2);
+    funnel.scale.set(0.68, 1, (halfW - 0.75) / br);
+    funnel.position.set(-0.4, ROBOT.hopper.floor + funnelH / 2, 0);
+    g.add(funnel);
+    // the lip ring round its mouth
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(br, 0.16, 8, 44), greyMat);
+    lip.rotation.x = Math.PI / 2;
+    lip.scale.set(0.68, (halfW - 0.75) / br, 1);
+    lip.position.set(-0.4, ROBOT.hopper.lip, 0);
+    add(lip);
+    // the two perforated throat panels the funnel necks down into, which the
+    // front elevation shows standing proud in the middle of the opening
+    for (const side of [-1, 1]) {
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 4.4, 2.6),
+        new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.4 }),
+      );
+      panel.position.set(-0.4 + side * 1.5, ROBOT.hopper.floor + 4.6, 0);
+      add(panel);
+    }
+    // the trough underneath that the elements settle into
+    const trough = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 2.6, W - 3.0, 24, 1, true, 0, Math.PI),
+      clearMat,
+    );
+    trough.rotation.z = Math.PI / 2;
+    trough.rotation.y = Math.PI / 2;
+    trough.position.set(-0.4, ROBOT.hopper.floor + 2.6, 0);
+    g.add(trough);
+
+    // ---- Front intake: three shafts across the nose on grey end pulleys,
+    // with the rubber bands strung between them.
+    const pr = ROBOT.intake.pulleyDiameter / 2;
+    const shaftGeo = new THREE.CylinderGeometry(
+      ROBOT.intake.shaftDiameter / 2,
+      ROBOT.intake.shaftDiameter / 2,
+      ROBOT.intake.span,
+      10,
+    );
+    shaftGeo.rotateX(Math.PI / 2);
+    const pulleyGeo = new THREE.CylinderGeometry(pr, pr, 0.5, 20);
+    pulleyGeo.rotateX(Math.PI / 2);
+    const bandGeo = new THREE.TorusGeometry(pr + 0.05, 0.055, 6, 18);
     for (let i = 0; i < ROBOT.intake.tiers; i++) {
-      const tier = new THREE.Mesh(rollerBar, rubberMat);
-      tier.position.set(halfL - 1.5, ROBOT.intake.firstHeight + i * ROBOT.intake.pitch, 0);
-      add(tier);
-      // the rubber-band loops themselves, as raised rings on the roller
-      for (let k = -2; k <= 2; k++) {
-        const band = new THREE.Mesh(
-          new THREE.TorusGeometry(ROBOT.intake.rollerDiameter / 2 + 0.12, 0.1, 6, 16),
-          rubberMat,
-        );
-        band.position.set(halfL - 1.5, ROBOT.intake.firstHeight + i * ROBOT.intake.pitch, k * 2.3);
-        band.rotation.y = Math.PI / 2;
-        g.add(band);
+      const y = ROBOT.intake.firstHeight + i * ROBOT.intake.pitch;
+      const x = halfL - 1.35 - i * 0.55;
+      const shaft = new THREE.Mesh(shaftGeo, steelMat);
+      shaft.position.set(x, y, 0);
+      add(shaft);
+      for (const side of [-1, 1]) {
+        const pulley = new THREE.Mesh(pulleyGeo, greyMat);
+        pulley.position.set(x, y, side * (ROBOT.intake.span / 2 - 0.25));
+        add(pulley);
+      }
+      // the bands themselves, spread across the shaft
+      for (let k = -1; k <= 1; k++) {
+        const band = new THREE.Mesh(bandGeo, rubberMat);
+        band.position.set(x, y, k * 4.2);
+        add(band, false);
       }
     }
-    const intakeMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 3.6, 12), motorMat);
-    intakeMotor.rotation.x = Math.PI / 2;
-    intakeMotor.position.set(halfL - 2.6, ROBOT.intake.firstHeight + 2 * ROBOT.intake.pitch + 1.6, -halfW + 2.6);
-    add(intakeMotor);
+    // the Yellow Jacket and its chain run, inboard on the left plate
+    const inMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 3.2, 12), motorMat);
+    inMotor.rotation.x = Math.PI / 2;
+    inMotor.position.set(halfL - 3.4, 7.2, -halfW + 1.9);
+    add(inMotor);
 
-    // ---- Clear polycarbonate hopper between the plates, with the curved tray
-    // floor the elements roll down to reach the shutter.
-    const hop = ROBOT.hopper;
-    const hopperL = L - hop.inset - hop.backInset;
-    for (const side of [-1, 1]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(hopperL, hop.height, 0.16), clearMat);
-      wall.position.set((hop.inset - hop.backInset) / 2, hop.floor + hop.height / 2, side * (halfW - 1.9));
-      g.add(wall);
-    }
-    const trayR = 3.2;
-    const tray = new THREE.Mesh(
-      new THREE.CylinderGeometry(trayR, trayR, hopperL, 18, 1, true, Math.PI, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0x79818c, roughness: 0.42, metalness: 0.72, side: THREE.DoubleSide }),
-    );
-    tray.rotation.z = Math.PI / 2;
-    tray.position.set((hop.inset - hop.backInset) / 2, hop.floor + trayR * 0.55, 0);
-    add(tray, false);
-
-    // ---- REV Control Hub on the right-hand plate
+    // ---- REV Control Hub, bolted behind the window in the right-hand plate.
     const hub2 = new THREE.Mesh(
       new THREE.BoxGeometry(ROBOT.hub.w, ROBOT.hub.h, ROBOT.hub.d),
-      new THREE.MeshStandardMaterial({ color: ROBOT.hub.color, roughness: 0.55, metalness: 0.3 }),
+      new THREE.MeshStandardMaterial({
+        color: ROBOT.hub.color,
+        roughness: 0.55,
+        metalness: 0.3,
+      }),
     );
-    hub2.position.set(-halfL + ROBOT.hub.fromBack, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2);
+    hub2.position.set(hubCx, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2 + 0.42);
     add(hub2);
 
-    // ---- The camera on its mast over the intake. Unused for aiming, but it is
-    // the tallest thing on the robot and so sets the measured height.
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.2, 0.9), anodized);
-    mast.position.set(halfL - ROBOT.camera.fromFront, ROBOT.height - 2.4, -halfW + 2.4);
+    // ---- The camera on its mast over the intake. Unused for aiming, but the
+    // tallest thing on the robot, so it sets the measured height.
+    const mastTop = ROBOT.height - ROBOT.camera.h;
+    const mastH = mastTop - (ROBOT.plate.top - 1.2);
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.45, mastH, 1.0), anodized);
+    mast.position.set(halfL - ROBOT.camera.fromFront, mastTop - mastH / 2, -halfW + 1.35);
     add(mast);
     const cam = new THREE.Mesh(
       new THREE.BoxGeometry(ROBOT.camera.d, ROBOT.camera.h, ROBOT.camera.w),
-      new THREE.MeshStandardMaterial({ color: ROBOT.camera.color, roughness: 0.4, metalness: 0.4 }),
+      new THREE.MeshStandardMaterial({
+        color: ROBOT.camera.color,
+        roughness: 0.45,
+        metalness: 0.3,
+      }),
     );
     cam.position.set(
       halfL - ROBOT.camera.fromFront,
       ROBOT.height - ROBOT.camera.h / 2,
-      -halfW + 2.4,
+      -halfW + 1.35,
     );
     add(cam);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), steelMat);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.25, 14), darkMat);
     lens.rotation.z = Math.PI / 2;
-    lens.position.set(halfL - ROBOT.camera.fromFront + ROBOT.camera.d / 2, ROBOT.height - ROBOT.camera.h / 2, -halfW + 2.4);
-    g.add(lens);
-
-    // ---- Proboscis: the lead-screw slide that reaches out of the front for a
-    // FLOWER's POLLEN. Parked here; `update` slides it out while extracting.
-    const prob = new THREE.Group();
-    prob.name = "proboscis";
-    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 7.2, 10), steelMat);
-    screw.rotation.z = Math.PI / 2;
-    screw.position.set(halfL - 4.4, ROBOT.proboscis.z, 0);
-    prob.add(screw);
-    const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(5.4, ROBOT.proboscis.height, ROBOT.proboscis.width),
-      new THREE.MeshStandardMaterial({ color: ROBOT.proboscis.color, roughness: 0.32, metalness: 0.7 }),
+    lens.position.set(
+      halfL - ROBOT.camera.fromFront + ROBOT.camera.d / 2,
+      ROBOT.height - ROBOT.camera.h / 2,
+      -halfW + 1.35,
     );
-    arm.name = "probArm";
-    arm.castShadow = true;
-    prob.add(arm);
-    const scoop = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.3, 1.3, 0.7, 14, 1, true, Math.PI, Math.PI),
-      new THREE.MeshStandardMaterial({ color: ROBOT.proboscis.color, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide }),
+    add(lens);
+    // the red block and perforated bracket beside it, as in the renders
+    const redBlock = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 1.5, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0xb4252a, roughness: 0.45, metalness: 0.2 }),
     );
-    scoop.name = "probScoop";
-    scoop.rotation.x = Math.PI / 2;
-    prob.add(scoop);
-    g.add(prob);
+    redBlock.position.set(halfL - 3.0, ROBOT.plate.top + 0.75, -halfW + 1.35);
+    add(redBlock);
 
-    // ---- Turret. The ring and its pinion stay with the chassis; everything
-    // the ring carries goes in the rotating group.
-    // ---- The superstructure that carries the turret above the plates. On the
-    // CAD this is a grey housing that tapers down towards the intake, and
-    // without it the shooter reads as floating over the chassis.
+    // ---- The housing that carries the turret above the plates, tapering
+    // forward the way the CAD does.
     const tc = -halfL + ROBOT.turret.centreFromBack;
-    const towerMat = new THREE.MeshStandardMaterial({
-      color: 0x7c848f,
-      roughness: 0.4,
-      metalness: 0.7,
-      envMapIntensity: 1.0,
-    });
     const deckH = ROBOT.turret.ringHeight - ROBOT.plate.bodyTop;
-    const sup = new THREE.Mesh(new THREE.BoxGeometry(7.4, deckH, W - 2 * pt - 1.6), towerMat);
+    const sup = new THREE.Mesh(new THREE.BoxGeometry(5.6, deckH, W - 2 * pt - 4.0), greyMat);
     sup.position.set(tc, ROBOT.plate.bodyTop + deckH / 2, 0);
-    sup.castShadow = true;
     add(sup);
-    // the taper running forward off it
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.5, W - 2 * pt - 2.4), towerMat);
-    ramp.position.set(tc + 6.0, ROBOT.plate.bodyTop + deckH * 0.45, 0);
-    ramp.rotation.z = 0.33;
-    add(ramp);
+    for (const side of [-1, 1]) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(5.6, deckH * 0.75, 0.22), greyMat);
+      fin.position.set(tc + 4.4, ROBOT.plate.bodyTop + deckH * 0.42, side * 2.4);
+      fin.rotation.z = 0.34;
+      add(fin);
+    }
+    // the cross brace between them, which is what the shooter's chute sits on
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.3, 4.6), greyMat);
+    brace.position.set(tc + 3.2, ROBOT.plate.bodyTop + deckH * 0.92, 0);
+    add(brace);
 
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(ROBOT.turret.ringDiameter / 2, 0.3, 10, 40),
-      new THREE.MeshStandardMaterial({ color: 0x8d949e, roughness: 0.3, metalness: 0.9, envMapIntensity: 1.1 }),
-    );
+    // ---- The turret: a toothed ring driven by a pinion.
+    const ringR = ROBOT.turret.ringDiameter / 2;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.22, 10, 44), steelMat);
     ring.rotation.x = Math.PI / 2;
     ring.position.set(tc, ROBOT.turret.ringHeight, 0);
     add(ring);
-    const pinion = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.5, 14), steelMat);
-    pinion.position.set(tc + ROBOT.turret.ringDiameter / 2 + 0.9, ROBOT.turret.ringHeight, 0);
+    // its teeth, suggested as a crown of small blocks
+    const toothGeo = new THREE.BoxGeometry(0.16, 0.3, 0.2);
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      const tooth = new THREE.Mesh(toothGeo, steelMat);
+      tooth.position.set(
+        tc + Math.cos(a) * (ringR + 0.18),
+        ROBOT.turret.ringHeight,
+        Math.sin(a) * (ringR + 0.18),
+      );
+      tooth.rotation.y = -a;
+      g.add(tooth);
+    }
+    const pinR = ROBOT.turret.pinionDiameter / 2;
+    const pinion = new THREE.Mesh(new THREE.CylinderGeometry(pinR, pinR, 0.45, 16), steelMat);
+    pinion.position.set(tc + ringR + pinR + 0.2, ROBOT.turret.ringHeight, -1.6);
     add(pinion);
 
     const turret = new THREE.Group();
@@ -896,15 +1059,26 @@ export class Renderer3D {
 
     // The shooter hangs off the BACK of the turret group (local -x), so when
     // the group yaws to the aim angle the muzzle points at the CELL.
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 0.7, 20), anodized);
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(ringR - 0.2, ringR - 0.2, 0.5, 24), greyMat);
     deck.castShadow = true;
     turret.add(deck);
+    // the dark feeder chute standing on the deck, which the hopper drops into
+    const chute = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 0.75, 1.9, 10, 1, true),
+      darkMat,
+    );
+    chute.position.set(0.7, 1.2, 0);
+    turret.add(chute);
 
     // dual GripForce Gecko flywheels, one either side of the throat
     const fr = ROBOT.shooter.flywheelDiameter / 2;
     const flyGeo = new THREE.CylinderGeometry(fr, fr, ROBOT.shooter.flywheelWidth, 22);
     flyGeo.rotateX(Math.PI / 2);
-    const flyMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.55, metalness: 0.35 });
+    const flyMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa3ad,
+      roughness: 0.55,
+      metalness: 0.35,
+    });
     const dz = ROBOT.shooter.axleHeight - ROBOT.turret.ringHeight;
     for (const side of [-1, 1]) {
       const fly = new THREE.Mesh(flyGeo, flyMat);
@@ -951,22 +1125,61 @@ export class Renderer3D {
       }),
     );
     muzzle.name = "barrel";
-    const lip = cowl - 0.4;
-    muzzle.position.set(-2.1 - Math.cos(exit) * lip, dz + Math.sin(exit) * lip, 0);
+    const lipR = cowl - 0.4;
+    muzzle.position.set(-2.1 - Math.cos(exit) * lipR, dz + Math.sin(exit) * lipR, 0);
     muzzle.rotation.y = Math.PI / 2;
     muzzle.rotation.x = exit;
     turret.add(muzzle);
-    // the Yellow Jacket driving the pair, and the shutter that meters one in
-    const shooterMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 3.4, 12), motorMat);
+    // the Yellow Jacket driving the pair and the grooved pulley on its shaft,
+    // hanging out of one side of the turret exactly as the CAD has it
+    const shooterMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 2.8, 14), motorMat);
     shooterMotor.rotation.x = Math.PI / 2;
-    shooterMotor.position.set(-0.4, dz + 0.4, 0);
+    shooterMotor.position.set(-1.0, dz + 0.1, 0.4);
     turret.add(shooterMotor);
-    const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.4, 2.2), darkMat);
-    shutter.position.set(0.9, dz - 1.4, 0);
+    for (let k = 0; k < 3; k++) {
+      const groove = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.08, 1.08, 0.22, 20),
+        steelMat,
+      );
+      groove.rotation.x = Math.PI / 2;
+      groove.position.set(-1.0, dz + 0.1, 2.2 + k * 0.3);
+      turret.add(groove);
+    }
+    const flyShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.2, 10), steelMat);
+    flyShaft.rotation.x = Math.PI / 2;
+    flyShaft.position.set(-1.0, dz + 0.1, 3.6);
+    turret.add(flyShaft);
+    // the shutter that meters one element in at a time
+    const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 2.0), darkMat);
+    shutter.position.set(-0.3, dz - 0.9, 0);
     turret.add(shutter);
-
     g.add(turret);
-    if (!bot.turret) turret.visible = false;
+    this.turret = turret;
+
+    // ---- The proboscis: the lead-screw slide that reaches into a FLOWER.
+    const prob = new THREE.Group();
+    prob.name = "proboscis";
+    const probArm = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, ROBOT.proboscis.height, ROBOT.proboscis.width),
+      anodized,
+    );
+    probArm.name = "probArm";
+    probArm.position.set(halfL - 2.2, ROBOT.proboscis.z, 0);
+    prob.add(probArm);
+    const probScoop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.45, 0.8, 14, 1, true),
+      greyMat,
+    );
+    probScoop.name = "probScoop";
+    probScoop.rotation.z = Math.PI / 2;
+    probScoop.position.set(halfL + 0.4, ROBOT.proboscis.z, 0);
+    prob.add(probScoop);
+    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 5.0, 8), steelMat);
+    screw.rotation.z = Math.PI / 2;
+    screw.position.set(halfL - 2.8, ROBOT.proboscis.z - 0.8, 0);
+    prob.add(screw);
+    g.add(prob);
+
     return g;
   }
 
