@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { ROBOT, proboscisOut, proboscisTarget } from "./robot-model";
+import {
+  ROBOT,
+  TURRET_AXIS_BEHIND,
+  muzzleHeight,
+  muzzleLead,
+  muzzleReach,
+  proboscisOut,
+  proboscisTarget,
+} from "./robot-model";
 import { buildTeamBot } from "./profile";
 import { MUZZLE_HEIGHT } from "./field";
 
@@ -118,14 +126,25 @@ describe("the shared model of our robot", () => {
     expect(IW.width).toBeLessThan(ROBOT.width);
   });
 
-  it("puts the cowl mouth where the engine fires from", () => {
-    const SH = ROBOT.shooter;
-    // the element leaves off the lip, which rises off the cowl floor at the
-    // exit angle. The engine's ballistics use a fixed muzzle height, and the
-    // two have to agree or the shot you watch is not the shot that scores.
+  it("fires from the lip the engine's ballistics use", () => {
     const exit = (65 * Math.PI) / 180;
-    const lipTop = SH.cowl.floor + Math.sin(exit) * 1.9;
-    expect(Math.abs(lipTop - MUZZLE_HEIGHT)).toBeLessThan(1);
+    // the engine takes its muzzle height straight off this model now, so the
+    // shot you watch cannot drift from the shot that scores
+    expect(muzzleHeight(exit)).toBeCloseTo(MUZZLE_HEIGHT, 6);
+    expect(MUZZLE_HEIGHT).toBeGreaterThan(ROBOT.shooter.cowl.floor);
+    expect(MUZZLE_HEIGHT).toBeLessThan(ROBOT.shooter.axleHeight);
+  });
+
+  it("puts the muzzle well inside the frame, not out at the bumper", () => {
+    const exit = (65 * Math.PI) / 180;
+    // shooting with our back to the CELL, the muzzle leads the centre by the
+    // axis offset plus the lip's reach, and that is a good deal less than the
+    // robot radius the engine used to assume
+    const back = muzzleLead(0, Math.PI, exit);
+    expect(back).toBeCloseTo(TURRET_AXIS_BEHIND + muzzleReach(exit), 6);
+    expect(back).toBeLessThan((ROBOT.length + ROBOT.width) / 4);
+    // and swinging the turret off to one side gives part of that offset back
+    expect(muzzleLead(0, Math.PI / 2, exit)).toBeLessThan(back);
   });
 
   it("gears the wheels down off the motor shaft, the heavy one", () => {

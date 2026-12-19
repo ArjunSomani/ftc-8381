@@ -1566,7 +1566,7 @@ export class Renderer3D {
     turret.add(cowlBack);
 
     // the flared lip off the mouth, which sets the exit angle
-    const rampLen = 1.9;
+    const rampLen = CW.lipLength;
     // the element leaves up and toward -x
     const ux = -Math.cos(exit);
     const uy = Math.sin(exit);

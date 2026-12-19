@@ -1,3 +1,4 @@
+import { muzzleHeight } from "./robot-model";
 /**
  * BIOBUZZ field geometry, built to the official Competition Manual (Section 9 +
  * 10, TU12) rather than eyeballed. Scaled onto the real 144" x 144" field (36
@@ -274,8 +275,12 @@ export function hiveRock(side: number): number {
 }
 
 
-/** Height of a shooter's muzzle above the floor, inches (where a shot starts). */
-export const MUZZLE_HEIGHT = 10;
+/**
+ * Height of the muzzle above the TILE, inches: where a shot starts. It is not
+ * a round number chosen for the sim, it is the tip of our own lip, taken from
+ * the measured cowl floor and the 65 degree exit the lip turns the element to.
+ */
+export const MUZZLE_HEIGHT = muzzleHeight((65 * Math.PI) / 180);
 
 /**
  * A HIVE TIP is a weight-driven overbalance, so what matters is the MASS in the

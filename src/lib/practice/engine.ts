@@ -11,6 +11,7 @@
  * Section 10.3 staging exactly.
  */
 import { botRadius, DEFAULT_EXIT_ANGLE, type BotSpec } from "./bots";
+import { TURRET_AXIS_BEHIND, muzzleLead, muzzleReach } from "./robot-model";
 import {
   FIELD,
   HIVES,
@@ -821,6 +822,11 @@ export function cellAimPoint(m: CellMouth): { x: number; y: number; z: number } 
   };
 }
 
+/** A bot's exit angle in radians. */
+function exitOf(b: BotSpec): number {
+  return ((b.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
+}
+
 function findTurretTarget(
   s: GameState,
 ): { index: number; angle: number; dist: number } | null {
@@ -835,13 +841,17 @@ function findTurretTarget(
   // off vertical and every other face of the CELL is solid, so the shot has to
   // come from the half of the FIELD the up CELL is facing.
   if (!onMouthSide(m, HIVES[OWN_HIVE], r.x, r.y)) return null;
-  const d = dist(r.x, r.y, aim.x, aim.y);
+  const dCentre = dist(r.x, r.y, aim.x, aim.y);
+  const ang0 = Math.atan2(aim.y - r.y, aim.x - r.x);
+  // Every range here is solved from the MUZZLE, which sits inside the frame
+  // behind centre, not from the robot's middle.
+  const d = dCentre - muzzleLead(r.heading, ang0, exitOf(b));
   if (d > b.shooter.range) return null;
   // Too close and the lob is still climbing steeply when it reaches the plane,
   // so it slaps the outside of the gable instead of dropping in.
-  const exit = ((b.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
+  const exit = exitOf(b);
   if (d < minLobRange(aim.z - MUZZLE_HEIGHT, exit)) return null;
-  const ang = Math.atan2(aim.y - r.y, aim.x - r.x);
+  const ang = ang0;
   let diff = ang - back;
   while (diff > Math.PI) diff -= 2 * Math.PI;
   while (diff < -Math.PI) diff += 2 * Math.PI;
@@ -1200,11 +1210,14 @@ export function step(s: GameState, input: Input, dt: number): void {
     const ownM = cellMouth(OWN_HIVE, s.hiveFlip[OWN_HIVE]);
     const aimPt = cellAimPoint(ownM);
     const dzRim = aimPt.z - MUZZLE_HEIGHT;
-    // The ball leaves the muzzle, which sits a radius out from center in the
-    // firing direction. Ranging is solved from the muzzle (not the center), so
-    // the arc drops exactly into the cell instead of overshooting by a radius.
-    const mx = r.x + Math.cos(s.turretAngle) * rad;
-    const my = r.y + Math.sin(s.turretAngle) * rad;
+    // The ball leaves the lip, which stands a measured reach past the turret
+    // axis, and that axis itself sits behind the robot's centre. Ranging is
+    // solved from there, so the arc drops into the CELL instead of overshooting.
+    const reach = muzzleReach(exit);
+    const mx =
+      r.x - Math.cos(r.heading) * TURRET_AXIS_BEHIND + Math.cos(s.turretAngle) * reach;
+    const my =
+      r.y - Math.sin(r.heading) * TURRET_AXIS_BEHIND + Math.sin(s.turretAngle) * reach;
     const fire = (azimuth: number, groundSpeed: number, kind: PieceKind) => {
       s.projectiles.push({
         x: mx,
@@ -1478,9 +1491,9 @@ export function autoController(s: GameState): Input {
   const aim = cellAimPoint(mouth);
   const exit = ((s.bot.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
   // Stand off far enough that the lob is past its minimum range with margin,
-  // but inside the shooter's reach. Measured from the AIM POINT, and the muzzle
-  // sits a robot radius closer, so add that back in.
-  const minRange = minLobRange(aim.z - MUZZLE_HEIGHT, exit) + botRadius(s.bot);
+  // but inside the shooter's reach. Measured from the AIM POINT, and we shoot
+  // with our back to the CELL, which puts the muzzle this much nearer it.
+  const minRange = minLobRange(aim.z - MUZZLE_HEIGHT, exit) + TURRET_AXIS_BEHIND + muzzleReach(exit);
 
   // A turret bot points its BACK at the cell so auto-aim can lock; a fixed
   // shooter points its front at it.

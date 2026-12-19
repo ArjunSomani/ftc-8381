@@ -199,6 +199,8 @@ export const ROBOT = {
       /** The floor the element runs along, a nip under the wheels. */
       floor: 8.96,
       halfWidth: 1.75,
+      /** The flared lip off the mouth, which turns the floor up to the exit. */
+      lipLength: 1.9,
     },
   },
 
@@ -299,4 +301,40 @@ export function proboscisTarget(extracting: boolean): number {
 export function proboscisOut(t: number): number {
   const { stowed, reach } = ROBOT.proboscis;
   return stowed + reach * Math.max(0, Math.min(1, t));
+}
+
+/**
+ * How far BEHIND the robot's centre the turret axis stands. The axis is
+ * measured from the back edge, and the robot is longer in front of it than
+ * behind, so the shooter sits well back of centre.
+ */
+export const TURRET_AXIS_BEHIND = ROBOT.length / 2 - ROBOT.turret.centreFromBack;
+
+/**
+ * How far the tip of the lip reaches past the turret axis, along the line the
+ * element is thrown. This is where a shot really starts, and it is a good deal
+ * less than a robot radius: the muzzle is tucked inside the frame, not out at
+ * the bumper.
+ */
+export function muzzleReach(exitRad: number): number {
+  return ROBOT.shooter.cowl.mouth + Math.cos(exitRad) * ROBOT.shooter.cowl.lipLength;
+}
+
+/** How high that same point sits above the TILE. */
+export function muzzleHeight(exitRad: number): number {
+  return ROBOT.shooter.cowl.floor + Math.sin(exitRad) * ROBOT.shooter.cowl.lipLength;
+}
+
+/**
+ * How much nearer the target the muzzle is than the robot's centre, given
+ * where the robot is pointing and where the turret is firing. Ranges are
+ * solved from the muzzle, so this is what turns a centre-to-target distance
+ * into the distance the lob actually has to cover.
+ */
+export function muzzleLead(headingRad: number, firingRad: number, exitRad: number): number {
+  // the turret lives behind centre, so pointing the back at the target puts
+  // the axis nearer it; swinging off to one side gives that part of it back
+  return (
+    TURRET_AXIS_BEHIND * Math.cos(firingRad - (headingRad + Math.PI)) + muzzleReach(exitRad)
+  );
 }
