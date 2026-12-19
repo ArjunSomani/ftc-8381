@@ -54,6 +54,12 @@ export const ROBOT = {
     bodyTop: 11.61,
     /** How far back from the intake face the tower runs. */
     towerLength: 3.0,
+    /**
+     * The bottom edge is cut up over the front of the plate to clear the
+     * proboscis slide, measured off the side elevation.
+     */
+    notchLength: 2.22,
+    notchHeight: 0.47,
     color: 0xa81f24,
   },
 
@@ -170,7 +176,11 @@ export const ROBOT = {
    * The dark goBILDA rail that caps each side plate, running the length of
    * the chassis, and the pale blue inner plates behind the red ones.
    */
-  rail: { h: 1.2, w: 0.9, color: 0x3a3f47 },
+  /**
+   * goBILDA U-channel running the length of each side above the plates, in
+   * bare aluminium: the top view shows the Yellow Jackets bolted inside it.
+   */
+  rail: { h: 1.2, w: 0.9, color: 0x9099a3 },
 
   /** REV Control Hub, on the right-hand side plate. */
   hub: { w: 4.3, h: 3.3, d: 0.9, z: 9.75, fromBack: 5.54, color: 0x4a515c },

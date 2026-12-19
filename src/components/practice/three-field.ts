@@ -677,9 +677,16 @@ export class Renderer3D {
     // ---- The red side plates.
     const outline = new THREE.Shape();
     const r = 1.5;
+    // The bottom edge steps up over the front 2.2 inches: the clearance notch
+    // the proboscis slide runs out through, which the side elevation shows
+    // sitting right on top of the rail.
+    const nl = ROBOT.plate.notchLength;
+    const nh = ROBOT.plate.notchHeight;
     outline.moveTo(-halfL + 0.9, 0);
-    outline.lineTo(halfL - 0.9, 0);
-    outline.quadraticCurveTo(halfL, 0, halfL, 0.9);
+    outline.lineTo(halfL - nl - 0.35, 0);
+    outline.quadraticCurveTo(halfL - nl, 0, halfL - nl, nh);
+    outline.lineTo(halfL - 0.7, nh);
+    outline.quadraticCurveTo(halfL, nh, halfL, nh + 0.7);
     outline.lineTo(halfL, ph - r);
     outline.quadraticCurveTo(halfL, ph, halfL - r, ph);
     outline.lineTo(halfL - tl + 0.4, ph);
@@ -796,12 +803,39 @@ export class Renderer3D {
 
     // ---- The dark rail capping each plate, and the pale blue inner plates.
     for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(
-        new THREE.BoxGeometry(L - 0.6, ROBOT.rail.h, ROBOT.rail.w),
-        railMat,
-      );
-      rail.position.set(0, ROBOT.plate.bodyTop + ROBOT.rail.h / 2, side * (halfW - 0.6));
+      const chan = new THREE.Shape();
+      const rh = ROBOT.rail.h;
+      const rw = ROBOT.rail.w;
+      const wall = 0.16;
+      chan.moveTo(-rw / 2, -rh / 2);
+      chan.lineTo(rw / 2, -rh / 2);
+      chan.lineTo(rw / 2, -rh / 2 + wall);
+      chan.lineTo(-rw / 2 + wall, -rh / 2 + wall);
+      chan.lineTo(-rw / 2 + wall, rh / 2 - wall);
+      chan.lineTo(rw / 2, rh / 2 - wall);
+      chan.lineTo(rw / 2, rh / 2);
+      chan.lineTo(-rw / 2, rh / 2);
+      chan.closePath();
+      const railGeo = new THREE.ExtrudeGeometry(chan, {
+        depth: L - 0.6,
+        bevelEnabled: false,
+      });
+      railGeo.rotateY(Math.PI / 2);
+      railGeo.translate(-(L - 0.6) / 2, 0, 0);
+      const rail = new THREE.Mesh(railGeo, railMat);
+      rail.position.set(0, ROBOT.plate.bodyTop + rh / 2, side * (halfW - 0.6));
       add(rail);
+      // the Yellow Jackets bolted to the inside of each channel, which the top
+      // view shows a pair of on either side
+      for (const fx of [-3.1, 2.2]) {
+        const can = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 2.5, 12), motorMat);
+        can.rotation.z = Math.PI / 2;
+        can.position.set(fx, ROBOT.plate.bodyTop - 1.0, side * (halfW - 1.5));
+        add(can);
+        const gb = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 1.2), darkMat);
+        gb.position.set(fx + 1.85, ROBOT.plate.bodyTop - 1.0, side * (halfW - 1.5));
+        add(gb);
+      }
       const inner = new THREE.Mesh(new THREE.BoxGeometry(L - 4.4, 1.5, 0.22), anodized);
       inner.position.set(-0.6, ROBOT.plate.bodyTop - 1.3, side * (halfW - 1.5));
       add(inner);
@@ -924,6 +958,40 @@ export class Renderer3D {
     trough.rotation.y = Math.PI / 2;
     trough.position.set(-0.4, ROBOT.hopper.floor + 2.6, 0);
     g.add(trough);
+
+    // ---- The transfer barrel. The top view has a big dark drum standing
+    // between the back of the funnel and the turret: what carries elements up
+    // out of the trough and into the shooter's chute.
+    const drumTop = ROBOT.turret.ringHeight - 0.4;
+    const drumBot = ROBOT.hopper.floor + 0.6;
+    const drum = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.75, 1.55, drumTop - drumBot, 18),
+      new THREE.MeshStandardMaterial({ color: 0x33373d, roughness: 0.72, metalness: 0.3 }),
+    );
+    drum.position.set(-halfL + ROBOT.turret.centreFromBack + 1.1, (drumTop + drumBot) / 2, 0);
+    add(drum);
+    // the two pale blue posts either side of it, which the top view shows
+    // standing proud of the deck
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 5.2, 12), anodized);
+      post.position.set(-halfL + ROBOT.turret.centreFromBack + 3.4, drumBot + 2.6, side * 3.3);
+      add(post);
+    }
+
+    // ---- Odometry pods: two sprung wheels riding the TILE, which is what the
+    // turret actually aims from.
+    for (const [px, pz] of [
+      [-halfL + 4.6, -halfW + 2.2],
+      [-halfL + 4.6, halfW - 2.2],
+    ]) {
+      const podArm = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 0.5), greyMat);
+      podArm.position.set(px + 0.9, 1.5, pz);
+      add(podArm);
+      const podWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.3, 16), darkMat);
+      podWheel.rotation.x = Math.PI / 2;
+      podWheel.position.set(px, 0.72, pz);
+      add(podWheel);
+    }
 
     // ---- Front intake: three shafts across the nose on grey end pulleys,
     // with the rubber bands strung between them.

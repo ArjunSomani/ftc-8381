@@ -38,6 +38,17 @@ describe("the shared model of our robot", () => {
     expect(ROBOT.wheel.base + ROBOT.wheel.diameter).toBeLessThanOrEqual(ROBOT.length);
   });
 
+  it("cuts the plate notch where the proboscis runs out", () => {
+    const P = ROBOT.proboscis;
+    // The notch in the bottom of the front plate is the clearance cut for the
+    // slide, so its floor has to sit at or below the rail.
+    const notchFloor = ROBOT.plate.bottom + ROBOT.plate.notchHeight;
+    expect(notchFloor).toBeLessThanOrEqual(P.z - P.height / 2 + 0.05);
+    // and it only runs along the front of the plate, not its whole length
+    expect(ROBOT.plate.notchLength).toBeGreaterThan(1);
+    expect(ROBOT.plate.notchLength).toBeLessThan(ROBOT.length / 4);
+  });
+
   it("runs the proboscis out along the TILE, not across the nose", () => {
     const P = ROBOT.proboscis;
     // The side elevation has the slide leaving through the notch in the
