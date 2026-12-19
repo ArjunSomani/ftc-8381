@@ -7,6 +7,7 @@
  * the robot performs comes from testing it, so those inputs are in real units.
  */
 import type { BotSpec } from "./bots";
+import { ROBOT } from "./robot-model";
 
 export interface ProfileInputs {
   name: string;
@@ -48,8 +49,12 @@ export interface ProfileInputs {
  */
 export const DEFAULT_PROFILE: ProfileInputs = {
   name: "Team 8381",
-  footprintW: 16.2,
-  footprintL: 17.6,
+  // Measured on the robot: 15.910551" across and 17.472244" from the intake
+  // face to the back. These were 16.2 x 17.6 before, which was close, but the
+  // chassis collides as its real oriented box, so the difference shows up in
+  // how tight a gap it fits through and in how much of it is in the zone.
+  footprintW: 15.910551,
+  footprintL: 17.472244,
   // Measured off our own odometry across all twenty League Meet 1 and 2 logs,
   // on the frames where the drive command sat at its cap long enough for the
   // chassis to be up to speed (see MEASUREMENTS for the method). Forward tops
@@ -96,7 +101,7 @@ export function buildTeamBot(sprite?: string): BotSpec {
     ...bot,
     name: "Team 8381",
     blurb: "Our robot: mecanum drive at our own stick caps, auto-aiming under-shooter turret.",
-    footprint: { w: 16.2, h: 17.6 },
+    footprint: { w: ROBOT.width, h: ROBOT.length },
   };
 }
 

@@ -1,0 +1,150 @@
+/**
+ * Team 8381's robot, measured off our own CAD renders so the 2D and 3D views
+ * draw the same machine.
+ *
+ * Everything here is in inches. The three overall numbers are the team's own
+ * measurements of the real robot: 17.472244" from the intake face to the back,
+ * 15.910551" across, and 17.483482" from the floor to the top of the camera
+ * assembly, which is the tallest thing on it. Everything else is scaled off
+ * the eight orthographic and isometric renders against those.
+ *
+ * That scaling is worth one line of justification, because the rest of this
+ * file leans on it. The side views put the whole silhouette at 1277 px long
+ * and 1281 px tall, so the measured length fixes 0.013682 in/px, and the
+ * height then comes out at 17.53" against the 17.483" measured on the robot:
+ * about a third of a percent out. The top and bottom views agree the same way,
+ * 0.929 of the length across against 0.910 measured.
+ *
+ * The mechanisms, in the team's own words from the design review:
+ *   - goBILDA Yellow Jacket motors on a GripForce mecanum set, 104 mm wheels
+ *     with 40A rollers.
+ *   - A front-floor intake: three tiers of rubber bands on a gear and chain
+ *     off another Yellow Jacket, which takes POLLEN and NECTAR alike.
+ *   - A lead-screw slide, the "proboscis", that reaches out of the front to
+ *     pull POLLEN out of a FLOWER.
+ *   - A clear hopper that feeds by gravity into curved trays, with a shutter
+ *     metering one element at a time into the shooter.
+ *   - A turret that swings 45 degrees either side of the robot's back, aimed
+ *     from the odometry pods rather than the camera, carrying a dual GripForce
+ *     Gecko 96 mm flywheel under-shooter that only ever feeds the HIVES.
+ */
+
+export const ROBOT = {
+  /** Intake face to back plate, measured on the robot. */
+  length: 17.472244,
+  /** Across the side plates, measured on the robot. */
+  width: 15.910551,
+  /** Floor to the top of the camera, measured; inside the 18" cube. */
+  height: 17.483482,
+
+  /** The red side plates, with their organic lightening pockets. */
+  plate: {
+    thickness: 0.25,
+    /**
+     * Measured off the CAD side elevation, which is 1310 px from the tile to
+     * the top of the camera for the 17.483 in we measured, so 0.01335 in/px.
+     * The plate is not a rectangle: it is a tall tower at the intake end that
+     * carries the three roller tiers, stepping down over the rest of the
+     * chassis, and it stops an inch clear of the tile so the tyres show.
+     */
+    bottom: 1.07,
+    /** Top of the front tower. */
+    top: 14.22,
+    /** Top of the plate behind the tower. */
+    bodyTop: 11.61,
+    /** How far back from the intake face the tower runs. */
+    towerLength: 3.0,
+    color: 0xa81f24,
+  },
+
+  /** Light blue anodized structure: the base plate and the inner uprights. */
+  structure: { color: 0x9dc3dd, baseThickness: 0.35, baseHeight: 2.2 },
+
+  /** GripForce mecanum, 104 mm with 40A rollers (goBILDA 3625-0202-0104). */
+  wheel: {
+    diameter: 4.094,
+    width: 1.75,
+    /** Centre to centre across the robot, off the bottom view. */
+    track: 13.1,
+    /** Centre to centre along the robot, off the side views. */
+    base: 10.0,
+  },
+
+  /** Three tiers of rubber bands across the front, lowest one at the floor. */
+  intake: {
+    tiers: 3,
+    rollerDiameter: 2.3,
+    /** Height of the bottom roller's axle. */
+    firstHeight: 1.5,
+    /** Vertical spacing between tiers. */
+    pitch: 3.3,
+    /** How much of the width the rollers span. */
+    span: 12.1,
+    color: 0x23262c,
+  },
+
+  /** Clear polycarbonate hopper walls between the side plates. */
+  hopper: { height: 9.4, floor: 2.6, inset: 2.0, backInset: 3.4 },
+
+  /**
+   * The turret ring and everything it carries. `centreFromBack` is measured
+   * forward from the back face, so the shooter sits over the rear of the
+   * chassis and fires back over it, which is why the arc is about the rear.
+   */
+  turret: {
+    ringDiameter: 6.0,
+    ringHeight: 14.5,
+    centreFromBack: 6.6,
+    /** Total swing, 45 degrees either side of straight back. */
+    arcDeg: 90,
+  },
+
+  /** Dual GripForce Gecko 96 mm, 15A (goBILDA 3632-0014-0096). */
+  shooter: {
+    flywheelDiameter: 3.78,
+    flywheelWidth: 0.55,
+    /** Gap between the pair, the squeeze that throws the element. */
+    gap: 1.9,
+    /** Axle height of the flywheel pair. */
+    axleHeight: 14.9,
+    hoodLength: 4.2,
+  },
+
+  /** The lead-screw slide that reaches into a FLOWER for its POLLEN. */
+  proboscis: {
+    /** Stowed length ahead of the intake face. */
+    stowed: 0.6,
+    /** How far past the intake face it reaches, fully out. */
+    reach: 7.5,
+    width: 2.2,
+    height: 0.9,
+    /** Axle height of the slide. */
+    z: 11.2,
+    color: 0x9dc3dd,
+  },
+
+  /**
+   * The camera, on its mast over the intake. The team does not actually aim
+   * with it (the turret works off the odometry pods), but it is the highest
+   * thing on the robot, so it is what sets the measured 17.48" height.
+   */
+  camera: { w: 2.0, h: 1.8, d: 1.6, fromFront: 2.4, color: 0x1b1e24 },
+
+  /** REV Control Hub, on the right-hand side plate. */
+  hub: { w: 4.3, h: 3.3, d: 0.9, z: 9.75, fromBack: 5.54, color: 0x4a515c },
+} as const;
+
+/**
+ * How far the proboscis is out, 0 stowed to 1 fully extended. It only reaches
+ * while the robot is actually drawing POLLEN out of a FLOWER; the rest of the
+ * time it is tucked in behind the intake, where it has to be to drive.
+ */
+export function proboscisTarget(extracting: boolean): number {
+  return extracting ? 1 : 0;
+}
+
+/** Inches the proboscis tip stands ahead of the intake face at extension `t`. */
+export function proboscisOut(t: number): number {
+  const { stowed, reach } = ROBOT.proboscis;
+  return stowed + reach * Math.max(0, Math.min(1, t));
+}

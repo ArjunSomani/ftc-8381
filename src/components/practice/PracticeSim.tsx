@@ -19,6 +19,7 @@ import {
   type Phase,
   type Score,
 } from "@/lib/practice/engine";
+import { ROBOT } from "@/lib/practice/robot-model";
 import { FIELD } from "@/lib/practice/field";
 import { buildTeamBot, STRAIGHT_CAP, STRAFE_CAP } from "@/lib/practice/profile";
 import { DEFAULT_THRESHOLDS } from "@/lib/scoring";
@@ -410,7 +411,7 @@ function Menu({
   isTouch: boolean;
 }) {
   const bot = buildTeamBot();
-  const foot = bot.footprint ?? { w: 16.2, h: 17.6 };
+  const foot = bot.footprint ?? { w: ROBOT.width, h: ROBOT.length };
   return (
     <div className="space-y-5">
       {/* Our robot (the sim is locked to team 8381's real machine) */}

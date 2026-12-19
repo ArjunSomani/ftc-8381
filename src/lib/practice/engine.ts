@@ -265,6 +265,12 @@ export interface GameState {
   turretAngle: number;
   /** Whether the turret currently has a hive locked. */
   turretLocked: boolean;
+  /**
+   * How far the proboscis is out, 0 stowed to 1 fully extended. The lead-screw
+   * slide only reaches while we are drawing POLLEN out of a FLOWER; it has to
+   * be tucked in to drive, so it runs back in as soon as we pull away.
+   */
+  proboscis: number;
 }
 
 export function createGame(bot: BotSpec): GameState {
@@ -319,6 +325,7 @@ export function createGame(bot: BotSpec): GameState {
     spriteImg: null,
     turretAngle: 0,
     turretLocked: false,
+    proboscis: 0,
   };
 }
 
@@ -373,6 +380,9 @@ export function nectarAvailable(s: GameState): number {
   if (s.time >= FLOWER_UNLOCK) return ALLIANCE_NECTAR;
   return Math.min(ALLIANCE_NECTAR, s.score.autoTips + s.score.teleopTips);
 }
+
+/** Seconds for the proboscis lead screw to run fully out, or fully in. */
+export const PROBOSCIS_TRAVEL = 0.35;
 
 /** How long a DRIVE TEAM member takes to enter the next NECTAR, in seconds. */
 export const NECTAR_FEED_DELAY = 1.6;
@@ -1154,16 +1164,22 @@ export function step(s: GameState, input: Input, dt: number): void {
   // ---- Intake from a FLOWER (proboscis). Loose pieces on the floor, the fed
   // NECTAR among them, are collected by the robot's front in stepPieces (and
   // knocked away by its other sides).
-  if (s.intakeTimer <= 0 && s.held.length < b.intake.capacity) {
-    const fi = FLOWERS.findIndex(
-      (fl, i) => s.flowerPollen[i] > 0 && dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad + 2,
-    );
-    if (fi >= 0) {
-      s.flowerPollen[fi] -= 1;
-      s.held.push("pollen");
-      s.intakeTimer = b.intake.cooldown;
-    }
+  const atFlower = FLOWERS.findIndex(
+    (fl, i) => s.flowerPollen[i] > 0 && dist(r.x, r.y, fl.x, fl.y) <= fl.r + rad + 2,
+  );
+  if (s.intakeTimer <= 0 && s.held.length < b.intake.capacity && atFlower >= 0) {
+    s.flowerPollen[atFlower] -= 1;
+    s.held.push("pollen");
+    s.intakeTimer = b.intake.cooldown;
   }
+
+  // The proboscis is only out while it is working a FLOWER. The lead screw is
+  // not instant, so it runs out and back over about a third of a second.
+  const wantProb = atFlower >= 0 && s.held.length < b.intake.capacity ? 1 : 0;
+  const probRate = dt / PROBOSCIS_TRAVEL;
+  s.proboscis = wantProb > s.proboscis
+    ? Math.min(1, s.proboscis + probRate)
+    : Math.max(0, s.proboscis - probRate);
 
   // ---- Turret tracking (for rendering + auto-aim), updated every frame.
   if (b.turret) {

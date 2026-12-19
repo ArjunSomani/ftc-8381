@@ -24,6 +24,7 @@ import {
   CELL_OPEN_W,
   downCell,
 } from "@/lib/practice/field";
+import { ROBOT, proboscisOut } from "@/lib/practice/robot-model";
 
 const C = {
   // Gray foam tiles, like the real FTC field
@@ -339,12 +340,112 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
   ctx.restore();
 }
 
+
+/** The chassis itself, already translated and rotated into the robot frame. */
+function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, hh: number) {
+  const pt = ROBOT.plate.thickness;
+
+  // light blue anodized base plate between the side rails
+  roundRect(ctx, -hw + 0.6, -hh + pt, hw * 2 - 1.2, hh * 2 - pt * 2, 1.6);
+  ctx.fillStyle = "#7fa6bf";
+  ctx.fill();
+
+  // clear polycarbonate hopper walls, as a lighter inset panel
+  const hop = ROBOT.hopper;
+  ctx.fillStyle = "rgba(205,236,230,0.5)";
+  ctx.fillRect(-hw + hop.backInset, -hh + 1.9, hw * 2 - hop.inset - hop.backInset, hh * 2 - 3.8);
+
+  // mecanum wheels: dark tyre with the canted roller stripes that make them
+  // read as mecanum rather than plain wheels
+  const wl = ROBOT.wheel.diameter;
+  const ww = ROBOT.wheel.width;
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      const cx = (sx * ROBOT.wheel.base) / 2;
+      const cy = (sy * ROBOT.wheel.track) / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = "#16181d";
+      roundRect(ctx, -wl / 2, -ww / 2, wl, ww, 0.5);
+      ctx.fill();
+      ctx.save();
+      roundRect(ctx, -wl / 2, -ww / 2, wl, ww, 0.5);
+      ctx.clip();
+      ctx.strokeStyle = "#d8a01a";
+      ctx.lineWidth = 0.42;
+      const lean = sx * sy > 0 ? 1 : -1;
+      for (let k = -4; k <= 4; k++) {
+        ctx.beginPath();
+        ctx.moveTo(k * 1.0 - lean * ww, -ww / 2);
+        ctx.lineTo(k * 1.0 + lean * ww, ww / 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.restore();
+    }
+  }
+
+  // red side plates, with a run of lightening pockets along each
+  ctx.fillStyle = "#a81f24";
+  for (const sy of [-1, 1]) {
+    ctx.fillRect(-hw, sy * hh - (sy < 0 ? 0 : pt), hw * 2, pt);
+  }
+  // front and back cross members
+  ctx.fillStyle = "#8d949e";
+  ctx.fillRect(-hw, -hh, 0.9, hh * 2);
+
+  // the three intake tiers across the nose, stacked in the real robot but
+  // drawn here as the bands you see looking down into the mouth
+  ctx.fillStyle = "#15171b";
+  ctx.fillRect(hw - 3.0, -ROBOT.intake.span / 2, 2.6, ROBOT.intake.span);
+  ctx.strokeStyle = "#2f333a";
+  ctx.lineWidth = 0.4;
+  for (let i = 0; i < ROBOT.intake.tiers; i++) {
+    const x = hw - 2.7 + i * 0.85;
+    ctx.beginPath();
+    ctx.moveTo(x, -ROBOT.intake.span / 2);
+    ctx.lineTo(x, ROBOT.intake.span / 2);
+    ctx.stroke();
+  }
+
+  // REV Control Hub on the right-hand plate
+  ctx.fillStyle = "#4a515c";
+  roundRect(ctx, -hw + ROBOT.hub.fromBack - ROBOT.hub.w / 2, hh - pt - 1.1, ROBOT.hub.w, 1.0, 0.3);
+  ctx.fill();
+
+  // proboscis, sliding out of the nose while it works a FLOWER
+  const out = proboscisOut(s.proboscis);
+  if (out > 0.05) {
+    ctx.fillStyle = "#b8bec8";
+    ctx.fillRect(hw - 2.0, -0.25, out + 2.0, 0.5);
+    ctx.fillStyle = "#9dc3dd";
+    roundRect(ctx, hw + out - 1.4, -ROBOT.proboscis.width / 2, 1.8, ROBOT.proboscis.width, 0.5);
+    ctx.fill();
+  }
+
+  // outline last, so the plates read as the edge of the robot
+  roundRect(ctx, -hw, -hh, hw * 2, hh * 2, 1.4);
+  ctx.strokeStyle = "#7c1418";
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+}
+
+/**
+ * Team 8381's robot, from above, to the measurements in robot-model.ts: red
+ * side plates with their lightening pockets, the light blue anodized base
+ * between them, four GripForce mecanum wheels with their 45-degree rollers,
+ * the three intake tiers across the nose, the clear hopper, and the turret
+ * ring over the back carrying the dual-flywheel under-shooter. The proboscis
+ * slides out of the nose whenever it is working a FLOWER.
+ *
+ * +x is the robot's forward in this frame, +y its right.
+ */
 function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
   const r = s.robot;
-  const fw = s.bot.footprint?.w ?? ROBOT_SIZE;
-  const fh = s.bot.footprint?.h ?? ROBOT_SIZE;
-  const hw = fw / 2;
-  const hh = fh / 2;
+  const fw = s.bot.footprint?.w ?? ROBOT.width;
+  const fh = s.bot.footprint?.h ?? ROBOT.length;
+  const hw = fh / 2; // half length, along local +x
+  const hh = fw / 2; // half width, along local +y
   ctx.save();
   ctx.translate(r.x, r.y);
   // shadow
@@ -356,8 +457,6 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
 
   const img = s.spriteImg;
   if (img && img.complete && img.naturalWidth > 0) {
-    // Draw the uploaded top-down sprite. Image "up" maps to robot forward (+x),
-    // so rotate an extra +90deg inside the heading frame.
     ctx.save();
     ctx.rotate(Math.PI / 2);
     const side = Math.max(fw, fh);
@@ -367,46 +466,59 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
       /* ignore draw failures */
     }
     ctx.restore();
-    // thin outline so it reads as a robot
-    roundRect(ctx, -hw, -hh, fw, fh, 2.5);
+    roundRect(ctx, -hw, -hh, fh, fw, 2.5);
     ctx.strokeStyle = "rgba(0,0,0,0.4)";
     ctx.lineWidth = 0.8;
     ctx.stroke();
   } else {
-    // Flat-color chassis
-    roundRect(ctx, -hw, -hh, fw, fh, 2.5);
-    ctx.fillStyle = s.bot.color;
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.5)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    // intake mouth (front)
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(hw - 3, -hh + 3, 3, fh - 6);
+    drawRobotBody(ctx, s, hw, hh);
   }
-  // heading barrel (so chassis facing is clear even over a photo / with a turret)
-  ctx.fillStyle = s.spriteImg || s.bot.turret ? "#5296ff" : "#0b0f18";
-  ctx.fillRect(hw - 1, -1.5, 6, 3);
   ctx.restore();
 
-  // Turret: a base ring + a barrel that auto-tracks the hive (absolute angle).
+  // Turret ring and the shooter it carries, at the absolute aim angle. It
+  // rides over the back of the chassis and fires back over it.
   if (s.bot.turret) {
     const lockColor = s.turretLocked ? "#2dd4bf" : "#97a2b8";
+    const tc = -hw + ROBOT.turret.centreFromBack;
     ctx.save();
     ctx.translate(r.x, r.y);
+    ctx.rotate(r.heading);
+    ctx.translate(tc, 0);
+    // the ring gear and its pinion stay with the chassis
     ctx.beginPath();
-    ctx.arc(0, 0, Math.min(hw, hh) * 0.55, 0, Math.PI * 2);
-    ctx.fillStyle = "#11151f";
+    ctx.arc(0, 0, ROBOT.turret.ringDiameter / 2, 0, Math.PI * 2);
+    ctx.fillStyle = "#1b1f27";
     ctx.fill();
-    ctx.strokeStyle = lockColor;
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#8d949e";
+    ctx.lineWidth = 0.5;
     ctx.stroke();
-    ctx.rotate(s.turretAngle);
-    ctx.fillStyle = lockColor;
-    ctx.fillRect(0, -1.6, Math.max(hw, hh) + 4, 3.2);
+    ctx.beginPath();
+    ctx.arc(ROBOT.turret.ringDiameter / 2 + 0.9, 0, 0.8, 0, Math.PI * 2);
+    ctx.fillStyle = "#b8bec8";
+    ctx.fill();
+    // everything above turns with the aim
+    ctx.rotate(s.turretAngle - r.heading);
+    ctx.fillStyle = "#4b535f";
+    roundRect(ctx, -2.4, -2.4, 4.8, 4.8, 1.2);
+    ctx.fill();
+    // the dual flywheels, either side of the throat, pointing out the muzzle
+    const fr = ROBOT.shooter.flywheelDiameter / 2;
+    ctx.fillStyle = "#9aa3ad";
+    for (const side of [-1, 1]) {
+      const cy = side * (ROBOT.shooter.gap / 2 + ROBOT.shooter.flywheelWidth / 2);
+      ctx.fillRect(-2.1 - fr, cy - ROBOT.shooter.flywheelWidth / 2, fr * 2, ROBOT.shooter.flywheelWidth);
+    }
+    // muzzle line out the back of the turret, lit when the CELL is locked
+    ctx.strokeStyle = lockColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-2.1, 0);
+    ctx.lineTo(-hw - 5, 0);
+    ctx.stroke();
     if (s.turretLocked) {
+      ctx.fillStyle = lockColor;
       ctx.beginPath();
-      ctx.arc(Math.max(hw, hh) + 5, 0, 2, 0, Math.PI * 2);
+      ctx.arc(-hw - 6, 0, 1.6, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

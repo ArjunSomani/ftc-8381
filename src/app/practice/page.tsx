@@ -13,7 +13,7 @@ export default function PracticePage() {
       />
       <Callout>
         A practice field for drivers, in a driver-station 3D view or top-down 2D, on our own robot:
-        17.6 by 16.2 inches, auto-aiming under-shooter at a 65-degree exit angle, and a mecanum
+        17.47 by 15.91 inches and 17.48 tall to the top of the camera, auto-aiming under-shooter at a 65-degree exit angle, and a mecanum
         drive calibrated off our own odometry: 48 inches a second forward at our 0.6 straight cap, 54
         sideways at our 0.8 strafe cap (so we are quicker sideways than forwards), 265 degrees a
         second of yaw, up to speed in 0.78 seconds and stopped in 0.3. Drive with real momentum, intake POLLEN and NECTAR, lob into the HIVE for tips, and
