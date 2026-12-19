@@ -25,6 +25,56 @@ describe("the shared model of our robot", () => {
     expect(ROBOT.plate.top).toBeLessThan(ROBOT.height);
   });
 
+  it("shoots with a single transverse flywheel stack, not a pair", () => {
+    // The CAD top view has one shaft carrying three 61 mm discs, with the
+    // motor and timing pulley beside them, not a pair straddling a throat.
+    expect(ROBOT.shooter.discs).toBe(3);
+    // 61 mm, within a 32nd of an inch
+    expect(ROBOT.shooter.flywheelDiameter).toBeCloseTo(61 / 25.4, 1);
+    expect(ROBOT.shooter.stackWidth).toBeGreaterThan(ROBOT.shooter.flywheelWidth * 2);
+    expect(ROBOT.shooter.stackWidth).toBeLessThan(1);
+    // on the aim line, so the element leaves where the turret is pointing
+    expect(ROBOT.shooter.stackOffset).toBe(0);
+    // The nip has to take a 2.8 in POLLEN, squeezed: wider than half a ball
+    // so it is not jammed, narrower than a whole one so it is gripped.
+    expect(ROBOT.shooter.hoodGap).toBeGreaterThan(2.8 / 2);
+    expect(ROBOT.shooter.hoodGap).toBeLessThan(2.8);
+    // and the wheel plus the nip must still leave the shooter inside the cube
+    expect(ROBOT.shooter.axleHeight + ROBOT.shooter.flywheelDiameter / 2).toBeLessThan(18);
+  });
+
+  it("closes the back of the ball chamber with the two perforated panels", () => {
+    const BP = ROBOT.backPanel;
+    expect(BP.top).toBeGreaterThan(BP.bottom);
+    // measured off the rear elevation: 11.0 in across the pair, 9.2 in tall
+    expect(BP.width * 2 + BP.gap).toBeCloseTo(11.0, 1);
+    expect(BP.top - BP.bottom).toBeCloseTo(9.2, 1);
+    // and they have to fit between the side plates
+    expect(BP.width * 2 + BP.gap).toBeLessThan(ROBOT.width);
+  });
+
+  it("stands the ball channel behind the intake tiers", () => {
+    const IW = ROBOT.intakeWall;
+    // the wall is behind the rollers, so the bands press an element on to it
+    expect(IW.inset).toBeGreaterThan(0.5);
+    expect(IW.inset).toBeLessThan(ROBOT.length / 4);
+    // and it runs from the TILE up past the top tier into the hopper
+    expect(IW.bottom).toBeLessThan(ROBOT.intake.firstHeight);
+    expect(IW.top).toBeGreaterThan(
+      ROBOT.intake.firstHeight + (ROBOT.intake.tiers - 1) * ROBOT.intake.pitch,
+    );
+    expect(IW.width).toBeLessThan(ROBOT.width);
+  });
+
+  it("carries the feed tray on the turret so it follows the aim", () => {
+    // The tray has to be narrow enough to swing inside the robot and wide
+    // enough to hold a 3.6 in NECTAR.
+    expect(ROBOT.tray.width).toBeGreaterThan(3.6);
+    expect(ROBOT.tray.width).toBeLessThan(ROBOT.width / 2);
+    expect(ROBOT.tray.length).toBeLessThan(ROBOT.length / 2);
+    expect(ROBOT.tray.wallHeight).toBeGreaterThan(1);
+  });
+
   it("gives the plate the stepped profile of the CAD", () => {
     expect(ROBOT.plate.bodyTop).toBeLessThan(ROBOT.plate.top);
     expect(ROBOT.plate.towerLength).toBeLessThan(ROBOT.length);

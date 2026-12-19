@@ -409,6 +409,29 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
   // back cross member
   ctx.fillStyle = "#8d949e";
   ctx.fillRect(-hw, -hh, 0.9, hh * 2);
+  // the two perforated panels closing the back of the ball chamber
+  {
+    const BP = ROBOT.backPanel;
+    ctx.fillStyle = "#4a5159";
+    for (const sy of [-1, 1]) {
+      ctx.fillRect(
+        -hw + pt,
+        sy > 0 ? BP.gap / 2 : -BP.gap / 2 - BP.width,
+        BP.thickness + 0.4,
+        BP.width,
+      );
+    }
+  }
+  // the wall the balls run up, standing behind the intake tiers
+  {
+    const IW = ROBOT.intakeWall;
+    ctx.fillStyle = "#8fb4ce";
+    ctx.fillRect(hw - IW.inset, -IW.width / 2, IW.thickness + 0.2, IW.width);
+    ctx.fillStyle = "#6b93ad";
+    for (const sy of [-1, 1]) {
+      ctx.fillRect(hw - IW.inset, sy * (IW.width / 2) - (sy < 0 ? 0 : 0.18), IW.inset - 0.4, 0.18);
+    }
+  }
 
   // The three intake shafts across the nose, each on its grey end pulleys,
   // with the rubber bands spaced along it.
@@ -545,13 +568,35 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
     ctx.fillStyle = "#4b535f";
     roundRect(ctx, -2.4, -2.4, 4.8, 4.8, 1.2);
     ctx.fill();
-    // the dual flywheels, either side of the throat, pointing out the muzzle
-    const fr = ROBOT.shooter.flywheelDiameter / 2;
-    ctx.fillStyle = "#9aa3ad";
-    for (const side of [-1, 1]) {
-      const cy = side * (ROBOT.shooter.gap / 2 + ROBOT.shooter.flywheelWidth / 2);
-      ctx.fillRect(-2.1 - fr, cy - ROBOT.shooter.flywheelWidth / 2, fr * 2, ROBOT.shooter.flywheelWidth);
+    // the single flywheel stack on its transverse shaft, off to one side, with
+    // the transfer tray feeding the nip underneath it
+    const SH = ROBOT.shooter;
+    const fr = SH.flywheelDiameter / 2;
+    const sz0 = SH.stackOffset;
+    // the tray, which rides round with the turret
+    ctx.fillStyle = "#8fb4ce";
+    roundRect(ctx, -1.2, sz0 - ROBOT.tray.width / 2, ROBOT.tray.length, ROBOT.tray.width, 0.3);
+    ctx.fill();
+    // the shaft and its timing pulley
+    ctx.fillStyle = "#9aa2ad";
+    ctx.fillRect(-2.3, sz0 - 4.1, 0.4, 5.6);
+    ctx.fillStyle = "#23262c";
+    ctx.fillRect(-2.66, sz0 - 1.69, 1.12, 0.38);
+    // the motor beside it
+    ctx.fillStyle = "#e8b317";
+    roundRect(ctx, -2.77, sz0 - 4.8, 1.34, 2.6, 0.3);
+    ctx.fill();
+    // the three discs
+    ctx.fillStyle = "#d8d3c6";
+    const pitch = (SH.stackWidth - SH.flywheelWidth) / (SH.discs - 1);
+    for (let i = 0; i < SH.discs; i++) {
+      const cy = sz0 - SH.stackWidth / 2 + i * pitch;
+      ctx.fillRect(-2.1 - fr, cy, fr * 2, SH.flywheelWidth);
     }
+    // the hood wrapping it
+    ctx.strokeStyle = "#6f7883";
+    ctx.lineWidth = 0.22;
+    ctx.strokeRect(-2.1 - fr - SH.hoodGap, sz0 - SH.stackWidth / 2 - 0.6, fr * 2 + SH.hoodGap * 2, SH.stackWidth + 1.2);
     // muzzle line out the back of the turret, lit when the CELL is locked
     ctx.strokeStyle = lockColor;
     ctx.lineWidth = 1.4;

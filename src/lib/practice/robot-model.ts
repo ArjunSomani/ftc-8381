@@ -131,14 +131,78 @@ export const ROBOT = {
   },
 
   /** Dual GripForce Gecko 96 mm, 15A (goBILDA 3632-0014-0096). */
+  /**
+   * The shooter is a single UNDERSHOOTER: one flywheel stack on a transverse
+   * shaft, with the element passing underneath it and being squeezed between
+   * the wheel and a hood. Measured off the CAD top and side elevations: a
+   * goBILDA 61 mm wheel, three discs on one shaft, the axle just under the
+   * camera so the whole assembly stays inside the 18 inch cube.
+   */
   shooter: {
-    flywheelDiameter: 3.78,
-    flywheelWidth: 0.55,
-    /** Gap between the pair, the squeeze that throws the element. */
-    gap: 1.9,
-    /** Axle height of the flywheel pair. */
-    axleHeight: 14.9,
+    /** 61 mm goBILDA flywheel. */
+    flywheelDiameter: 2.4,
+    /** One disc. */
+    flywheelWidth: 0.24,
+    /** Three of them stacked on the shaft. */
+    discs: 3,
+    /** Total width of the stack, including the spacing between discs. */
+    stackWidth: 0.71,
+    /** Height of the single transverse flywheel axle above the TILE. */
+    axleHeight: 15.99,
+    /**
+     * The nip: how far the guide sits off the wheel where the element passes.
+     * A 2.8 in POLLEN is squeezed through it, so it is a little under the
+     * ball, not a little over the wheel.
+     */
+    hoodGap: 2.3,
+    /**
+     * The stack sits on the turret axis, so the element leaves along the aim
+     * line. The motor and pulley hang off to one side of it, which is what
+     * the CAD top view shows beside the wheel.
+     */
+    stackOffset: 0,
+    /** Diameter of the timing pulley on the motor side of the shaft. */
+    pulleyDiameter: 1.12,
     hoodLength: 4.2,
+  },
+
+  /**
+   * The tray that rides on the turret: a curved trough that takes the element
+   * off the transfer and carries it around to the nip under the flywheel, so
+   * the feed follows the turret wherever it is aimed.
+   */
+  tray: {
+    width: 4.0,
+    length: 4.6,
+    wallHeight: 1.5,
+    thickness: 0.14,
+  },
+
+  /**
+   * The wall the balls run up: a panel standing behind the intake tiers, so
+   * the bands press each element against it on the way into the hopper.
+   */
+  intakeWall: {
+    /** How far in from the intake face the wall stands. */
+    inset: 3.35,
+    bottom: 1.1,
+    top: 14.4,
+    width: 13.4,
+    thickness: 0.2,
+  },
+
+  /**
+   * The two perforated panels that close the back of the robot and form the
+   * rear wall of the ball chamber. Measured off the rear elevation.
+   */
+  backPanel: {
+    bottom: 0.43,
+    top: 9.63,
+    /** Each panel. */
+    width: 5.3,
+    /** Gap down the centre line between the pair. */
+    gap: 0.4,
+    thickness: 0.22,
   },
 
   /** The lead-screw slide that reaches into a FLOWER for its POLLEN. */
