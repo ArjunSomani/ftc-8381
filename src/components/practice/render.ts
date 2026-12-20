@@ -24,7 +24,7 @@ import {
   CELL_OPEN_W,
   downCell,
 } from "@/lib/practice/field";
-import { ROBOT, proboscisOut } from "@/lib/practice/robot-model";
+import { COWL_RADIUS, ROBOT, proboscisOut } from "@/lib/practice/robot-model";
 
 const C = {
   // Gray foam tiles, like the real FTC field
@@ -578,23 +578,35 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
     const fx = -SH.axleForward;
     const mx = 0.4;
     const CW = SH.cowl;
-    // the cowl footprint: a long wedge over the back of the robot, open at the
-    // mouth, drawn first so the running gear sits on top of it
+    // The undershooter seen from above: the arc wrapping under the shaft reads
+    // as a rectangle from the open far end round to the tangent, with the
+    // extension carrying on out past it. Drawn first, so the running gear and
+    // the side walls sit on top of it.
+    const exit2 = ((s.bot.shooter.exitAngleDeg ?? 65) * Math.PI) / 180;
+    const tanX2 = fx - COWL_RADIUS * Math.sin(exit2);
+    const a0b = Math.atan2(-COWL_RADIUS * Math.cos(exit2), -COWL_RADIUS * Math.sin(exit2));
+    const farX2 = fx + COWL_RADIUS * Math.cos(a0b + (CW.wrapDeg * Math.PI) / 180);
     ctx.fillStyle = "#33373d";
-    ctx.fillRect(-CW.mouth, -CW.halfWidth, CW.mouth - CW.tail, CW.halfWidth * 2);
-    ctx.strokeStyle = "#5a6068";
-    ctx.lineWidth = 0.18;
-    ctx.strokeRect(-CW.mouth, -CW.halfWidth, CW.mouth - CW.tail, CW.halfWidth * 2);
+    ctx.fillRect(tanX2, -CW.halfWidth, farX2 - tanX2, CW.halfWidth * 2);
+    // the extension off the muzzle side
+    const tipX2 = tanX2 - Math.cos(exit2) * CW.extension;
+    ctx.fillStyle = "#4a5058";
+    ctx.fillRect(tipX2, -CW.halfWidth, tanX2 - tipX2, CW.halfWidth * 2);
+    // the side walls that carry both shafts
+    ctx.fillStyle = "#6a717b";
+    for (const edge of [-1, 1]) {
+      ctx.fillRect(tipX2, edge * CW.halfWidth - (edge > 0 ? 0 : 0.22), farX2 - tipX2, 0.22);
+    }
     // the tray, which rides round with the turret
     ctx.fillStyle = "#8fb4ce";
-    roundRect(ctx, fx + 0.4, -ROBOT.tray.width / 2, ROBOT.tray.length, ROBOT.tray.width, 0.3);
+    roundRect(ctx, farX2 - ROBOT.tray.length, -ROBOT.tray.width / 2, ROBOT.tray.length, ROBOT.tray.width, 0.3);
     ctx.fill();
     // the belt between the two pulleys
     ctx.strokeStyle = "#16181c";
     ctx.lineWidth = 0.32;
     ctx.beginPath();
-    ctx.moveTo(mx, SH.drivePulleyOffset);
-    ctx.lineTo(fx, SH.drivePulleyOffset);
+    ctx.moveTo(mx, SH.pulleyOffset);
+    ctx.lineTo(fx, SH.pulleyOffset);
     ctx.stroke();
     // the motor shaft: can, drive pulley, inertia stack
     ctx.fillStyle = "#9aa2ad";
@@ -603,21 +615,18 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
     roundRect(ctx, mx - 0.67, SH.motorOffset - 1.3, 1.34, 2.6, 0.3);
     ctx.fill();
     ctx.fillStyle = "#23262c";
-    ctx.fillRect(mx - SH.drivePulleyDiameter / 2, SH.drivePulleyOffset - 0.18, SH.drivePulleyDiameter, 0.36);
+    ctx.fillRect(mx - SH.drivePulleyDiameter / 2, SH.pulleyOffset - 0.18, SH.drivePulleyDiameter, 0.36);
     ctx.fillStyle = "#d8d3c6";
     ctx.fillRect(mx - IN.diameter / 2, IN.offset - IN.stackWidth / 2, IN.diameter, IN.stackWidth);
     // the driven pulley on the flywheel shaft
     ctx.fillStyle = "#23262c";
-    ctx.fillRect(fx - SH.drivenPulleyDiameter / 2, SH.drivePulleyOffset - 0.18, SH.drivenPulleyDiameter, 0.36);
+    ctx.fillRect(fx - SH.drivenPulleyDiameter / 2, SH.pulleyOffset - 0.18, SH.drivenPulleyDiameter, 0.36);
     // the two dimpled wheels
     ctx.fillStyle = "#3b4048";
     for (const side of [-1, 1]) {
       const cy = (side * SH.flywheelSpacing) / 2;
       ctx.fillRect(fx - fr, cy - SH.flywheelWidth / 2, fr * 2, SH.flywheelWidth);
     }
-    // the flared lip at the mouth
-    ctx.fillStyle = "#5a6068";
-    ctx.fillRect(-CW.mouth - 0.8, -CW.halfWidth - 0.25, 0.8, CW.halfWidth * 2 + 0.5);
     // muzzle line out the back of the turret, lit when the CELL is locked
     ctx.strokeStyle = lockColor;
     ctx.lineWidth = 1.4;

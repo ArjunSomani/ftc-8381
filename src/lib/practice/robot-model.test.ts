@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  COWL_RADIUS,
   ROBOT,
   TURRET_AXIS_BEHIND,
   muzzleHeight,
@@ -48,8 +49,8 @@ describe("the shared model of our robot", () => {
     // the two shafts are genuinely apart, or there would be nothing to belt
     expect(SH.inertia.axleHeight - SH.axleHeight).toBeGreaterThan(1);
     // and both pulleys sit at the same offset, so the belt runs square
-    expect(SH.drivePulleyOffset).toBe(SH.drivePulleyOffset);
-    expect(SH.inertia.offset).toBeGreaterThan(SH.drivePulleyOffset);
+    expect(SH.pulleyOffset).toBe(SH.pulleyOffset);
+    expect(SH.inertia.offset).toBeGreaterThan(SH.pulleyOffset);
   });
 
   it("throws with two coaxial dimpled wheels that can grip an element", () => {
@@ -70,37 +71,46 @@ describe("the shared model of our robot", () => {
     );
   });
 
-  it("hangs the cowl over the back of the robot, roof highest at the mouth", () => {
-    const CW = ROBOT.shooter.cowl;
-    // the mouth is forward of the turret axis and the tail runs back from it
-    expect(CW.mouth).toBeGreaterThan(0);
-    expect(CW.tail).toBeLessThan(0);
-    // it is compact: short enough either side of the axis that it can swing
-    // right round without sweeping through the hopper behind it
-    expect(CW.mouth + Math.abs(CW.tail)).toBeLessThan(ROBOT.turret.centreFromBack);
-    // and its roof pokes just above the red side plates, as the CAD shows
-    expect(CW.roofAtMouth).toBeGreaterThan(ROBOT.plate.top);
-    expect(CW.roofAtMouth - ROBOT.plate.top).toBeLessThan(0.6);
-    // the roof slopes down toward that tail
-    expect(CW.roofAtMouth).toBeGreaterThan(CW.roofAtTail);
-    // and it all stays under the camera
-    expect(CW.roofAtMouth).toBeLessThan(ROBOT.height);
+  it("wraps the undershooter arc under the flywheel shaft, not over it", () => {
+    const SH = ROBOT.shooter;
+    const CW = SH.cowl;
+    // the arc stands a nip outside the wheels it is concentric with
+    expect(COWL_RADIUS).toBeCloseTo(SH.flywheelDiameter / 2 + SH.hoodGap, 6);
+    // it runs under the shaft: its low point is below the wheels, and the arc
+    // stops short of coming back up over them
+    expect(SH.axleHeight - COWL_RADIUS).toBeLessThan(SH.axleHeight - SH.flywheelDiameter / 2);
+    expect(CW.wrapDeg).toBeGreaterThan(90);
+    expect(CW.wrapDeg).toBeLessThan(180);
+    // and the whole thing fits inside the frame rather than hanging out of it
     expect(CW.halfWidth * 2).toBeLessThan(ROBOT.width);
+    expect(SH.axleHeight + COWL_RADIUS).toBeLessThan(ROBOT.height + 0.5);
   });
 
-  it("leaves a nip between the wheels and the cowl floor an element fits", () => {
+  it("stands the two shafts on two levels with a belt between them", () => {
     const SH = ROBOT.shooter;
-    const wheelTop = SH.axleHeight + SH.flywheelDiameter / 2;
-    const wheelBottom = SH.axleHeight - SH.flywheelDiameter / 2;
-    // the wheels clear the roof they sit under
-    expect(wheelTop).toBeLessThanOrEqual(SH.cowl.roofAtMouth);
-    // a 2.8 in POLLEN on the floor is squeezed, not swallowed or missed
-    const squeeze = SH.cowl.floor + 2.8 - wheelBottom;
-    expect(squeeze).toBeGreaterThan(0.2);
-    expect(squeeze).toBeLessThan(1.2);
-    // and the wheels sit up at the mouth end, where the roof is high
-    expect(SH.axleForward).toBeGreaterThan(0);
-    expect(SH.axleForward).toBeLessThan(SH.cowl.mouth);
+    // the motor and its inertia ride high, the wheels low
+    expect(SH.inertia.axleHeight).toBeGreaterThan(SH.axleHeight);
+    const centres = SH.inertia.axleHeight - SH.axleHeight;
+    // a 2 mm belt wants a sensible centre distance, clear of both pulleys
+    expect(SH.beltPitchMm).toBe(2);
+    expect(centres).toBeGreaterThan(
+      (SH.drivePulleyDiameter + SH.drivenPulleyDiameter) / 2,
+    );
+    // both pulleys sit on the same side so the belt runs square
+    expect(SH.pulleyOffset).toBeGreaterThan(0);
+    expect(SH.inertia.offset).toBeGreaterThan(SH.pulleyOffset);
+  });
+
+  it("keeps the turret low on its mount plate, under the shooter", () => {
+    // the bearing sits just above the red plate's back section, not up level
+    // with the shafts: the whole shooter stands on top of it
+    expect(ROBOT.turret.ringHeight).toBeGreaterThan(ROBOT.plate.bodyTop);
+    expect(ROBOT.turret.ringHeight - ROBOT.plate.bodyTop).toBeLessThan(1.0);
+    expect(ROBOT.turret.ringHeight).toBeLessThan(ROBOT.shooter.axleHeight);
+    // and the side walls peak above it, where the CAD puts them
+    expect(ROBOT.shooter.cowl.wallTop).toBeGreaterThan(ROBOT.turret.ringHeight);
+    expect(ROBOT.shooter.cowl.wallTop).toBeGreaterThan(ROBOT.shooter.cowl.wallBack);
+    expect(ROBOT.shooter.cowl.wallTop).toBeLessThan(ROBOT.height);
   });
 
   it("closes the back of the ball chamber with the two perforated panels", () => {
@@ -131,8 +141,10 @@ describe("the shared model of our robot", () => {
     // the engine takes its muzzle height straight off this model now, so the
     // shot you watch cannot drift from the shot that scores
     expect(muzzleHeight(exit)).toBeCloseTo(MUZZLE_HEIGHT, 6);
-    expect(MUZZLE_HEIGHT).toBeGreaterThan(ROBOT.shooter.cowl.floor);
-    expect(MUZZLE_HEIGHT).toBeLessThan(ROBOT.shooter.axleHeight);
+    // it is the tip of the extension: above the arc's low point, and about
+    // level with the shaft it comes off
+    expect(MUZZLE_HEIGHT).toBeGreaterThan(ROBOT.shooter.axleHeight - COWL_RADIUS);
+    expect(MUZZLE_HEIGHT).toBeLessThan(ROBOT.shooter.cowl.wallTop);
   });
 
   it("puts the muzzle well inside the frame, not out at the bumper", () => {
@@ -155,7 +167,7 @@ describe("the shared model of our robot", () => {
     expect(ratio).toBeLessThan(1);
     // the inertia rides on the faster shaft, which is where it stores most,
     // since the energy it holds goes with the square of the speed
-    expect(SH.inertia.offset).toBeGreaterThan(SH.drivePulleyOffset);
+    expect(SH.inertia.offset).toBeGreaterThan(SH.pulleyOffset);
   });
 
   it("carries the feed tray on the turret so it follows the aim", () => {

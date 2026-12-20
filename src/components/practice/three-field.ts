@@ -32,7 +32,7 @@ import {
   RED_ALLIANCE_AREA,
   BLUE_ALLIANCE_AREA,
 } from "@/lib/practice/field";
-import { ROBOT, proboscisOut } from "@/lib/practice/robot-model";
+import { COWL_RADIUS, ROBOT, proboscisOut } from "@/lib/practice/robot-model";
 import { drawFieldStatic } from "./render";
 
 /**
@@ -1009,20 +1009,30 @@ export class Renderer3D {
     // ---- The hopper. The front elevation is mostly hopper: a clear funnel
     // spanning the chassis between the plates, rim just under the turret deck,
     // tapering down to the throat that feeds the shooter.
+    //
+    // It lives in the FRONT of the robot, not all the way through it: the top
+    // view puts the clear hopper at one end and the shooter at the other, so
+    // it is bounded behind by the turret, whose arc hangs down where the bowl
+    // used to reach. It stays full width across the chassis.
     const br = ROBOT.hopper.bowlRadius;
     const funnelH = ROBOT.hopper.lip - ROBOT.hopper.floor;
+    // from the ball channel at the front back to just clear of the shooter
+    const hopBack = -halfL + ROBOT.turret.centreFromBack + COWL_RADIUS - 0.4;
+    const hopFront = halfL - ROBOT.intakeWall.inset - 0.2;
+    const hopX = (hopBack + hopFront) / 2;
+    const hopScaleX = (hopFront - hopBack) / 2 / br;
     const funnel = new THREE.Mesh(
       new THREE.CylinderGeometry(br, ROBOT.hopper.throatWidth / 2 + 0.6, funnelH, 30, 1, true),
       clearMat,
     );
-    funnel.scale.set(0.68, 1, (halfW - 0.75) / br);
-    funnel.position.set(-0.4, ROBOT.hopper.floor + funnelH / 2, 0);
+    funnel.scale.set(hopScaleX, 1, (halfW - 0.75) / br);
+    funnel.position.set(hopX, ROBOT.hopper.floor + funnelH / 2, 0);
     g.add(funnel);
     // the lip ring round its mouth
     const lip = new THREE.Mesh(new THREE.TorusGeometry(br, 0.16, 8, 44), greyMat);
     lip.rotation.x = Math.PI / 2;
-    lip.scale.set(0.68, (halfW - 0.75) / br, 1);
-    lip.position.set(-0.4, ROBOT.hopper.lip, 0);
+    lip.scale.set(hopScaleX, (halfW - 0.75) / br, 1);
+    lip.position.set(hopX, ROBOT.hopper.lip, 0);
     add(lip);
     // the two perforated throat panels the funnel necks down into, which the
     // front elevation shows standing proud in the middle of the opening
@@ -1031,7 +1041,7 @@ export class Renderer3D {
         new THREE.BoxGeometry(0.22, 4.4, 2.6),
         new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.4 }),
       );
-      panel.position.set(-0.4 + side * 1.5, ROBOT.hopper.floor + 4.6, 0);
+      panel.position.set(hopX + side * 1.5, ROBOT.hopper.floor + 4.6, 0);
       add(panel);
     }
     // the trough underneath that the elements settle into
@@ -1041,7 +1051,7 @@ export class Renderer3D {
     );
     trough.rotation.z = Math.PI / 2;
     trough.rotation.y = Math.PI / 2;
-    trough.position.set(-0.4, ROBOT.hopper.floor + 2.6, 0);
+    trough.position.set(hopX, ROBOT.hopper.floor + 2.6, 0);
     g.add(trough);
 
     // ---- The transfer barrel. The top view has a big dark drum standing
@@ -1053,7 +1063,9 @@ export class Renderer3D {
       new THREE.CylinderGeometry(1.75, 1.55, drumTop - drumBot, 18),
       new THREE.MeshStandardMaterial({ color: 0x33373d, roughness: 0.72, metalness: 0.3 }),
     );
-    drum.position.set(-halfL + ROBOT.turret.centreFromBack + 1.1, (drumTop + drumBot) / 2, 0);
+    // it bridges the back of the bowl to the turret's own tray
+    const drumX = -halfL + ROBOT.turret.centreFromBack + 1.4;
+    drum.position.set(drumX, (drumTop + drumBot) / 2, 0);
     add(drum);
     // the two pale blue posts either side of it, which the top view shows
     // standing proud of the deck
@@ -1296,9 +1308,26 @@ export class Renderer3D {
 
     // The shooter hangs off the BACK of the turret group (local -x), so when
     // the group yaws to the aim angle the muzzle points at the CELL.
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(ringR - 0.2, ringR - 0.2, 0.5, 24), greyMat);
-    deck.castShadow = true;
+    // The mount plate is an annulus, not a disc: the arc of the undershooter
+    // hangs down through its bore, so a solid plate here would slice through
+    // the scoop. The shooter's side walls stand on the ring of plate left.
+    const deck = new THREE.Mesh(
+      new THREE.RingGeometry(ringR - 1.25, ringR - 0.15, 36),
+      greyMat,
+    );
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.y = 0.25;
     turret.add(deck);
+    // two spars across that bore, which the shooter's walls bolt down to
+    for (const sz of [-1, 1]) {
+      const spar = new THREE.Mesh(
+        new THREE.BoxGeometry((ringR - 0.3) * 2, 0.5, 0.35),
+        greyMat,
+      );
+      spar.position.set(0, 0.25, sz * (ROBOT.shooter.cowl.halfWidth + 0.2));
+      spar.castShadow = true;
+      turret.add(spar);
+    }
     // There is no chute standing on this deck. An element never comes up
     // through the middle of the turret: it runs along the tray, under the
     // wheels and out of the cowl mouth, all of it well below this deck. The
@@ -1365,7 +1394,7 @@ export class Renderer3D {
     wheels.position.set(flyX, flyY, 0);
     turret.add(wheels);
     const flyShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.2, SH.drivePulleyOffset * 2 + 1.4, 12),
+      new THREE.CylinderGeometry(0.2, 0.2, SH.pulleyOffset * 2 + 1.4, 12),
       steelMat,
     );
     flyShaft.rotation.x = Math.PI / 2;
@@ -1382,7 +1411,7 @@ export class Renderer3D {
       darkMat,
     );
     dp.rotation.x = Math.PI / 2;
-    dp.position.set(flyX, flyY, SH.drivePulleyOffset);
+    dp.position.set(flyX, flyY, SH.pulleyOffset);
     turret.add(dp);
 
     // --- the motor shaft: the Yellow Jacket, its drive pulley, the inertia
@@ -1418,7 +1447,7 @@ export class Renderer3D {
       darkMat,
     );
     drivePulley.rotation.x = Math.PI / 2;
-    drivePulley.position.set(motX, motY, SH.drivePulleyOffset);
+    drivePulley.position.set(motX, motY, SH.pulleyOffset);
     turret.add(drivePulley);
     // the inertia: a stack of steel discs, dead weight by design
     const inertia = new THREE.Group();
@@ -1453,29 +1482,19 @@ export class Renderer3D {
       run.position.set(
         motX + bdx / 2 - Math.sin(beltAng) * off,
         motY + bdy / 2 + Math.cos(beltAng) * off,
-        SH.drivePulleyOffset,
+        SH.pulleyOffset,
       );
       run.rotation.z = beltAng;
       turret.add(run);
     }
 
-    // --- the cowl, traced off the side elevation rather than guessed at. It
-    // is not a drum wrapped round the wheels: it is a long wedge hanging over
-    // the back of the robot, its roof highest at the mouth and sloping away to
-    // the back edge, with a floor the element runs along underneath. The
-    // element is squeezed between the wheels and that floor and thrown out of
-    // the open mouth, which is what makes it an undershooter.
+    // --- the UNDERSHOOTER itself: an arc extruded about the flywheel shaft,
+    // with a straight extension off the muzzle side and a wall closing each
+    // end. The element runs round the inside of that arc, squeezed between it
+    // and the wheels, and comes off the extension. It is not a flat roofed box
+    // over the top: everything that touches the element is below the shaft.
     const exit = ((bot.shooter.exitAngleDeg ?? 65) * Math.PI) / 180;
     const CW = SH.cowl;
-    // local coordinates in the turret group: the muzzle is at -x, so a
-    // measurement taken toward the muzzle lands at minus that value.
-    const mouthX = -CW.mouth;
-    const tailX = -CW.tail;
-    const roofMouthY = CW.roofAtMouth - ROBOT.turret.ringHeight;
-    const roofTailY = CW.roofAtTail - ROBOT.turret.ringHeight;
-    const floorY = CW.floor - ROBOT.turret.ringHeight;
-    // the roof is flat over the wheels and only starts dropping behind them
-    const kneeX = flyX + 0.8;
     const hoodMat = new THREE.MeshStandardMaterial({
       color: 0x3f444b,
       roughness: 0.55,
@@ -1484,98 +1503,101 @@ export class Renderer3D {
       side: THREE.DoubleSide,
     });
 
-    // the two side cheeks, extruded from the measured silhouette
-    const cheekShape = new THREE.Shape();
-    cheekShape.moveTo(mouthX, roofMouthY);
-    cheekShape.lineTo(kneeX, roofMouthY);
-    cheekShape.lineTo(tailX, roofTailY);
-    cheekShape.lineTo(tailX, floorY);
-    cheekShape.lineTo(mouthX, floorY);
-    cheekShape.closePath();
-    const cheekGeo = new THREE.ExtrudeGeometry(cheekShape, {
-      depth: 0.14,
+    // The element leaves where the arc's tangent already points at the exit
+    // angle, so that is where the arc stops and the extension takes over. The
+    // muzzle is at turret-local -x, so "out" is -x here.
+    const R = COWL_RADIUS;
+    const tanX = flyX - R * Math.sin(exit);
+    const tanY = flyY - R * Math.cos(exit);
+    // angles round the shaft, with the arc running from there under the wheels
+    const a0 = Math.atan2(tanY - flyY, tanX - flyX);
+    const a1 = a0 + (CW.wrapDeg * Math.PI) / 180;
+    const farX = flyX + R * Math.cos(a1);
+    const farY = flyY + R * Math.sin(a1);
+    // the extension, tangent to the arc, running out and up at the exit angle
+    const dx = -Math.cos(exit);
+    const dy = Math.sin(exit);
+    const tipX = tanX + dx * CW.extension;
+    const tipY = tanY + dy * CW.extension;
+
+    const shellT = 0.18;
+    const cowlSpan = CW.halfWidth * 2;
+
+    // the arc, a band of sheet swept about the shaft
+    const cowlBandShape = new THREE.Shape();
+    cowlBandShape.absarc(flyX, flyY, R, a0, a1, false);
+    cowlBandShape.absarc(flyX, flyY, R + shellT, a1, a0, true);
+    cowlBandShape.closePath();
+    const cowlBandGeo = new THREE.ExtrudeGeometry(cowlBandShape, {
+      depth: cowlSpan,
+      bevelEnabled: false,
+    });
+    cowlBandGeo.translate(0, 0, -CW.halfWidth);
+    const cowlBand = new THREE.Mesh(cowlBandGeo, hoodMat);
+    cowlBand.castShadow = true;
+    cowlBand.receiveShadow = true;
+    turret.add(cowlBand);
+
+    // the extension off the muzzle side, carrying on from the tangent
+    const extLen = CW.extension;
+    const ext = new THREE.Mesh(
+      new THREE.BoxGeometry(extLen, shellT, cowlSpan),
+      hoodMat,
+    );
+    ext.position.set(tanX + (dx * extLen) / 2, tanY + (dy * extLen) / 2, 0);
+    ext.rotation.z = Math.atan2(dy, dx);
+    ext.castShadow = true;
+    turret.add(ext);
+
+    // --- the two side walls. The CAD has them as thick plates carrying both
+    // shafts, their top edge peaking over the wheels and dropping away to the
+    // back, with the inertia stack poking up above them on its own neck.
+    const wallTopY = CW.wallTop - ROBOT.turret.ringHeight;
+    const wallBackY = CW.wallBack - ROBOT.turret.ringHeight;
+    const wallShape = new THREE.Shape();
+    wallShape.moveTo(tipX, tipY);
+    wallShape.lineTo(tanX, tanY);
+    wallShape.absarc(flyX, flyY, R, a0, a1, false);
+    wallShape.lineTo(farX, wallBackY);
+    wallShape.lineTo(flyX - 0.3, wallTopY);
+    wallShape.lineTo(tipX, tipY + 1.2);
+    wallShape.closePath();
+    const wallGeo = new THREE.ExtrudeGeometry(wallShape, {
+      depth: 0.22,
       bevelEnabled: false,
     });
     for (const edge of [-1, 1]) {
-      const cheek = new THREE.Mesh(cheekGeo, hoodMat);
-      cheek.position.z = edge * CW.halfWidth - (edge > 0 ? 0 : 0.14);
-      cheek.castShadow = true;
-      turret.add(cheek);
+      const w = new THREE.Mesh(wallGeo, greyMat);
+      w.position.z = edge * (CW.halfWidth + 0.02) - (edge > 0 ? 0 : 0.22);
+      w.castShadow = true;
+      turret.add(w);
     }
-
-    const cowlSpan = CW.halfWidth * 2;
-    // the roof stops a little short of the mouth, so you can see the wheels
-    // through the opening they throw out of
-    const roofLip = mouthX + 0.55;
-    const roofFlat = new THREE.Mesh(
-      new THREE.BoxGeometry(kneeX - roofLip, 0.14, cowlSpan),
-      hoodMat,
-    );
-    roofFlat.position.set((roofLip + kneeX) / 2, roofMouthY - 0.07, 0);
-    roofFlat.castShadow = true;
-    turret.add(roofFlat);
-    // and the long sloping stretch behind them
-    const slopeLen = Math.hypot(tailX - kneeX, roofTailY - roofMouthY);
-    const roofSlope = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.16, cowlSpan), hoodMat);
-    roofSlope.position.set((kneeX + tailX) / 2, (roofMouthY + roofTailY) / 2 - 0.08, 0);
-    roofSlope.rotation.z = Math.atan2(roofTailY - roofMouthY, tailX - kneeX);
-    roofSlope.castShadow = true;
-    turret.add(roofSlope);
-    // the flange turned down off the front edge of the roof
-    const flange = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, cowlSpan), hoodMat);
-    flange.position.set(roofLip, roofMouthY - 0.45, 0);
-    turret.add(flange);
-    // the pedestal that carries the motor shaft above the roof, rather than
-    // leaving the motor and its inertia hanging in the air
-    const pedW = Math.abs(SH.motorOffset) + 1.2;
-    const roofAtMot = roofMouthY + ((motX - kneeX) / (tailX - kneeX)) * (roofTailY - roofMouthY);
-    const ped = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, motY - roofAtMot, pedW),
+    // the bosses each shaft turns in, on the outside of those walls
+    for (const edge of [-1, 1]) {
+      for (const [bx, by] of [
+        [flyX, flyY],
+        [motX, motY],
+      ]) {
+        const boss = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.46, 0.46, 0.3, 16),
+          steelMat,
+        );
+        boss.rotation.x = Math.PI / 2;
+        boss.position.set(bx, by, edge * (CW.halfWidth + 0.35));
+        turret.add(boss);
+      }
+    }
+    // and the neck that carries the motor shaft up above the wall line
+    const neck = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, motY - wallTopY + 0.6, cowlSpan - 0.2),
       greyMat,
     );
-    ped.position.set(motX, (motY + roofAtMot) / 2, SH.motorOffset / 2);
-    ped.castShadow = true;
-    turret.add(ped);
-    // and the two bearing bosses the flywheel shaft turns in
-    for (const edge of [-1, 1]) {
-      const boss = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.5, 0.5, 0.3, 16),
-        steelMat,
-      );
-      boss.rotation.x = Math.PI / 2;
-      boss.position.set(flyX, flyY, edge * (CW.halfWidth + 0.15));
-      turret.add(boss);
-    }
+    neck.position.set(motX, (motY + wallTopY) / 2 + 0.3, 0);
+    turret.add(neck);
 
-    // the floor the element runs along, a nip under the wheels
-    const cowlFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(tailX - mouthX, 0.16, cowlSpan),
-      hoodMat,
-    );
-    cowlFloor.position.set((mouthX + tailX) / 2, floorY + 0.08, 0);
-    turret.add(cowlFloor);
-    // and the plate closing the back of it
-    const cowlBack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, roofTailY - floorY, cowlSpan),
-      hoodMat,
-    );
-    cowlBack.position.set(tailX - 0.08, (roofTailY + floorY) / 2, 0);
-    turret.add(cowlBack);
-
-    // the flared lip off the mouth, which sets the exit angle
-    const rampLen = CW.lipLength;
-    // the element leaves up and toward -x
-    const ux = -Math.cos(exit);
-    const uy = Math.sin(exit);
-    const cowlLip = new THREE.Mesh(new THREE.BoxGeometry(rampLen, 0.16, cowlSpan + 0.5), hoodMat);
-    cowlLip.position.set(mouthX + (ux * rampLen) / 2, floorY + (uy * rampLen) / 2, 0);
-    // the box runs along its own +x, so tilting by -exit lifts its -x end
-    cowlLip.rotation.z = -exit;
-    cowlLip.castShadow = true;
-    turret.add(cowlLip);
-
-    // ---- The transfer tray, which rides with the turret: a trough that takes
-    // the element off the transfer barrel and carries it under the wheels.
+    // ---- The TRAY and the TRANSFER AREA, which ride with the turret. The
+    // element comes up the chassis barrel, drops into this trough at the open
+    // end of the arc, and is pushed round into the nip by the feed roller.
     const TR = ROBOT.tray;
     const trayMat = new THREE.MeshStandardMaterial({
       color: ROBOT.structure.color,
@@ -1583,35 +1605,49 @@ export class Renderer3D {
       metalness: 0.4,
       side: THREE.DoubleSide,
     });
-    // the floor sits a nip below the wheels and runs back toward the transfer
-    const trayY = flyY - fr - SH.hoodGap + 0.1;
     const trayFloor = new THREE.Mesh(
       new THREE.BoxGeometry(TR.length, TR.thickness, TR.width),
       trayMat,
     );
-    trayFloor.position.set(flyX + TR.length / 2 + 0.4, trayY, 0);
-    trayFloor.rotation.z = -0.1;
+    // it sits INBOARD of the arc's open lip, reaching back over the chassis
+    // barrel: the handoff happens at the turret axis, which is the whole point
+    // of a turret, so nothing here swings out through the hopper.
+    const trayX = farX - TR.length / 2 - 0.1;
+    trayFloor.position.set(trayX, farY - 0.1, 0);
+    trayFloor.rotation.z = 0.14;
+    trayFloor.castShadow = true;
     turret.add(trayFloor);
     for (const sy of [-1, 1]) {
       const wall = new THREE.Mesh(
         new THREE.BoxGeometry(TR.length, TR.wallHeight, TR.thickness),
         trayMat,
       );
-      wall.position.set(
-        flyX + TR.length / 2 + 0.4,
-        trayY + TR.wallHeight / 2,
-        sy * (TR.width / 2),
-      );
-      wall.rotation.z = -0.1;
+      wall.position.set(trayX, farY - 0.1 + TR.wallHeight / 2, sy * (TR.width / 2));
+      wall.rotation.z = 0.14;
       turret.add(wall);
     }
+    // the funnel that necks the trough down to the width of the arc
+    const trayFunnelShape = new THREE.Shape();
+    trayFunnelShape.moveTo(-TR.width / 2, 0);
+    trayFunnelShape.lineTo(TR.width / 2, 0);
+    trayFunnelShape.lineTo(CW.halfWidth - 0.1, 1.5);
+    trayFunnelShape.lineTo(-CW.halfWidth + 0.1, 1.5);
+    trayFunnelShape.closePath();
+    const trayFunnelGeo = new THREE.ExtrudeGeometry(trayFunnelShape, {
+      depth: TR.thickness,
+      bevelEnabled: false,
+    });
+    const trayFunnel = new THREE.Mesh(trayFunnelGeo, trayMat);
+    trayFunnel.rotation.y = Math.PI / 2;
+    trayFunnel.position.set(farX - 0.1, farY - 0.2, 0);
+    turret.add(trayFunnel);
     // the roller at the mouth of the tray that pushes the element into the nip
     const feedRoll = new THREE.Mesh(
       new THREE.CylinderGeometry(0.42, 0.42, TR.width - 0.4, 14),
       rubberMat,
     );
     feedRoll.rotation.x = Math.PI / 2;
-    feedRoll.position.set(flyX + 1.5, trayY + 0.5, 0);
+    feedRoll.position.set(farX - 0.35, farY + 0.6, 0);
     turret.add(feedRoll);
 
     // muzzle marker at the mouth of the cowl: lit when the turret has the CELL
@@ -1625,7 +1661,7 @@ export class Renderer3D {
       }),
     );
     muzzle.name = "barrel";
-    muzzle.position.set(mouthX + ux * rampLen, floorY + uy * rampLen, 0);
+    muzzle.position.set(tipX, tipY, 0);
     muzzle.rotation.y = Math.PI / 2;
     muzzle.rotation.x = exit;
     turret.add(muzzle);

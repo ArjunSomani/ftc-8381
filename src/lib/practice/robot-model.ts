@@ -121,10 +121,15 @@ export const ROBOT = {
    */
   turret: {
     /** The toothed ring, 400 px across on the top view. */
-    ringDiameter: 5.48,
+    /**
+     * The bearing is a big one: the undershooter's arc hangs down through its
+     * bore, so the ring has to be wide enough to swallow the scoop rather than
+     * the scoop sitting on top of a small turntable.
+     */
+    ringDiameter: 7.7,
     /** The pinion that drives it. */
     pinionDiameter: 1.03,
-    ringHeight: 13.1,
+    ringHeight: 11.9,
     centreFromBack: 5.83,
     /** Total swing, 45 degrees either side of straight back. */
     arcDeg: 90,
@@ -132,35 +137,42 @@ export const ROBOT = {
 
   /** Dual GripForce Gecko 96 mm, 15A (goBILDA 3632-0014-0096). */
   /**
-   * The shooter, read off the CAD rather than guessed at. There are TWO
-   * transverse shafts, not one:
+   * The shooter, identified part by part off the CAD. It stands on the turret
+   * mount plate between two triangular side walls, and it is two shafts on two
+   * levels with a 2 mm belt between them, down one side:
    *
-   *  - the MOTOR shaft, high at the back of the turret, carrying a stack of
-   *    machined steel discs and a toothed drive pulley. Those discs are dead
-   *    weight on purpose: they are inertia, so the wheel speed barely dips
-   *    when an element goes through. They never touch a game element, which
-   *    is also why the shot counter in our telemetry under-reports.
-   *  - the FLYWHEEL shaft, lower and forward inside the cowl, belt driven off
-   *    that pulley, carrying the two dimpled wheels that actually throw the
-   *    element.
+   *  - the TOP shaft carries the Yellow Jacket, a toothed pulley, and outboard
+   *    of that the stack of machined steel discs. Those discs never touch a
+   *    game element: they are inertia, so the wheel speed hardly dips when one
+   *    goes through, which is also why our shot counter under-reports.
+   *  - the BOTTOM shaft carries the two dimpled wheels that do the throwing,
+   *    and the driven pulley on the same side as the drive one.
    *
-   * Lengths come from the side elevation (0.013677 in/px) and the lateral
-   * offsets from the top view (0.01369 in/px).
+   * Under the bottom shaft sits the undershooter proper: an arc extruded about
+   * that shaft, with a straight extension off one side that sets the exit, and
+   * a wall closing each end. The element runs round the inside of that arc,
+   * squeezed between it and the wheels, and leaves off the extension.
+   *
+   * Heights come from the side elevation (0.013648 in/px): the bearing sits
+   * just above the red plate's back section, the stack is at 15.76, and the
+   * side walls peak at 14.4. Lateral offsets come from the top view.
    */
   shooter: {
     /** The steel inertia stack on the motor shaft. */
     inertia: {
-      diameter: 2.28,
+      diameter: 2.15,
       discs: 3,
       stackWidth: 0.71,
-      axleHeight: 15.7,
-      /** Out to one side of the turret axis, past the drive pulley. */
+      axleHeight: 15.76,
+      /** Out to one side, outboard of the drive pulley. */
       offset: 3.42,
     },
-    /** The toothed pulley the belt leaves from, on the same motor shaft. */
+    /** The toothed pulleys, joined by a 2 mm pitch belt down one side. */
     drivePulleyDiameter: 1.12,
-    drivePulleyOffset: 2.57,
-    /** The motor itself, roughly on the turret axis. */
+    drivenPulleyDiameter: 1.45,
+    pulleyOffset: 2.57,
+    beltPitchMm: 2,
+    /** The motor itself, inboard on the top shaft. */
     motorOffset: -1.1,
 
     /** The dimpled wheels that touch the element, on the belt driven shaft. */
@@ -168,39 +180,28 @@ export const ROBOT = {
     flywheelWidth: 0.9,
     /** There are two of them, coaxial, this far apart. */
     flywheelSpacing: 2.08,
-    drivenPulleyDiameter: 1.45,
-    /** Height of the flywheel shaft above the TILE, just under the cowl roof. */
-    axleHeight: 12.8,
-    /** Toward the muzzle from the turret axis, up under the high roof. */
+    /** Height of the flywheel shaft above the TILE, below the motor shaft. */
+    axleHeight: 13.3,
+    /** Toward the muzzle from the turret axis. */
     axleForward: 0.9,
 
     /**
-     * The nip: how far the guide sits off the wheels where the element goes
+     * The nip: how far the arc stands off the wheels where the element goes
      * through. A 2.8 in POLLEN is squeezed through it.
      */
     hoodGap: 2.3,
 
-    /**
-     * The cowl, traced off the CAD rather than inferred. It is a compact
-     * housing round the wheels, not a long wedge: the side elevation shows its
-     * roof poking above the red plate (14.17) only over a short band 1.2 to
-     * 2.3 in forward of the turret axis, and the top view puts the same dense
-     * grey band at 1.2 to 2.0 in forward of it. Compact is also the only way
-     * it can be: an 8 in housing on an axis 5.8 in from the back edge would
-     * sweep through the hopper every time the turret came round.
-     *
-     * Measured from the turret axis, positive toward the muzzle.
-     */
+    /** The undershooter itself. */
     cowl: {
-      mouth: 2.3,
-      tail: -2.6,
-      roofAtMouth: 14.4,
-      roofAtTail: 13.2,
-      /** The floor the element runs along, a nip under the wheels. */
-      floor: 8.96,
+      /** How far round the bottom the arc runs, centred on the low point. */
+      wrapDeg: 135,
+      /** The straight extension off one side, tangent to the arc. */
+      extension: 1.9,
       halfWidth: 1.75,
-      /** The flared lip off the mouth, which turns the floor up to the exit. */
-      lipLength: 1.9,
+      /** Where the triangular side walls peak, above the TILE. */
+      wallTop: 14.4,
+      /** And where their back corner drops to. */
+      wallBack: 12.4,
     },
   },
 
@@ -310,19 +311,37 @@ export function proboscisOut(t: number): number {
  */
 export const TURRET_AXIS_BEHIND = ROBOT.length / 2 - ROBOT.turret.centreFromBack;
 
+/** The radius of the undershooter arc, a nip outside the wheels. */
+export const COWL_RADIUS = ROBOT.shooter.flywheelDiameter / 2 + ROBOT.shooter.hoodGap;
+
 /**
- * How far the tip of the lip reaches past the turret axis, along the line the
- * element is thrown. This is where a shot really starts, and it is a good deal
- * less than a robot radius: the muzzle is tucked inside the frame, not out at
- * the bumper.
+ * Where the element leaves, relative to the flywheel shaft, in the plane that
+ * cuts across the robot. It runs round the inside of the arc and comes off the
+ * extension, so the exit is the point on the arc where the tangent already
+ * points at the exit angle, plus the extension's length along that tangent.
+ */
+export function muzzleOffset(exitRad: number): { out: number; up: number } {
+  // the radius at that tangent point is square to the way the element is
+  // going, so it points down and out from the shaft
+  const ext = ROBOT.shooter.cowl.extension;
+  return {
+    out: COWL_RADIUS * Math.sin(exitRad) + ext * Math.cos(exitRad),
+    up: -COWL_RADIUS * Math.cos(exitRad) + ext * Math.sin(exitRad),
+  };
+}
+
+/**
+ * How far the muzzle reaches past the turret axis, along the line the element
+ * is thrown. It is well short of a robot radius: the shooter is tucked inside
+ * the frame, not out at the bumper.
  */
 export function muzzleReach(exitRad: number): number {
-  return ROBOT.shooter.cowl.mouth + Math.cos(exitRad) * ROBOT.shooter.cowl.lipLength;
+  return ROBOT.shooter.axleForward + muzzleOffset(exitRad).out;
 }
 
 /** How high that same point sits above the TILE. */
 export function muzzleHeight(exitRad: number): number {
-  return ROBOT.shooter.cowl.floor + Math.sin(exitRad) * ROBOT.shooter.cowl.lipLength;
+  return ROBOT.shooter.axleHeight + muzzleOffset(exitRad).up;
 }
 
 /**
