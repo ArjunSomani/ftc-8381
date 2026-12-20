@@ -10,6 +10,7 @@ import {
   rpState,
   nectarAvailable,
   nectarFeedBlocked,
+  FLYWHEEL_READY,
   AUTO_SECONDS,
   MATCH_SECONDS,
   SOLO_SWARM,
@@ -55,6 +56,7 @@ interface Hud {
   score: Score;
   turret: boolean;
   locked: boolean;
+  spun: boolean;
   nectarEntered: number;
   nectarAvail: number;
   nectarBlocked: boolean;
@@ -220,6 +222,7 @@ export default function PracticeSim() {
           score: { ...g.score },
           turret: Boolean(g.bot.turret),
           locked: g.turretLocked,
+          spun: g.flywheel >= FLYWHEEL_READY,
           nectarEntered: g.nectarEntered,
           nectarAvail: nectarAvailable(g),
           nectarBlocked: nectarFeedBlocked(g),
@@ -551,10 +554,16 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
           <div className="mt-2 flex items-center gap-1.5 text-[11px]">
             <span
               className="h-1.5 w-1.5 rounded-full"
-              style={{ background: hud.locked ? "var(--good)" : "var(--text-faint)" }}
+              style={{
+                background: hud.locked && hud.spun ? "var(--good)" : "var(--text-faint)",
+              }}
             />
-            <span style={{ color: hud.locked ? "var(--good)" : "var(--text-faint)" }}>
-              {hud.locked
+            <span
+              style={{ color: hud.locked && hud.spun ? "var(--good)" : "var(--text-faint)" }}
+            >
+              {!hud.spun
+                ? "Flywheel coming up to speed"
+                : hud.locked
                 ? "Turret locked, fire away"
                 : "No shot: get to the end of the FIELD the CELL mouth faces, about 4 feet out, back to it"}
             </span>

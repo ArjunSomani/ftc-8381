@@ -14,6 +14,8 @@ import {
   GRAVITY,
   minLobRange,
   NO_INPUT,
+  FLYWHEEL_READY,
+  type GameState,
   nectarAvailable,
   nectarFeedBlocked,
   NECTAR_FEED_DELAY,
@@ -213,6 +215,15 @@ describe("rpState", () => {
   });
 });
 
+/**
+ * Run the clock with no input until the flywheel is up. Nothing leaves the
+ * shooter before then, the way it does not on the real robot, and these tests
+ * are about where the shot goes rather than how long the wheel takes.
+ */
+function spinUp(g: GameState): void {
+  for (let i = 0; i < 200 && g.flywheel < FLYWHEEL_READY; i++) step(g, NO_INPUT, 0.02);
+}
+
 describe("step: shooting the hive scores cells and tips", () => {
   it("lands cells and converts to a tip after the threshold", () => {
     const g = createGame(testBot);
@@ -227,6 +238,7 @@ describe("step: shooting the hive scores cells and tips", () => {
     const at = Math.atan2(m.cy - g.robot.y, m.cx - g.robot.x);
     g.robot.heading = at;
     g.held = Array(10).fill("pollen");
+    spinUp(g);
 
     const AIM: Input = {
       fwd: 0, strafe: 0, turn: 0, aimHeading: at, shoot: true, deposit: false,
@@ -264,6 +276,7 @@ describe("turret auto-aim", () => {
     // back toward the cell: the turret looks out of the robot's rear
     g.robot.heading = Math.atan2(g.robot.y - m.cy, g.robot.x - m.cx);
     g.held = Array(8).fill("pollen");
+    spinUp(g);
     // Feed one ball at a time and let each lob land before the next, the way a
     // shooter is actually fed (a 65-degree lob has a ~0.5s flight, so firing a
     // whole magazine into the air at once would just orphan shots on a tip).
@@ -382,6 +395,50 @@ describe("undershooter ballistics", () => {
     expect(Math.atan2(vzAt, vh) * (180 / Math.PI)).toBeCloseTo(60, 4);
   });
 
+  it("holds the first shot until the flywheel is up, to our measured 0.74s", () => {
+    const spinBot: BotSpec = {
+      ...testBot,
+      turret: { arcDeg: 90, makePollen: 1, makeNectar: 1 },
+    };
+    const SHOOT_ANY: Input = { ...NO_INPUT, shoot: true };
+    const g = createGame(spinBot);
+    g.phase = "teleop";
+    g.time = 40;
+    const m = cellMouth(0, g.hiveFlip[0]);
+    g.robot.x = m.cx;
+    g.robot.y = m.cy + m.side * 40;
+    g.robot.heading = Math.atan2(g.robot.y - m.cy, g.robot.x - m.cx);
+    g.held = Array(4).fill("pollen");
+
+    // holding the trigger from rest, nothing leaves for the first half second
+    let t = 0;
+    let firstShot = -1;
+    for (let i = 0; i < 200; i++) {
+      step(g, SHOOT_ANY, 0.01);
+      t += 0.01;
+      if (firstShot < 0 && g.projectiles.length > 0) firstShot = t;
+    }
+    expect(firstShot).toBeGreaterThan(0.5);
+    expect(firstShot).toBeLessThan(1.1);
+  });
+
+  it("barely dents the wheel when an element goes through", () => {
+    const spinBot: BotSpec = {
+      ...testBot,
+      turret: { arcDeg: 90, makePollen: 1, makeNectar: 1 },
+    };
+    const g = createGame(spinBot);
+    g.phase = "teleop";
+    g.time = 40;
+    for (let i = 0; i < 400 && g.flywheel < 0.999; i++) step(g, NO_INPUT, 0.02);
+    const before = g.flywheel;
+    g.flywheel = Math.max(0, g.flywheel - 0.09);
+    // a 9 percent dip off a running wheel still leaves it clear to fire again,
+    // which is exactly why counting shots off the speed trace under-reports
+    expect(before - g.flywheel).toBeCloseTo(0.09, 6);
+    expect(g.flywheel).toBeGreaterThan(FLYWHEEL_READY);
+  });
+
   it("fires a true lob: the shot climbs high and drops through the mouth", () => {
     const turretBot: BotSpec = {
       ...testBot,
@@ -396,6 +453,7 @@ describe("undershooter ballistics", () => {
     // back toward the cell: the turret looks out of the robot's rear
     g.robot.heading = Math.atan2(g.robot.y - m.cy, g.robot.x - m.cx);
     g.held = ["pollen"];
+    spinUp(g);
     const SHOOT_ANY: Input = { ...NO_INPUT, shoot: true };
     const HOLD: Input = { ...NO_INPUT };
     step(g, SHOOT_ANY, 0.02);

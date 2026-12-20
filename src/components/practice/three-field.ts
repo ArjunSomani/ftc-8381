@@ -126,11 +126,8 @@ export class Renderer3D {
   private robot: THREE.Group;
   private turret: THREE.Group;
   /**
-   * How fast the motor shaft is turning, in radians a frame. It is eased
-   * rather than set, because the steel stack on that shaft is there precisely
-   * to resist a change of speed: it winds up briskly under the motor and then
-   * coasts down over seconds. That is also why our own shot counter
-   * under-reports, since a passing element barely dents the speed.
+   * How fast the motor shaft is turning, in radians a frame. It tracks the
+   * engine's own flywheel state, which rises and dips to our measured numbers.
    */
   private shaftSpin = 0;
   private hiveGroups: THREE.Group[] = [];
@@ -1703,11 +1700,9 @@ export class Renderer3D {
       const mat = barrel.material as THREE.MeshStandardMaterial;
       mat.color.set(s.turretLocked ? 0x2dd4bf : 0x97a2b8);
       mat.emissive.set(s.turretLocked ? 0x114b44 : 0x1a1d22);
-      // Spin up while there is a shot on, so you can see the shooter is live.
-      const want = s.turretLocked && s.held.length > 0 ? 0.92 : 0;
-      // brisk under power, slow to coast down: the stack carries the energy
-      const ease = want > this.shaftSpin ? 0.035 : 0.004;
-      this.shaftSpin += (want - this.shaftSpin) * ease;
+      // The engine owns how fast the wheel is turning, so the picture and the
+      // physics cannot disagree about whether it is up to speed.
+      this.shaftSpin = 0.92 * s.flywheel;
       // The inertia rides on the motor shaft. The wheels hang off the belt, so
       // they turn at the pulley ratio, the same way round but slower.
       const ratio = ROBOT.shooter.drivePulleyDiameter / ROBOT.shooter.drivenPulleyDiameter;

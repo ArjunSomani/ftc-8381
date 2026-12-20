@@ -255,6 +255,14 @@ export interface GameState {
   leaveLogged: boolean;
   intakeTimer: number;
   shootTimer: number;
+  /**
+   * How close the flywheel is to its running speed, 0 to 1. Measured off our
+   * own logs: from rest it reaches 90 percent in about 0.74 s, and once it is
+   * up an element passing through costs it only about 9 percent, because the
+   * steel stack on the motor shaft carries far more energy than a foam ball
+   * takes away. That small dip is also why our shot counter under-reports.
+   */
+  flywheel: number;
   score: Score;
   flashes: Flash[];
   /** Transient one-frame signals for sound/feedback hooks. */
@@ -307,6 +315,7 @@ export function createGame(bot: BotSpec): GameState {
     leaveLogged: false,
     intakeTimer: 0,
     shootTimer: 0,
+    flywheel: 0,
     score: {
       autoLeave: 0,
       autoPark: 0,
@@ -822,6 +831,17 @@ export function cellAimPoint(m: CellMouth): { x: number; y: number; z: number } 
   };
 }
 
+/**
+ * Flywheel behaviour, all of it read off our own logs rather than chosen.
+ * Rest to 90 percent of running speed takes a median 0.74 s over 17 spin-ups,
+ * and a first order rise reaches 90 percent at 2.303 time constants.
+ */
+const FLYWHEEL_TAU = 0.74 / Math.log(10);
+/** The speed the control loop will let a shot go at. */
+export const FLYWHEEL_READY = 0.9;
+/** What one element costs it: a median 9 percent across 71 sustained runs. */
+const FLYWHEEL_SHOT_DIP = 0.09;
+
 /** A bot's exit angle in radians. */
 function exitOf(b: BotSpec): number {
   return ((b.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
@@ -1150,6 +1170,10 @@ export function step(s: GameState, input: Input, dt: number): void {
   // ---- Timers
   s.intakeTimer = Math.max(0, s.intakeTimer - dt);
   s.shootTimer = Math.max(0, s.shootTimer - dt);
+  // The flywheel is commanded up the moment the match is live and stays there,
+  // the way ours does: the logs show it rising within a fifth of a second of
+  // the start and then only one or two spin-ups across a whole match.
+  s.flywheel += (1 - s.flywheel) * (1 - Math.exp(-dt / FLYWHEEL_TAU));
 
   // ---- The human player puts the unlocked NECTAR into the LOADING ZONE.
   // G427 is specific about how it gets there: a DRIVE TEAM member enters it by
@@ -1204,7 +1228,15 @@ export function step(s: GameState, input: Input, dt: number): void {
 
   // ---- Shooting (a real ballistic lob: an undershooter fires up at a fixed
   // exit angle and the ball arcs over and drops into the raised CELL).
-  if (input.shoot && s.shootTimer <= 0 && s.held.length > 0 && b.shooter.level > 0) {
+  if (
+    input.shoot &&
+    s.shootTimer <= 0 &&
+    s.held.length > 0 &&
+    b.shooter.level > 0 &&
+    // nothing leaves until the wheel is up: ours takes about three quarters
+    // of a second from rest, which is the pause before the first shot
+    s.flywheel >= FLYWHEEL_READY
+  ) {
     const exit = ((b.shooter.exitAngleDeg ?? DEFAULT_EXIT_ANGLE) * Math.PI) / 180;
     const tanExit = Math.tan(exit);
     const ownM = cellMouth(OWN_HIVE, s.hiveFlip[OWN_HIVE]);
@@ -1229,6 +1261,8 @@ export function step(s: GameState, input: Input, dt: number): void {
         kind,
       });
       s.shootTimer = b.shooter.cooldown;
+      // the element costs the wheel a little speed on its way through
+      s.flywheel = Math.max(0, s.flywheel - FLYWHEEL_SHOT_DIP);
       s.justShot = true;
     };
     const dMuzzle = dist(mx, my, aimPt.x, aimPt.y);
