@@ -49,9 +49,9 @@ export const ROBOT = {
      */
     bottom: 1.07,
     /** Top of the front tower. */
-    top: 14.22,
+    top: 14.17,
     /** Top of the plate behind the tower. */
-    bodyTop: 11.61,
+    bodyTop: 11.44,
     /** How far back from the intake face the tower runs. */
     towerLength: 3.0,
     /**
@@ -122,14 +122,20 @@ export const ROBOT = {
   turret: {
     /** The toothed ring, 400 px across on the top view. */
     /**
-     * The bearing is a big one: the undershooter's arc hangs down through its
-     * bore, so the ring has to be wide enough to swallow the scoop rather than
-     * the scoop sitting on top of a small turntable.
+     * Fitted to the ring gear in the top view, where it reads as a true
+     * circle: 5.5 in across, centred within a quarter inch of the robot's own
+     * centreline and 5.9 in back from the front of the frame.
      */
-    ringDiameter: 7.7,
+    ringDiameter: 5.48,
     /** The pinion that drives it. */
     pinionDiameter: 1.03,
-    ringHeight: 11.9,
+    /**
+     * Low, on a chassis cross plate rather than up level with the shafts.
+     * The rear elevation shows the ring gear edge on at about 6.7, well under
+     * the red plates' top edge at 11.4, with the whole shooter standing on
+     * it: no part of the undershooter hangs below the bearing.
+     */
+    ringHeight: 6.7,
     centreFromBack: 5.83,
     /** Total swing, 45 degrees either side of straight back. */
     arcDeg: 90,
@@ -160,10 +166,10 @@ export const ROBOT = {
   shooter: {
     /** The steel inertia stack on the motor shaft. */
     inertia: {
-      diameter: 2.15,
+      diameter: 2.39,
       discs: 3,
       stackWidth: 0.71,
-      axleHeight: 15.76,
+      axleHeight: 15.66,
       /** Out to one side, outboard of the drive pulley. */
       offset: 3.42,
     },
@@ -181,7 +187,7 @@ export const ROBOT = {
     /** There are two of them, coaxial, this far apart. */
     flywheelSpacing: 2.08,
     /** Height of the flywheel shaft above the TILE, below the motor shaft. */
-    axleHeight: 13.3,
+    axleHeight: 11.4,
     /** Toward the muzzle from the turret axis. */
     axleForward: 0.9,
 
@@ -199,9 +205,9 @@ export const ROBOT = {
       extension: 1.9,
       halfWidth: 1.75,
       /** Where the triangular side walls peak, above the TILE. */
-      wallTop: 14.4,
+      wallTop: 14.48,
       /** And where their back corner drops to. */
-      wallBack: 12.4,
+      wallBack: 12.1,
     },
   },
 

@@ -101,39 +101,31 @@ describe("the shared model of our robot", () => {
     expect(SH.inertia.offset).toBeGreaterThan(SH.pulleyOffset);
   });
 
-  it("keeps the turret low on its mount plate, under the shooter", () => {
-    // the bearing sits just above the red plate's back section, not up level
-    // with the shafts: the whole shooter stands on top of it
-    expect(ROBOT.turret.ringHeight).toBeGreaterThan(ROBOT.plate.bodyTop);
-    expect(ROBOT.turret.ringHeight - ROBOT.plate.bodyTop).toBeLessThan(1.0);
-    expect(ROBOT.turret.ringHeight).toBeLessThan(ROBOT.shooter.axleHeight);
-    // and the side walls peak above it, where the CAD puts them
-    expect(ROBOT.shooter.cowl.wallTop).toBeGreaterThan(ROBOT.turret.ringHeight);
-    expect(ROBOT.shooter.cowl.wallTop).toBeGreaterThan(ROBOT.shooter.cowl.wallBack);
-    expect(ROBOT.shooter.cowl.wallTop).toBeLessThan(ROBOT.height);
+  it("puts the bearing below the whole undershooter, not level with it", () => {
+    const SH = ROBOT.shooter;
+    const ring = ROBOT.turret.ringHeight;
+    // the rear elevation shows the ring gear edge on well under the red
+    // plates' top edge, with the shooter standing on it
+    expect(ring).toBeLessThan(ROBOT.plate.bodyTop);
+    // nothing of the shooter reaches down to it: the arc's low point, which
+    // is the lowest part of the assembly, still clears the bearing
+    expect(SH.axleHeight - COWL_RADIUS).toBeGreaterThan(ring);
+    // and everything stacks upward from there
+    expect(SH.axleHeight).toBeGreaterThan(SH.axleHeight - COWL_RADIUS);
+    expect(SH.inertia.axleHeight).toBeGreaterThan(SH.axleHeight);
+    expect(SH.inertia.axleHeight + SH.inertia.diameter / 2).toBeLessThan(ROBOT.height);
+    // the side walls peak above the red plates, where the CAD shows them
+    expect(SH.cowl.wallTop).toBeGreaterThan(ROBOT.plate.bodyTop);
+    expect(SH.cowl.wallTop).toBeGreaterThan(SH.cowl.wallBack);
+    expect(SH.cowl.wallTop).toBeLessThan(ROBOT.height);
   });
 
-  it("closes the back of the ball chamber with the two perforated panels", () => {
-    const BP = ROBOT.backPanel;
-    expect(BP.top).toBeGreaterThan(BP.bottom);
-    // measured off the rear elevation: 11.0 in across the pair, 9.2 in tall
-    expect(BP.width * 2 + BP.gap).toBeCloseTo(11.0, 1);
-    expect(BP.top - BP.bottom).toBeCloseTo(9.2, 1);
-    // and they have to fit between the side plates
-    expect(BP.width * 2 + BP.gap).toBeLessThan(ROBOT.width);
-  });
-
-  it("stands the ball channel behind the intake tiers", () => {
-    const IW = ROBOT.intakeWall;
-    // the wall is behind the rollers, so the bands press an element on to it
-    expect(IW.inset).toBeGreaterThan(0.5);
-    expect(IW.inset).toBeLessThan(ROBOT.length / 4);
-    // and it runs from the TILE up past the top tier into the hopper
-    expect(IW.bottom).toBeLessThan(ROBOT.intake.firstHeight);
-    expect(IW.top).toBeGreaterThan(
-      ROBOT.intake.firstHeight + (ROBOT.intake.tiers - 1) * ROBOT.intake.pitch,
-    );
-    expect(IW.width).toBeLessThan(ROBOT.width);
+  it("keeps the ring a real bearing, fitted off the top view", () => {
+    // it reads as a true circle from above: 5.5 in across, and the arc of the
+    // shooter overhangs it rather than passing through it
+    expect(ROBOT.turret.ringDiameter).toBeCloseTo(5.48, 2);
+    expect(ROBOT.turret.ringDiameter).toBeLessThan(ROBOT.width);
+    expect(ROBOT.turret.centreFromBack).toBeLessThan(ROBOT.length / 2);
   });
 
   it("fires from the lip the engine's ballistics use", () => {

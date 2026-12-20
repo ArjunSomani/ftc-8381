@@ -1057,7 +1057,9 @@ export class Renderer3D {
     // ---- The transfer barrel. The top view has a big dark drum standing
     // between the back of the funnel and the turret: what carries elements up
     // out of the trough and into the shooter's chute.
-    const drumTop = ROBOT.turret.ringHeight - 0.4;
+    // it has to reach the turret's own tray, which now rides high on the
+    // tower rather than just above the bearing
+    const drumTop = ROBOT.shooter.axleHeight - 1.6;
     const drumBot = ROBOT.hopper.floor + 0.6;
     const drum = new THREE.Mesh(
       new THREE.CylinderGeometry(1.75, 1.55, drumTop - drumBot, 18),
@@ -1263,20 +1265,20 @@ export class Renderer3D {
     // ---- The housing that carries the turret above the plates, tapering
     // forward the way the CAD does.
     const tc = -halfL + ROBOT.turret.centreFromBack;
-    const deckH = ROBOT.turret.ringHeight - ROBOT.plate.bodyTop;
-    const sup = new THREE.Mesh(new THREE.BoxGeometry(5.6, deckH, W - 2 * pt - 4.0), greyMat);
-    sup.position.set(tc, ROBOT.plate.bodyTop + deckH / 2, 0);
-    add(sup);
-    for (const side of [-1, 1]) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(5.6, deckH * 0.75, 0.22), greyMat);
-      fin.position.set(tc + 4.4, ROBOT.plate.bodyTop + deckH * 0.42, side * 2.4);
-      fin.rotation.z = 0.34;
-      add(fin);
+    // The bearing sits low, on a cross plate spanning the chassis, so the
+    // pedestal under it is short and the tower above it is tall. That is the
+    // other way round from how this was built before.
+    const crossBot = ROBOT.hopper.floor;
+    const crossH = ROBOT.turret.ringHeight - crossBot;
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.3, W - 2 * pt - 1.2), greyMat);
+    cross.position.set(tc, ROBOT.turret.ringHeight - 0.15, 0);
+    cross.castShadow = true;
+    add(cross);
+    for (const sz of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.1, crossH, 1.1), greyMat);
+      leg.position.set(tc, crossBot + crossH / 2, sz * (halfW - pt - 1.4));
+      add(leg);
     }
-    // the cross brace between them, which is what the shooter's chute sits on
-    const brace = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.3, 4.6), greyMat);
-    brace.position.set(tc + 3.2, ROBOT.plate.bodyTop + deckH * 0.92, 0);
-    add(brace);
 
     // ---- The turret: a toothed ring driven by a pinion.
     const ringR = ROBOT.turret.ringDiameter / 2;
@@ -1308,25 +1310,27 @@ export class Renderer3D {
 
     // The shooter hangs off the BACK of the turret group (local -x), so when
     // the group yaws to the aim angle the muzzle points at the CELL.
-    // The mount plate is an annulus, not a disc: the arc of the undershooter
-    // hangs down through its bore, so a solid plate here would slice through
-    // the scoop. The shooter's side walls stand on the ring of plate left.
+    // A solid plate again: the whole shooter stands on top of the bearing,
+    // so nothing has to pass through it.
     const deck = new THREE.Mesh(
-      new THREE.RingGeometry(ringR - 1.25, ringR - 0.15, 36),
+      new THREE.CylinderGeometry(ringR - 0.15, ringR - 0.15, 0.5, 28),
       greyMat,
     );
-    deck.rotation.x = -Math.PI / 2;
-    deck.position.y = 0.25;
+    deck.castShadow = true;
     turret.add(deck);
-    // two spars across that bore, which the shooter's walls bolt down to
+    // the two uprights that carry the shooter up off that plate
     for (const sz of [-1, 1]) {
-      const spar = new THREE.Mesh(
-        new THREE.BoxGeometry((ringR - 0.3) * 2, 0.5, 0.35),
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(1.0, ROBOT.shooter.axleHeight - COWL_RADIUS - ROBOT.turret.ringHeight + 0.6, 0.5),
         greyMat,
       );
-      spar.position.set(0, 0.25, sz * (ROBOT.shooter.cowl.halfWidth + 0.2));
-      spar.castShadow = true;
-      turret.add(spar);
+      post.position.set(
+        -0.6,
+        (ROBOT.shooter.axleHeight - COWL_RADIUS - ROBOT.turret.ringHeight) / 2 + 0.3,
+        sz * (ROBOT.shooter.cowl.halfWidth + 0.1),
+      );
+      post.castShadow = true;
+      turret.add(post);
     }
     // There is no chute standing on this deck. An element never comes up
     // through the middle of the turret: it runs along the tray, under the
