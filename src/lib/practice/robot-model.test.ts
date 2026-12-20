@@ -186,13 +186,49 @@ describe("the shared model of our robot", () => {
 
   it("cuts the plate notch where the proboscis runs out", () => {
     const P = ROBOT.proboscis;
-    // The notch in the bottom of the front plate is the clearance cut for the
-    // slide, so its floor has to sit at or below the rail.
+    // The notch is cut UP from the bottom edge of the plate, so the gap it
+    // leaves runs from the plate's bottom to the notch floor. The slide has
+    // to fit inside that gap: its top must clear the floor of the notch.
     const notchFloor = ROBOT.plate.bottom + ROBOT.plate.notchHeight;
-    expect(notchFloor).toBeLessThanOrEqual(P.z - P.height / 2 + 0.05);
+    expect(P.z + P.height / 2).toBeLessThanOrEqual(notchFloor);
+    // and it is the notch it goes through, not a hole higher up the plate
+    expect(P.z).toBeLessThan(notchFloor);
     // and it only runs along the front of the plate, not its whole length
     expect(ROBOT.plate.notchLength).toBeGreaterThan(1);
     expect(ROBOT.plate.notchLength).toBeLessThan(ROBOT.length / 4);
+  });
+
+  it("climbs the intake shafts up the front face, off the front elevation", () => {
+    const I = ROBOT.intake;
+    const heights = [0, 1, 2].map((i) => I.firstHeight + i * I.pitch);
+    expect(heights).toEqual([4, 7.65, 11.3]);
+    // the stack lives inside the plate tower, under its top edge
+    expect(heights[2] + I.rollerDiameter / 2).toBeLessThan(ROBOT.plate.top);
+    // and the lowest shaft is clear of the TILE: the proboscis is what
+    // reaches the floor, not the rollers
+    expect(heights[0] - I.rollerDiameter / 2).toBeGreaterThan(2);
+  });
+
+  it("keeps the hopper and the chute inside the side plates", () => {
+    // the front elevation puts the clear hopper 11.06 in across, which has to
+    // leave room for the plates and the structure carrying them
+    expect(ROBOT.hopper.bowlRadius * 2).toBeCloseTo(11.06, 2);
+    expect(ROBOT.hopper.bowlRadius * 2).toBeLessThan(ROBOT.width - 2);
+    expect(ROBOT.hopper.lip).toBeLessThan(ROBOT.plate.top);
+    // the chute has to pass the biggest element there is, a 3.6 in NECTAR
+    expect(ROBOT.chute.width).toBeGreaterThan(3.6);
+    // its two perforated faces cover the corners, leaving a slot to see through
+    expect(ROBOT.chute.face * 2).toBeLessThan(ROBOT.chute.width);
+  });
+
+  it("puts the shooter motor on the centreline with the stack outboard", () => {
+    const SH = ROBOT.shooter;
+    expect(SH.motorOffset).toBe(0);
+    // pulley first, then the steel stack outboard of it, both one side
+    expect(SH.pulleyOffset).toBeGreaterThan(0);
+    expect(SH.inertia.offset).toBeGreaterThan(SH.pulleyOffset);
+    // and the stack stays under the camera, which is the tallest thing on it
+    expect(SH.inertia.axleHeight + SH.inertia.diameter / 2).toBeLessThan(ROBOT.height);
   });
 
   it("runs the proboscis out along the TILE, not across the nose", () => {

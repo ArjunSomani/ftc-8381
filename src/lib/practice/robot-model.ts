@@ -87,13 +87,17 @@ export const ROBOT = {
     pulleyDiameter: 2.2,
     shaftDiameter: 0.4,
     /**
-     * Off the front elevation: the three shafts run the full width at about
-     * 4.9, 9.6 and 14.0 inches, so the stack feeds the funnel rather than
-     * sweeping the floor (the proboscis is what reaches the TILE).
+     * Off the front elevation, calibrated at 0.013648 in/px against the
+     * measured height: the three shafts cross the full width at 4.00, 7.79
+     * and 11.30 inches, so they climb the front face rather than sweeping
+     * the TILE (the proboscis is what reaches the floor).
      */
-    firstHeight: 4.85,
-    pitch: 4.55,
+    firstHeight: 4.0,
+    pitch: 3.65,
     span: 15.0,
+    /** The compliant wheels strung along each shaft, between the bands. */
+    rollerDiameter: 2.6,
+    rollers: 4,
     color: 0x23262c,
   },
 
@@ -108,10 +112,10 @@ export const ROBOT = {
      * the chassis, its rim just under the turret deck, tapering to the throat
      * that feeds the shooter.
      */
-    lip: 13.6,
-    bowlRadius: 7.1,
-    throatWidth: 3.2,
-    floor: 3.2,
+    lip: 13.49,
+    bowlRadius: 5.53,
+    throatWidth: 2.94,
+    floor: 1.06,
   },
 
   /**
@@ -178,8 +182,13 @@ export const ROBOT = {
     drivenPulleyDiameter: 1.45,
     pulleyOffset: 2.57,
     beltPitchMm: 2,
-    /** The motor itself, inboard on the top shaft. */
-    motorOffset: -1.1,
+    /**
+     * The motor itself. The front elevation puts it square on the robot's
+     * centreline, with the toothed pulley 2.54 out one side and the steel
+     * stack 3.43 out past that, which is what the offsets above were
+     * measured at.
+     */
+    motorOffset: 0,
 
     /** The dimpled wheels that touch the element, on the belt driven shaft. */
     flywheelDiameter: 3.08,
@@ -250,6 +259,13 @@ export const ROBOT = {
     thickness: 0.22,
   },
 
+  /**
+   * The rail the proboscis rides, across the bottom of the nose: a pale blue
+   * bar 9.76 in across on two end blocks, an inch and a bit off the TILE,
+   * measured off the front elevation.
+   */
+  slideRail: { width: 9.76, height: 0.41, z: 1.2, thickness: 0.5 },
+
   /** The lead-screw slide that reaches into a FLOWER for its POLLEN. */
   proboscis: {
     /**
@@ -261,16 +277,22 @@ export const ROBOT = {
     stowed: 0,
     /** How far past the intake face it reaches, fully out. */
     reach: 3.0,
-    /** Across the robot. */
-    width: 1.5,
-    /** Thickness of the rail itself. */
-    height: 0.32,
+    /**
+     * Across the robot. The front elevation has a wide pale blue bar down
+     * there, 9.76 in across on two black end blocks, but that is the rail
+     * the slide rides on, not the slide: a FLOWER's opening is only 4 in,
+     * so nothing wider than that can reach into one. The slide itself is
+     * the narrow blade that does.
+     */
+    width: 2.2,
+    /** Thickness of the blade itself. */
+    height: 0.41,
     /** How deep the scoop at the tip hangs below the rail. */
     scoopDepth: 0.45,
     /** Length of the scoop at the tip. */
     scoopLength: 1.65,
     /** Rail height above the TILE: it rides just clear of the floor. */
-    z: 1.7,
+    z: 1.2,
     color: 0x9dc3dd,
   },
 
@@ -279,7 +301,7 @@ export const ROBOT = {
    * with it (the turret works off the odometry pods), but it is the highest
    * thing on the robot, so it is what sets the measured 17.48" height.
    */
-  camera: { w: 2.0, h: 1.8, d: 1.6, fromFront: 2.4, color: 0x1b1e24 },
+  camera: { w: 1.25, h: 1.7, d: 1.2, fromFront: 2.4, color: 0x1b1e24 },
 
   /**
    * The dark goBILDA rail that caps each side plate, running the length of
@@ -289,10 +311,26 @@ export const ROBOT = {
    * goBILDA U-channel running the length of each side above the plates, in
    * bare aluminium: the top view shows the Yellow Jackets bolted inside it.
    */
-  rail: { h: 1.2, w: 0.9, color: 0x9099a3 },
+  rail: { h: 1.2, w: 0.9, color: 0x6a7280 },
 
-  /** REV Control Hub, on the right-hand side plate. */
-  hub: { w: 4.3, h: 3.3, d: 0.9, z: 9.75, fromBack: 5.54, color: 0x4a515c },
+  /**
+   * The chute the elements run up to the shooter. The front elevation shows
+   * its face as two perforated goBILDA plates with a slot between them, so
+   * you can watch an element climb rather than it vanishing: each plate
+   * measures 0.96 in across, standing from 9.53 to 12.60 above the TILE.
+   *
+   * The channel behind them is not something the elevation gives directly,
+   * since the plates only cover its outer corners, but it has to pass a
+   * NECTAR, which is 3.6 in, so it cannot be narrower than that.
+   */
+  chute: { width: 3.74, face: 0.96, bottom: 9.53, top: 12.6, thickness: 0.14 },
+
+  /**
+   * REV Control Hub, bolted behind the big rectangular window in the side
+   * plate. The traced outline puts that window at x -4.75 to -0.91 and 8.09
+   * to 11.32 above the TILE, so the hub is sized and placed to fill it.
+   */
+  hub: { w: 3.84, h: 3.23, d: 0.9, z: 9.7, fromBack: 5.91, color: 0x4a515c },
 } as const;
 
 /**

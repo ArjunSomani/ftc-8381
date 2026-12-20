@@ -33,6 +33,7 @@ import {
   BLUE_ALLIANCE_AREA,
 } from "@/lib/practice/field";
 import { COWL_RADIUS, ROBOT, proboscisOut } from "@/lib/practice/robot-model";
+import { PLATE_OUTLINE, PLATE_POCKETS } from "@/lib/practice/plate-profile";
 import { drawFieldStatic } from "./render";
 
 /**
@@ -718,6 +719,18 @@ export class Renderer3D {
       metalness: 0.85,
       envMapIntensity: 0.6,
     });
+    // goBILDA perforated plate: the hole pattern rides in the map, so the
+    // base colour stays white rather than multiplying it down into a slab.
+    const perfMat = new THREE.MeshStandardMaterial({
+      // white, so the hole texture carries the colour rather than being
+      // multiplied down into a black slab
+      color: 0xffffff,
+      roughness: 0.62,
+      metalness: 0.42,
+      envMapIntensity: 0.3,
+      map: perforatedTexture(),
+      side: THREE.DoubleSide,
+    });
     const greyMat = new THREE.MeshStandardMaterial({
       color: 0x7b828b,
       roughness: 0.5,
@@ -759,130 +772,31 @@ export class Renderer3D {
     const pbody = ROBOT.plate.bodyTop - pb;
     const tl = ROBOT.plate.towerLength;
 
-    // ---- The red side plates.
+    // ---- The red side plates, traced off the CAD side elevation.
+    // The pockets are an organic web rather than a pattern, so the outline and
+    // every opening come from PLATE_OUTLINE / PLATE_POCKETS, which are the
+    // render's own contours in inches. Coordinates there are absolute: x
+    // forward of the robot's centre, y above the TILE, so the mesh sits at 0.
     const outline = new THREE.Shape();
-    const r = 1.5;
-    // The bottom edge steps up over the front 2.2 inches: the clearance notch
-    // the proboscis slide runs out through, which the side elevation shows
-    // sitting right on top of the rail.
-    const nl = ROBOT.plate.notchLength;
-    const nh = ROBOT.plate.notchHeight;
-    outline.moveTo(-halfL + 0.9, 0);
-    outline.lineTo(halfL - nl - 0.35, 0);
-    outline.quadraticCurveTo(halfL - nl, 0, halfL - nl, nh);
-    outline.lineTo(halfL - 0.7, nh);
-    outline.quadraticCurveTo(halfL, nh, halfL, nh + 0.7);
-    outline.lineTo(halfL, ph - r);
-    outline.quadraticCurveTo(halfL, ph, halfL - r, ph);
-    outline.lineTo(halfL - tl + 0.4, ph);
-    outline.quadraticCurveTo(halfL - tl, ph, halfL - tl, ph - 0.6);
-    outline.lineTo(halfL - tl, pbody + 0.5);
-    outline.quadraticCurveTo(halfL - tl, pbody, halfL - tl - 0.5, pbody);
-    outline.lineTo(-halfL + r, pbody);
-    outline.quadraticCurveTo(-halfL, pbody, -halfL, pbody - r);
-    outline.lineTo(-halfL, 0.9);
-    outline.quadraticCurveTo(-halfL, 0, -halfL + 0.9, 0);
-
-    // A rounded triangle, the shape the plate is pocketed into.
-    const pocket = (cx: number, cy: number, sz: number, rot: number) => {
-      const corner = sz * 0.32;
-      const pts: THREE.Vector2[] = [];
-      for (let i = 0; i < 3; i++) {
-        const a2 = rot + (i * Math.PI * 2) / 3;
-        pts.push(new THREE.Vector2(cx + Math.cos(a2) * sz, cy + Math.sin(a2) * sz));
-      }
+    PLATE_OUTLINE.forEach(([x, y], i) => {
+      if (i === 0) outline.moveTo(x, y);
+      else outline.lineTo(x, y);
+    });
+    outline.closePath();
+    for (const poly of PLATE_POCKETS) {
       const path = new THREE.Path();
-      let first: THREE.Vector2 | null = null;
-      for (let i = 0; i < 3; i++) {
-        const p0 = pts[i];
-        const p1 = pts[(i + 1) % 3];
-        const d = p1.clone().sub(p0);
-        const len = d.length();
-        const u = d.clone().multiplyScalar(1 / len);
-        const from = p0.clone().add(u.clone().multiplyScalar(corner));
-        const to = p0.clone().add(u.clone().multiplyScalar(len - corner));
-        if (!first) {
-          first = from;
-          path.moveTo(from.x, from.y);
-        } else {
-          path.quadraticCurveTo(p0.x, p0.y, from.x, from.y);
-        }
-        path.lineTo(to.x, to.y);
-      }
-      if (first) path.quadraticCurveTo(pts[0].x, pts[0].y, first.x, first.y);
+      poly.forEach(([x, y], i) => {
+        if (i === 0) path.moveTo(x, y);
+        else path.lineTo(x, y);
+      });
+      path.closePath();
       outline.holes.push(path);
-    };
-    // A rounded rectangle, for the window the Control Hub shows through.
-    const window2 = (cx: number, cy: number, w: number, h: number) => {
-      const rr = 0.25;
-      const path = new THREE.Path();
-      path.moveTo(cx - w / 2 + rr, cy - h / 2);
-      path.lineTo(cx + w / 2 - rr, cy - h / 2);
-      path.quadraticCurveTo(cx + w / 2, cy - h / 2, cx + w / 2, cy - h / 2 + rr);
-      path.lineTo(cx + w / 2, cy + h / 2 - rr);
-      path.quadraticCurveTo(cx + w / 2, cy + h / 2, cx + w / 2 - rr, cy + h / 2);
-      path.lineTo(cx - w / 2 + rr, cy + h / 2);
-      path.quadraticCurveTo(cx - w / 2, cy + h / 2, cx - w / 2, cy + h / 2 - rr);
-      path.lineTo(cx - w / 2, cy - h / 2 + rr);
-      path.quadraticCurveTo(cx - w / 2, cy - h / 2, cx - w / 2 + rr, cy - h / 2);
-      outline.holes.push(path);
-    };
-
-    // The Control Hub window, where the CAD has it: high on the plate, back
-    // of centre, with the hub itself bolted behind it.
-    const hubCx = -halfL + ROBOT.hub.fromBack;
-    const hubCy = ROBOT.hub.z - pb;
-    window2(hubCx, hubCy, ROBOT.hub.w + 0.5, ROBOT.hub.h + 0.5);
-
-    // The pocket web, laid out by hand off the isometric: bigger cutouts over
-    // the wheels and the hopper, smaller ones through the webs between them,
-    // alternating point up and point down the way a triangulated web does.
-    const cells: [number, number, number, number][] = [
-      [0.08, 0.17, 1.26, 0.0],
-      [0.3, 0.17, 1.12, 1.187],
-      [0.5, 0.17, 1.26, -0.1],
-      [0.7, 0.17, 1.12, 1.127],
-      [0.92, 0.17, 1.26, -0.13],
-      [0.08, 0.5, 1.12, 1.047],
-      [0.3, 0.5, 1.26, 0.14],
-      [0.5, 0.5, 1.12, 0.947],
-      [0.7, 0.5, 1.26, 0.08],
-      [0.92, 0.5, 1.12, 0.917],
-      [0.08, 0.83, 1.26, 0.0],
-      [0.3, 0.83, 1.12, 1.187],
-      [0.5, 0.83, 1.26, -0.1],
-      [0.7, 0.83, 1.12, 1.127],
-      [0.92, 0.83, 1.26, -0.13],
-    ];
-    for (const [fx, fy, sz, rot] of cells) {
-      const cx = -halfL + 1.1 + fx * (L - 2.2);
-      const top = fx > 1 - tl / L ? ph : pbody;
-      const cy = 1.0 + fy * (top - 2.0);
-      // keep clear of the Control Hub window
-      if (
-        Math.abs(cx - hubCx) < ROBOT.hub.w / 2 + sz * 0.8 &&
-        Math.abs(cy - hubCy) < ROBOT.hub.h / 2 + sz * 0.8
-      ) {
-        continue;
-      }
-      pocket(cx, cy, sz, rot);
-    }
-    // The goBILDA hole pattern, two rows of it the way the renders show.
-    for (const row of [0.22, 0.42]) {
-      for (let i = 0; i < 16; i++) {
-        const cx = -halfL + 2.0 + (i / 15) * (L - 6.0);
-        const cy = pbody * row;
-        if (Math.abs(cx - hubCx) < ROBOT.hub.w / 2 + 0.6) continue;
-        const hole = new THREE.Path();
-        hole.absarc(cx, cy, 0.09, 0, Math.PI * 2, false);
-        outline.holes.push(hole);
-      }
     }
 
     const plateGeo = new THREE.ExtrudeGeometry(outline, { depth: pt, bevelEnabled: false });
     for (const side of [-1, 1]) {
       const plate = new THREE.Mesh(plateGeo, plateMat);
-      plate.position.set(0, pb, side < 0 ? -halfW : halfW - pt);
+      plate.position.set(0, 0, side < 0 ? -halfW : halfW - pt);
       add(plate);
     }
 
@@ -1022,16 +936,16 @@ export class Renderer3D {
     const hopX = (hopBack + hopFront) / 2;
     const hopScaleX = (hopFront - hopBack) / 2 / br;
     const funnel = new THREE.Mesh(
-      new THREE.CylinderGeometry(br, ROBOT.hopper.throatWidth / 2 + 0.6, funnelH, 30, 1, true),
+      new THREE.CylinderGeometry(br, br * 0.74, funnelH, 30, 1, true),
       clearMat,
     );
-    funnel.scale.set(hopScaleX, 1, (halfW - 0.75) / br);
+    funnel.scale.set(hopScaleX, 1, 1);
     funnel.position.set(hopX, ROBOT.hopper.floor + funnelH / 2, 0);
     g.add(funnel);
     // the lip ring round its mouth
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(br, 0.16, 8, 44), greyMat);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(br, 0.1, 8, 44), anodized);
     lip.rotation.x = Math.PI / 2;
-    lip.scale.set(hopScaleX, (halfW - 0.75) / br, 1);
+    lip.scale.set(hopScaleX, 1, 1);
     lip.position.set(hopX, ROBOT.hopper.lip, 0);
     add(lip);
     // the two perforated throat panels the funnel necks down into, which the
@@ -1046,13 +960,40 @@ export class Renderer3D {
     }
     // the trough underneath that the elements settle into
     const trough = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.6, 2.6, W - 3.0, 24, 1, true, 0, Math.PI),
+      new THREE.CylinderGeometry(2.6, 2.6, br * 2 - 0.5, 24, 1, true, 0, Math.PI),
       clearMat,
     );
     trough.rotation.z = Math.PI / 2;
     trough.rotation.y = Math.PI / 2;
     trough.position.set(hopX, ROBOT.hopper.floor + 2.6, 0);
     g.add(trough);
+
+    // ---- The chute face. The front elevation shows the element's path up
+    // to the shooter closed by two perforated goBILDA plates with a slot
+    // between them, so you can watch a ball climb rather than it vanishing.
+    {
+      const CH = ROBOT.chute;
+      const chuteH = CH.top - CH.bottom;
+      const faceW = CH.face;
+      const faceX = halfL - ROBOT.intakeWall.inset + 0.22;
+      for (const side of [-1, 1]) {
+        const face = new THREE.Mesh(
+          new THREE.BoxGeometry(CH.thickness, chuteH, faceW),
+          perfMat,
+        );
+        face.position.set(faceX, CH.bottom + chuteH / 2, side * (CH.width - faceW) / 2);
+        add(face);
+      }
+      // the two side walls that close the slot into a real channel
+      for (const side of [-1, 1]) {
+        const wall = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, chuteH, 0.14),
+          anodized,
+        );
+        wall.position.set(faceX - 0.7, CH.bottom + chuteH / 2, side * CH.width / 2);
+        add(wall);
+      }
+    }
 
     // ---- The transfer barrel. The top view has a big dark drum standing
     // between the back of the funnel and the turret: what carries elements up
@@ -1116,13 +1057,58 @@ export class Renderer3D {
         pulley.position.set(x, y, side * (ROBOT.intake.span / 2 - 0.25));
         add(pulley);
       }
-      // the bands themselves, spread across the shaft
-      for (let k = -1; k <= 1; k++) {
+      // the compliant wheels strung along it, which is what actually
+      // touches an element, with a band between each neighbouring pair
+      const nr = ROBOT.intake.rollers;
+      const rr = ROBOT.intake.rollerDiameter / 2;
+      for (let k = 0; k < nr; k++) {
+        const z = (k / (nr - 1) - 0.5) * (ROBOT.intake.span - 3.4);
+        const roller = new THREE.Mesh(
+          new THREE.CylinderGeometry(rr, rr, 0.95, 18),
+          rubberMat,
+        );
+        roller.rotation.x = Math.PI / 2;
+        roller.position.set(x, y, z);
+        add(roller);
+        const hubR = new THREE.Mesh(
+          new THREE.CylinderGeometry(rr * 0.45, rr * 0.45, 1.0, 14),
+          greyMat,
+        );
+        hubR.rotation.x = Math.PI / 2;
+        hubR.position.set(x, y, z);
+        add(hubR, false);
+      }
+      for (let k = 0; k < nr - 1; k++) {
+        const z = ((k + 0.5) / (nr - 1) - 0.5) * (ROBOT.intake.span - 3.4);
         const band = new THREE.Mesh(bandGeo, rubberMat);
-        band.position.set(x, y, k * 4.2);
+        band.position.set(x, y, z);
         add(band, false);
       }
     }
+    // The bevel gear pairs that drive the shafts, which the front elevation
+    // shows standing between the hopper and each plate: a fine toothed wheel
+    // on the shaft with a pale hub, one at each end of the lower two tiers.
+    for (let i = 0; i < 2; i++) {
+      const y = ROBOT.intake.firstHeight + i * ROBOT.intake.pitch;
+      const x = halfL - 1.35 - i * 0.55;
+      for (const side of [-1, 1]) {
+        const gear = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.85, 0.85, 0.34, 30),
+          new THREE.MeshStandardMaterial({ color: 0x2b2f35, roughness: 0.45, metalness: 0.7 }),
+        );
+        gear.rotation.x = Math.PI / 2;
+        gear.position.set(x, y, side * (halfW - 1.5));
+        add(gear);
+        const gearHub = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.3, 0.3, 0.42, 14),
+          anodized,
+        );
+        gearHub.rotation.x = Math.PI / 2;
+        gearHub.position.set(x, y, side * (halfW - 1.5));
+        add(gearHub, false);
+      }
+    }
+
     // the Yellow Jacket and its chain run, inboard on the left plate
     const inMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 3.2, 12), motorMat);
     inMotor.rotation.x = Math.PI / 2;
@@ -1138,7 +1124,7 @@ export class Renderer3D {
         metalness: 0.3,
       }),
     );
-    hub2.position.set(hubCx, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2 + 0.42);
+    hub2.position.set(-halfL + ROBOT.hub.fromBack, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2 + 0.42);
     add(hub2);
 
     // ---- The camera on its mast over the intake. Unused for aiming, but the
@@ -1226,20 +1212,31 @@ export class Renderer3D {
     ramp.rotation.z = 0.32;
     add(ramp);
 
+    // The rail the proboscis rides on, across the bottom of the nose, with a
+    // black end block at each end: the pale blue bar the front elevation
+    // shows just over an inch off the TILE.
+    {
+      const SR = ROBOT.slideRail;
+      const rail3 = new THREE.Mesh(
+        new THREE.BoxGeometry(SR.thickness, SR.height, SR.width),
+        anodized,
+      );
+      rail3.position.set(halfL - 0.9, SR.z, 0);
+      add(rail3);
+      for (const side of [-1, 1]) {
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(SR.thickness + 0.5, SR.height + 0.7, 0.9),
+          darkMat,
+        );
+        block.position.set(halfL - 0.9, SR.z + 0.2, side * (SR.width / 2 + 0.4));
+        add(block);
+      }
+    }
+
     // ---- The two perforated panels that close the back of the robot. They are
     // the rear wall of the ball chamber, so the elements sit against them.
     const BP = ROBOT.backPanel;
     const bpH = BP.top - BP.bottom;
-    const perfMat = new THREE.MeshStandardMaterial({
-      // white, so the hole texture carries the colour rather than being
-      // multiplied down into a black slab
-      color: 0xffffff,
-      roughness: 0.62,
-      metalness: 0.42,
-      envMapIntensity: 0.3,
-      map: perforatedTexture(),
-      side: THREE.DoubleSide,
-    });
     for (const side of [-1, 1]) {
       const panel = new THREE.Mesh(
         new THREE.BoxGeometry(BP.thickness, bpH, BP.width),
