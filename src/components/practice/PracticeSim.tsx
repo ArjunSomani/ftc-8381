@@ -1,6 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import BestScores from "./BestScores";
+import {
+  addRun,
+  bests,
+  fetchRuns,
+  loadDriver,
+  placeOf,
+  recordsFor,
+  type PracticeRun,
+  type Records,
+} from "@/lib/practice/scores";
 import { type BotSpec } from "@/lib/practice/bots";
 import {
   createGame,
@@ -69,6 +80,12 @@ export default function PracticeSim() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [done, setDone] = useState<Hud | null>(null);
   const [view, setView] = useState<"2d" | "3d">("3d");
+  const [driver, setDriver] = useState("");
+  /** Runs recorded before the one being driven, which is what a record beats. */
+  const [history, setHistory] = useState<PracticeRun[]>([]);
+  const [records, setRecords] = useState<Records | null>(null);
+  const [place, setPlace] = useState<number | null>(null);
+  const [boardKey, setBoardKey] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<GameState | null>(null);
@@ -93,7 +110,21 @@ export default function PracticeSim() {
 
   useEffect(() => {
     setIsTouch(typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+    setDriver(loadDriver());
   }, []);
+
+  // The board as it stood before this run, so the buzzer can say what was
+  // beaten. Pulled again after each run rather than patched, so a score set on
+  // somebody else's laptop counts too.
+  useEffect(() => {
+    let live = true;
+    fetchRuns().then((r) => {
+      if (live) setHistory(r.runs);
+    });
+    return () => {
+      live = false;
+    };
+  }, [boardKey]);
 
   // The sim is locked to team 8381's real robot.
   const activeBot = useCallback((): BotSpec => buildTeamBot(), []);
@@ -157,6 +188,38 @@ export default function PracticeSim() {
       deposit,
     };
   }, []);
+
+  /**
+   * Bank a finished run. Guarded by a ref rather than by `done`, because the
+   * loop can tick again before React has re-rendered with it and we would
+   * record the same match twice.
+   */
+  const savedRef = useRef(false);
+  const recordRun = useCallback(
+    (snap: Hud) => {
+      if (savedRef.current) return;
+      savedRef.current = true;
+      const rp = (snap.swarm ? 1 : 0) + (snap.p1 ? 1 : 0) + (snap.p2 ? 1 : 0);
+      const row = {
+        driver: driver.trim(),
+        total: snap.total,
+        auto: snap.auto,
+        teleop: snap.teleop,
+        tips: snap.tips,
+        cells: snap.score.cellsRemaining,
+        flowers: snap.score.flowerElements,
+        garden: snap.score.garden,
+        bottomNectar: snap.score.bottomNectar,
+        rp,
+        parked: snap.score.teleopPark > 0,
+      };
+      // judged against the board as it stood BEFORE this run
+      setRecords(recordsFor(row, history));
+      setPlace(placeOf(history, snap.total));
+      addRun(row).then(() => setBoardKey((k) => k + 1));
+    },
+    [driver, history],
+  );
 
   const loop = useCallback(
     (now: number) => {
@@ -228,12 +291,15 @@ export default function PracticeSim() {
           nectarBlocked: nectarFeedBlocked(g),
         };
         setHud(snap);
-        if (g.phase === "done" && !done) setDone(snap);
+        if (g.phase === "done" && !done) {
+          setDone(snap);
+          recordRun(snap);
+        }
       }
 
       rafRef.current = requestAnimationFrame(loop);
     },
-    [readInput, done],
+    [readInput, done, recordRun],
   );
 
   const startGame = useCallback(() => {
@@ -246,7 +312,10 @@ export default function PracticeSim() {
       g.spriteImg = im;
     }
     gameRef.current = g;
+    savedRef.current = false;
     setDone(null);
+    setRecords(null);
+    setPlace(null);
     setPaused(false);
     setScreen("play");
     lastRef.current = performance.now();
@@ -319,6 +388,12 @@ export default function PracticeSim() {
     };
   };
 
+  // What this run is chasing: the driver's own best, so the number on screen
+  // is one they have actually hit rather than somebody else's.
+  const myBest = bests(history, driver).total;
+  const target = myBest?.total ?? null;
+  const beating = target != null && (hud?.projected ?? 0) > target;
+
   const quit = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     setScreen("menu");
@@ -328,7 +403,14 @@ export default function PracticeSim() {
 
   if (screen === "menu") {
     return (
-      <Menu onStart={startGame} isTouch={isTouch} />
+      <div className="space-y-5">
+        <BestScores
+          driver={driver}
+          onDriver={setDriver}
+          reloadKey={boardKey}
+        />
+        <Menu onStart={startGame} isTouch={isTouch} />
+      </div>
     );
   }
 
@@ -394,11 +476,20 @@ export default function PracticeSim() {
           )}
 
           {/* Results */}
-          {done && <Results hud={done} bot={activeBot()} onReplay={startGame} onMenu={quit} />}
+          {done && (
+            <Results
+              hud={done}
+              bot={activeBot()}
+              onReplay={startGame}
+              onMenu={quit}
+              records={records}
+              place={place}
+            />
+          )}
         </div>
 
         {/* HUD sidebar */}
-        <HudPanel hud={hud} bot={activeBot()} paused={paused} onPause={() => setPaused((p) => !p)} onQuit={quit} isTouch={isTouch} />
+        <HudPanel hud={hud} bot={activeBot()} paused={paused} onPause={() => setPaused((p) => !p)} onQuit={quit} isTouch={isTouch} target={target} beating={beating} />
       </div>
     </div>
   );
@@ -536,7 +627,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
 
 /* ------------------------------------------------------------- HUD panel */
 
-function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | null; bot: BotSpec; paused: boolean; onPause: () => void; onQuit: () => void; isTouch: boolean }) {
+function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch, target, beating }: { hud: Hud | null; bot: BotSpec; paused: boolean; onPause: () => void; onQuit: () => void; isTouch: boolean; target: number | null; beating: boolean }) {
   const s = hud?.score;
   return (
     <div className="space-y-3">
@@ -582,6 +673,15 @@ function HudPanel({ hud, bot, paused, onPause, onQuit, isTouch }: { hud: Hud | n
           <div className="mt-0.5 flex items-baseline justify-between text-xs text-[var(--text-dim)]">
             <span>Projected at buzzer</span>
             <span className="stat-figure text-base">{hud?.projected ?? 0}</span>
+          </div>
+        )}
+        {target != null && (
+          <div
+            className="mt-0.5 flex items-baseline justify-between text-xs"
+            style={{ color: beating ? "var(--good)" : "var(--text-faint)" }}
+          >
+            <span>{beating ? "Ahead of your best" : "Your best to beat"}</span>
+            <span className="stat-figure text-base">{target}</span>
           </div>
         )}
         <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
@@ -672,7 +772,21 @@ function RpRow({ ok, label }: { ok: boolean; label: string }) {
 
 /* ------------------------------------------------------------- Results */
 
-function Results({ hud, bot, onReplay, onMenu }: { hud: Hud; bot: BotSpec; onReplay: () => void; onMenu: () => void }) {
+function Results({
+  hud,
+  bot,
+  onReplay,
+  onMenu,
+  records,
+  place,
+}: {
+  hud: Hud;
+  bot: BotSpec;
+  onReplay: () => void;
+  onMenu: () => void;
+  records: Records | null;
+  place: number | null;
+}) {
   const rp = (hud.swarm ? 1 : 0) + (hud.p1 ? 1 : 0) + (hud.p2 ? 1 : 0);
   return (
     <div className="absolute inset-0 grid place-items-center rounded-xl p-4" style={{ background: "rgba(5,8,14,0.82)" }}>
@@ -689,6 +803,33 @@ function Results({ hud, bot, onReplay, onMenu }: { hud: Hud; bot: BotSpec; onRep
         <div className="mt-3 text-xs text-[var(--text-dim)]">
           {hud.tips} HIVE tips · {hud.score.flowerElements} flower elements · {hud.score.garden} garden
         </div>
+        {records && (
+          <div className="mt-3 border-t pt-3 text-xs">
+            {records.teamTotal ? (
+              <p className="font-semibold" style={{ color: "var(--accent)" }}>
+                Best run on the board.
+              </p>
+            ) : records.personalTotal ? (
+              <p className="font-semibold" style={{ color: "var(--good)" }}>
+                Your new best
+                {records.overPrevious != null && records.overPrevious > 0
+                  ? `, by ${records.overPrevious}`
+                  : ""}
+                .
+              </p>
+            ) : (
+              <p className="text-[var(--text-dim)]">
+                {records.overPrevious != null
+                  ? `${Math.abs(records.overPrevious)} short of your best.`
+                  : "Recorded."}
+              </p>
+            )}
+            <p className="mt-0.5 text-[11px] text-[var(--text-faint)]">
+              {place != null ? `Ranks ${ordinal(place)} on the board` : "Recorded"}
+              {records.personalTips ? " · most HIVE tips you have managed" : ""}
+            </p>
+          </div>
+        )}
         <div className="mt-4 flex gap-2">
           <button onClick={onReplay} className="flex-1 rounded-lg px-4 py-2 text-sm font-bold" style={{ background: "var(--accent)", color: "var(--on-accent)" }}>
             Run it again
@@ -700,6 +841,13 @@ function Results({ hud, bot, onReplay, onMenu }: { hud: Hud; bot: BotSpec; onRep
       </div>
     </div>
   );
+}
+
+/** 1 becomes "1st", 2 "2nd", 11 "11th". */
+function ordinal(n: number): string {
+  const rem100 = n % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
 function Stat({ label, v }: { label: string; v: number | string }) {
