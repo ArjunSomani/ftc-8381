@@ -1010,11 +1010,37 @@ export class Renderer3D {
     const drumX = -halfL + ROBOT.turret.centreFromBack + 1.4;
     drum.position.set(drumX, (drumTop + drumBot) / 2, 0);
     add(drum);
-    // the two pale blue posts either side of it, which the top view shows
-    // standing proud of the deck
+    // ---- The funnel wings over the transfer. The rear elevation has a pair
+    // of big grey sheets either side of the centre line, each running from a
+    // low inner edge at 2.2 out and up to a high outer edge at 6.1, between
+    // 7.7 and 12.2 above the TILE. They are the back of the hopper's funnel:
+    // an element that lands anywhere across the width of the robot slides
+    // down them into the transfer rather than wedging beside it.
+    {
+      const loY = 7.7;
+      const hiY = 12.2;
+      const loZ = 2.2;
+      const hiZ = 6.1;
+      const span = Math.hypot(hiY - loY, hiZ - loZ);
+      const tilt = Math.atan2(hiY - loY, hiZ - loZ);
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, span), greyMat);
+        wing.position.set(drumX - 0.6, (loY + hiY) / 2, side * ((loZ + hiZ) / 2));
+        wing.rotation.x = -side * tilt;
+        wing.castShadow = true;
+        wing.receiveShadow = true;
+        add(wing);
+      }
+    }
+
+    // The two slim pale blue posts either side of it. The rear elevation has
+    // them at 3.92 out from the centre line, a third of an inch across, and
+    // running the whole way from just off the TILE at 0.93 up to 7.81, which
+    // is well past the turret bearing rather than stopping at the deck.
     for (const side of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 5.2, 12), anodized);
-      post.position.set(-halfL + ROBOT.turret.centreFromBack + 3.4, drumBot + 2.6, side * 3.3);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 6.88, 12), anodized);
+      post.position.set(-halfL + ROBOT.turret.centreFromBack + 3.4, 4.37, side * 3.92);
+      post.castShadow = true;
       add(post);
     }
 
@@ -1124,7 +1150,7 @@ export class Renderer3D {
         metalness: 0.3,
       }),
     );
-    hub2.position.set(-halfL + ROBOT.hub.fromBack, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2 + 0.42);
+    hub2.position.set(-halfL + ROBOT.hub.fromBack, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2 + 0.1);
     add(hub2);
 
     // ---- The camera on its mast over the intake. Unused for aiming, but the
@@ -1315,19 +1341,29 @@ export class Renderer3D {
     );
     deck.castShadow = true;
     turret.add(deck);
-    // the two uprights that carry the shooter up off that plate
+    // The bracket that carries the shooter up off that plate. The rear
+    // elevation shows it as a pale blue U straddling the housing, its
+    // uprights 1.32 across at 4.85 out from the centre line and its crossbar
+    // up at 14.94, above the wall line, where it picks up the motor shaft.
+    const braceZ = 4.85;
+    const braceTop = 14.94 - ROBOT.turret.ringHeight;
     for (const sz of [-1, 1]) {
       const post = new THREE.Mesh(
-        new THREE.BoxGeometry(1.0, ROBOT.shooter.axleHeight - COWL_RADIUS - ROBOT.turret.ringHeight + 0.6, 0.5),
-        greyMat,
+        new THREE.BoxGeometry(1.32, braceTop, 0.42),
+        anodized,
       );
-      post.position.set(
-        -0.6,
-        (ROBOT.shooter.axleHeight - COWL_RADIUS - ROBOT.turret.ringHeight) / 2 + 0.3,
-        sz * (ROBOT.shooter.cowl.halfWidth + 0.1),
-      );
+      post.position.set(-0.6, braceTop / 2, sz * braceZ);
       post.castShadow = true;
       turret.add(post);
+    }
+    {
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(1.32, 0.42, braceZ * 2 + 0.42),
+        anodized,
+      );
+      bar.position.set(-0.6, braceTop - 0.21, 0);
+      bar.castShadow = true;
+      turret.add(bar);
     }
     // There is no chute standing on this deck. An element never comes up
     // through the middle of the turret: it runs along the tray, under the
@@ -1588,6 +1624,32 @@ export class Renderer3D {
         turret.add(boss);
       }
     }
+    // ---- The back of the housing. In the rear elevation this is the face
+    // you actually see of the shooter: a dark panel closing the tub from the
+    // bearing up to the wall line, carrying a row of vertical ribs. The ribs
+    // are what give it the fluted look from behind.
+    {
+      const backX = farX + 0.1;
+      const backH = wallTopY - (farY - 0.2);
+      const back = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, backH, cowlSpan),
+        hoodMat,
+      );
+      back.position.set(backX, (wallTopY + farY - 0.2) / 2, 0);
+      back.castShadow = true;
+      turret.add(back);
+      const ribs = 7;
+      for (let i = 0; i < ribs; i++) {
+        const z = -CW.halfWidth + ((i + 0.5) * cowlSpan) / ribs;
+        const rib = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, backH - 0.5, 0.2),
+          greyMat,
+        );
+        rib.position.set(backX + 0.17, (wallTopY + farY - 0.2) / 2, z);
+        turret.add(rib);
+      }
+    }
+
     // and the neck that carries the motor shaft up above the wall line
     const neck = new THREE.Mesh(
       new THREE.BoxGeometry(1.6, motY - wallTopY + 0.6, cowlSpan - 0.2),

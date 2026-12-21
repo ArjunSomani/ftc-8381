@@ -267,4 +267,29 @@ describe("the shared model of our robot", () => {
     expect(bot.footprint?.w).toBeCloseTo(ROBOT.width, 5);
     expect(bot.footprint?.h).toBeCloseTo(ROBOT.length, 5);
   });
+
+  it("fits the grip wheels inside the housing the rear elevation measures", () => {
+    const SH = ROBOT.shooter;
+    // the tub reads 6.65 to 12.37 above the TILE and 5.15 across
+    expect(SH.cowl.halfWidth * 2).toBeCloseTo(5.16, 1);
+    const wheelTop = SH.axleHeight + SH.flywheelDiameter / 2;
+    expect(wheelTop).toBeLessThanOrEqual(SH.cowl.wallTop);
+    // and the arc under them has to clear the bearing it stands on
+    const arcBottom = SH.axleHeight - COWL_RADIUS;
+    expect(arcBottom).toBeGreaterThan(ROBOT.turret.ringHeight - 0.2);
+    expect(arcBottom).toBeLessThan(7.3);
+    // the gap the element squeezes through is about a compressed POLLEN
+    expect(SH.hoodGap).toBeGreaterThan(2.2);
+    expect(SH.hoodGap).toBeLessThan(2.6);
+  });
+
+  it("leaves the back of the frame open above the rear plates", () => {
+    const BP = ROBOT.backPanel;
+    // scanned row by row off the rear elevation: solid low, open above
+    expect(BP.bottom).toBeCloseTo(0.7, 1);
+    expect(BP.top).toBeCloseTo(4.79, 1);
+    expect(BP.width * 2 + BP.gap).toBeCloseTo(11.18, 1);
+    // the turret bearing sits above them, in the open part
+    expect(ROBOT.turret.ringHeight).toBeGreaterThan(BP.top);
+  });
 });

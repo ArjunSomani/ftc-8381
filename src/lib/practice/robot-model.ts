@@ -195,8 +195,16 @@ export const ROBOT = {
     flywheelWidth: 0.9,
     /** There are two of them, coaxial, this far apart. */
     flywheelSpacing: 2.08,
-    /** Height of the flywheel shaft above the TILE, below the motor shaft. */
-    axleHeight: 11.4,
+    /**
+     * Height of the flywheel shaft above the TILE, below the motor shaft.
+     * The walls hide the shaft itself in every elevation, so this comes from
+     * the housing it has to live inside. The rear elevation puts the tub at
+     * 6.65 to 12.37; a 3.08 wheel on a shaft at 10.8 tops out at 12.34, just
+     * inside that, and leaves 2.39 between the wheel and the housing floor,
+     * which is about what a 2.8 POLLEN squeezes to. Three numbers that were
+     * measured separately agreeing is the best evidence available for it.
+     */
+    axleHeight: 10.8,
     /** Toward the muzzle from the turret axis. */
     axleForward: 0.9,
 
@@ -212,11 +220,20 @@ export const ROBOT = {
       wrapDeg: 135,
       /** The straight extension off one side, tangent to the arc. */
       extension: 1.9,
-      halfWidth: 1.75,
-      /** Where the triangular side walls peak, above the TILE. */
-      wallTop: 14.48,
+      /**
+       * Half the housing's width across the robot. The rear elevation shows
+       * the dark ribbed tub the same width at every height up its side, 5.15
+       * in across, so the walls are parallel rather than tapering.
+       */
+      halfWidth: 2.58,
+      /**
+       * Where the side walls stop, above the TILE. Measured off the rear
+       * elevation at 12.37, which is the check that fixes the shaft height
+       * below: the grip wheels have to finish inside this.
+       */
+      wallTop: 12.37,
       /** And where their back corner drops to. */
-      wallBack: 12.1,
+      wallBack: 10.5,
     },
   },
 
@@ -250,12 +267,18 @@ export const ROBOT = {
    * rear wall of the ball chamber. Measured off the rear elevation.
    */
   backPanel: {
-    bottom: 0.43,
-    top: 9.63,
+    /**
+     * The pair of plates that close the back of the frame. Scanned row by row
+     * off the rear elevation: solid from 0.70 up to 4.79 and open above that,
+     * where the light blue deck and the turret take over. They used to run to
+     * 9.63, which walled off the whole back of the robot.
+     */
+    bottom: 0.7,
+    top: 4.79,
     /** Each panel. */
-    width: 5.3,
+    width: 5.48,
     /** Gap down the centre line between the pair. */
-    gap: 0.4,
+    gap: 0.22,
     thickness: 0.22,
   },
 
