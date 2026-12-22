@@ -920,108 +920,89 @@ export class Renderer3D {
       }
     }
 
-    // ---- The hopper, rebuilt off the isometric. It is not a funnel bowl.
-    // The CAD has a big CLEAR CYLINDER lying across the robot behind the
-    // intake, its axis parallel to the intake shafts, so an element swept in
-    // over the top tumbles down into the bottom of the tube and rolls along
-    // it. The front elevation measures it at 11.06 across, which is the
-    // tube's length, and it sits on the chassis floor at 1.06.
+    // ---- The TRAY, rebuilt off the true top view. The hopper is neither a
+    // funnel nor a tub: it is a half circle centred on the shooter that holds
+    // what the intake has brought back, and the shooter pulls from it by
+    // gravity. Fitting the arc in that view puts its centre 6.03 in from the
+    // back of the frame against 5.83 for the turret axis, so it is concentric
+    // with the shooter, which is what makes a gravity feed work at any aim.
     //
-    // Its radius is set by what it has to fit between: the intake wall at the
-    // front, and the arc of the shooter hanging down behind it. At 3.2 the
-    // tube's front face lands just inside the intake wall and its top at 7.46
-    // passes under the arc, which is at 8.16 by the time it reaches the back
-    // of the tube.
-    const HR = ROBOT.hopper.bowlRadius;
-    const hopLen = ROBOT.hopper.lip;
-    const hopX = halfL - ROBOT.intakeWall.inset - HR;
-    const hopY = ROBOT.hopper.floor + HR;
+    // The chute that used to stand at the front has gone with it. Its two
+    // perforated faces were a misreading of the elevations: those are the
+    // dimpled GRIP WHEELS, seen through the robot.
+    const TRAY = ROBOT.tray;
+    const trayCx = -halfL + ROBOT.turret.centreFromBack;
     {
-      const tube = new THREE.Mesh(
-        new THREE.CylinderGeometry(HR, HR, hopLen, 36, 1, true),
+      const a0 = -Math.PI / 2;
+      const a1 = Math.PI / 2;
+      const seg = 40;
+      const pos: number[] = [];
+      const pt = (ang: number, rad: number, y: number): [number, number, number] => [
+        trayCx + rad * Math.cos(ang),
+        y,
+        rad * Math.sin(ang),
+      ];
+      for (let i = 0; i < seg; i++) {
+        const t0 = a0 + ((a1 - a0) * i) / seg;
+        const t1 = a0 + ((a1 - a0) * (i + 1)) / seg;
+        const yo = TRAY.floor;
+        const yi = TRAY.floor - TRAY.fall;
+        const A = pt(t0, TRAY.outerRadius, yo);
+        const B = pt(t1, TRAY.outerRadius, yo);
+        const C = pt(t1, TRAY.innerRadius, yi);
+        const D = pt(t0, TRAY.innerRadius, yi);
+        pos.push(...A, ...C, ...B, ...A, ...D, ...C);
+      }
+      const floorGeo = new THREE.BufferGeometry();
+      floorGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      floorGeo.computeVertexNormals();
+      const floor = new THREE.Mesh(
+        floorGeo,
+        new THREE.MeshStandardMaterial({
+          color: 0xb9bfc7,
+          roughness: 0.45,
+          metalness: 0.75,
+          side: THREE.DoubleSide,
+        }),
+      );
+      floor.receiveShadow = true;
+      add(floor);
+
+      // the clear outer wall that keeps elements in, and the inner kerb
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(
+          TRAY.outerRadius, TRAY.outerRadius, TRAY.wallHeight, 48, 1, true,
+          a0, a1 - a0,
+        ),
         clearMat,
       );
-      tube.rotation.x = Math.PI / 2;
-      tube.position.set(hopX, hopY, 0);
-      g.add(tube);
-      // the anodized rings that close each end of it
-      for (const side of [-1, 1]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(HR, 0.12, 8, 44), anodized);
-        ring.position.set(hopX, hopY, side * (hopLen / 2));
-        add(ring);
-      }
-      // and the stiffening ribs round it that the isometric shows
-      for (const at of [-0.28, 0, 0.28]) {
-        const rib = new THREE.Mesh(new THREE.TorusGeometry(HR + 0.03, 0.07, 6, 40), clearMat);
-        rib.position.set(hopX, hopY, at * hopLen);
-        g.add(rib);
-      }
+      outer.position.set(trayCx, TRAY.floor + TRAY.wallHeight / 2, 0);
+      g.add(outer);
+      const kerb = new THREE.Mesh(
+        new THREE.CylinderGeometry(
+          TRAY.innerRadius, TRAY.innerRadius, 0.9, 40, 1, true, a0, a1 - a0,
+        ),
+        anodized,
+      );
+      kerb.position.set(trayCx, TRAY.floor - TRAY.fall + 0.45, 0);
+      g.add(kerb);
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(TRAY.outerRadius, 0.1, 8, 48, a1 - a0),
+        anodized,
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.rotation.z = -a0;
+      rim.position.set(trayCx, TRAY.floor + TRAY.wallHeight, 0);
+      add(rim);
     }
 
-    // ---- The chute face. The front elevation shows the element's path up
-    // to the shooter closed by two perforated goBILDA plates with a slot
-    // between them, so you can watch a ball climb rather than it vanishing.
-    {
-      const CH = ROBOT.chute;
-      const chuteH = CH.top - CH.bottom;
-      const faceW = CH.face;
-      const faceX = halfL - ROBOT.intakeWall.inset + 0.22;
-      for (const side of [-1, 1]) {
-        const face = new THREE.Mesh(
-          new THREE.BoxGeometry(CH.thickness, chuteH, faceW),
-          perfMat,
-        );
-        face.position.set(faceX, CH.bottom + chuteH / 2, side * (CH.width - faceW) / 2);
-        add(face);
-      }
-      // the two side walls that close the slot into a real channel
-      for (const side of [-1, 1]) {
-        const wall = new THREE.Mesh(
-          new THREE.BoxGeometry(1.5, chuteH, 0.14),
-          anodized,
-        );
-        wall.position.set(faceX - 0.7, CH.bottom + chuteH / 2, side * CH.width / 2);
-        add(wall);
-      }
-    }
-
-    // ---- The transfer barrel. The top view has a big dark drum standing
-    // between the back of the funnel and the turret: what carries elements up
-    // out of the trough and into the shooter's chute.
-    // it has to reach the turret's own tray, which now rides high on the
-    // tower rather than just above the bearing
-    const drumTop = ROBOT.shooter.axleHeight - 1.6;
-    const drumBot = ROBOT.hopper.floor + 0.6;
-    const drum = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.75, 1.55, drumTop - drumBot, 18),
-      new THREE.MeshStandardMaterial({ color: 0x33373d, roughness: 0.72, metalness: 0.3 }),
-    );
-    // it bridges the back of the bowl to the turret's own tray
+    // ---- No transfer barrel and no funnel wings. Both were built to carry
+    // an element up from a hopper floor into the shooter, and the robot does
+    // not work that way: the TRAY feeds the shooter by gravity, with nothing
+    // powered between them. The pair of grey sheets behind the robot that the
+    // wings were traced from are the tray's own outer wall, measured at 6.1
+    // out against the 6.5 the top view fits.
     const drumX = -halfL + ROBOT.turret.centreFromBack + 1.4;
-    drum.position.set(drumX, (drumTop + drumBot) / 2, 0);
-    add(drum);
-    // ---- The funnel wings over the transfer. The rear elevation has a pair
-    // of big grey sheets either side of the centre line, each running from a
-    // low inner edge at 2.2 out and up to a high outer edge at 6.1, between
-    // 7.7 and 12.2 above the TILE. They are the back of the hopper's funnel:
-    // an element that lands anywhere across the width of the robot slides
-    // down them into the transfer rather than wedging beside it.
-    {
-      const loY = 7.7;
-      const hiY = 12.2;
-      const loZ = 2.2;
-      const hiZ = 6.1;
-      const span = Math.hypot(hiY - loY, hiZ - loZ);
-      const tilt = Math.atan2(hiY - loY, hiZ - loZ);
-      for (const side of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, span), greyMat);
-        wing.position.set(drumX - 0.6, (loY + hiY) / 2, side * ((loZ + hiZ) / 2));
-        wing.rotation.x = -side * tilt;
-        wing.castShadow = true;
-        wing.receiveShadow = true;
-        add(wing);
-      }
-    }
 
     // The two slim pale blue posts either side of it. The rear elevation has
     // them at 3.92 out from the centre line, a third of an inch across, and
@@ -1281,7 +1262,7 @@ export class Renderer3D {
     // The bearing sits low, on a cross plate spanning the chassis, so the
     // pedestal under it is short and the tower above it is tall. That is the
     // other way round from how this was built before.
-    const crossBot = ROBOT.hopper.floor;
+    const crossBot = ROBOT.tray.floor;
     const crossH = ROBOT.turret.ringHeight - crossBot;
     const cross = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.3, W - 2 * pt - 1.2), greyMat);
     cross.position.set(tc, ROBOT.turret.ringHeight - 0.15, 0);
@@ -1651,7 +1632,7 @@ export class Renderer3D {
     // ---- The TRAY and the TRANSFER AREA, which ride with the turret. The
     // element comes up the chassis barrel, drops into this trough at the open
     // end of the arc, and is pushed round into the nip by the feed roller.
-    const TR = ROBOT.tray;
+    const TR = ROBOT.feedTray;
     const trayMat = new THREE.MeshStandardMaterial({
       color: ROBOT.structure.color,
       roughness: 0.5,

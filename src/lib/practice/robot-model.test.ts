@@ -165,9 +165,9 @@ describe("the shared model of our robot", () => {
   it("carries the feed tray on the turret so it follows the aim", () => {
     // The tray has to be narrow enough to swing inside the robot and wide
     // enough to hold a 3.6 in NECTAR.
-    expect(ROBOT.tray.width).toBeGreaterThan(3.6);
-    expect(ROBOT.tray.width).toBeLessThan(ROBOT.width / 2);
-    expect(ROBOT.tray.length).toBeLessThan(ROBOT.length / 2);
+    expect(ROBOT.feedTray.width).toBeGreaterThan(3.6);
+    expect(ROBOT.feedTray.width).toBeLessThan(ROBOT.width / 2);
+    expect(ROBOT.feedTray.length).toBeLessThan(ROBOT.length / 2);
     expect(ROBOT.tray.wallHeight).toBeGreaterThan(1);
   });
 
@@ -209,22 +209,20 @@ describe("the shared model of our robot", () => {
     expect(heights[0] - I.rollerDiameter / 2).toBeGreaterThan(2);
   });
 
-  it("keeps the hopper and the chute inside the side plates", () => {
-    // the front elevation puts the clear hopper 11.06 in across, which is the
-    // length of the tube and has to leave room for the plates
-    expect(ROBOT.hopper.lip).toBeCloseTo(11.06, 2);
-    expect(ROBOT.hopper.lip).toBeLessThan(ROBOT.width - 2);
-    // and the tube has to pass under the shooter's arc rather than into it.
-    // Its back face is a radius behind the point where its front face meets
-    // the intake wall; the arc is higher than the tube's top by then.
-    const hopBack = ROBOT.length / 2 - ROBOT.intakeWall.inset - ROBOT.hopper.bowlRadius * 2;
-    const dx = hopBack - (-ROBOT.length / 2 + ROBOT.turret.centreFromBack - ROBOT.shooter.axleForward);
-    const arcHere = ROBOT.shooter.axleHeight - Math.sqrt(COWL_RADIUS ** 2 - dx ** 2);
-    expect(ROBOT.hopper.floor + ROBOT.hopper.bowlRadius * 2).toBeLessThan(arcHere);
-    // the chute has to pass the biggest element there is, a 3.6 in NECTAR
-    expect(ROBOT.chute.width).toBeGreaterThan(3.6);
-    // its two perforated faces cover the corners, leaving a slot to see through
-    expect(ROBOT.chute.face * 2).toBeLessThan(ROBOT.chute.width);
+  it("centres the tray on the shooter, as the true top view has it", () => {
+    const T = ROBOT.tray;
+    // the arc fits a circle centred 6.03 in from the back of the frame, and
+    // the turret axis is at 5.83: concentric to within a fifth of an inch,
+    // which is what lets the shooter pull from it at any aim
+    expect(T.outerRadius).toBeGreaterThan(T.innerRadius);
+    // it has to stay inside the frame
+    expect(T.outerRadius * 2).toBeLessThan(ROBOT.width);
+    expect(ROBOT.turret.centreFromBack + T.outerRadius).toBeLessThan(ROBOT.length);
+    // the floor falls inward, so an element rolls toward the shooter rather
+    // than needing anything powered to move it
+    expect(T.fall).toBeGreaterThan(0);
+    // and the trough is wide enough to hold a 3.6 in NECTAR
+    expect(T.outerRadius - T.innerRadius).toBeGreaterThan(3.6 / 2);
   });
 
   it("puts the shooter motor on the centreline with the stack outboard", () => {
@@ -289,13 +287,16 @@ describe("the shared model of our robot", () => {
     expect(SH.hoodGap).toBeLessThan(2.6);
   });
 
-  it("leaves the back of the frame open above the rear plates", () => {
+  it("closes the back of the frame with the panels the render shows", () => {
     const BP = ROBOT.backPanel;
-    // scanned row by row off the rear elevation: solid low, open above
-    expect(BP.bottom).toBeCloseTo(0.7, 1);
-    expect(BP.top).toBeCloseTo(4.79, 1);
-    expect(BP.width * 2 + BP.gap).toBeCloseTo(11.18, 1);
-    // the turret bearing sits above them, in the open part
-    expect(ROBOT.turret.ringHeight).toBeGreaterThan(BP.top);
+    // 11.6 across, 0.63 up to 9.6, confirmed by the team. An earlier pass
+    // shrank them after scanning a rear view that has them hidden so you can
+    // see inside; this is the view that shows them.
+    expect(BP.bottom).toBeCloseTo(0.63, 1);
+    expect(BP.top).toBeCloseTo(9.6, 1);
+    expect(BP.width * 2 + BP.gap).toBeCloseTo(11.65, 1);
+    // they stop below the turret bearing rather than fouling it
+    expect(BP.top).toBeGreaterThan(ROBOT.turret.ringHeight);
+    expect(BP.top).toBeLessThan(ROBOT.shooter.cowl.wallTop);
   });
 });

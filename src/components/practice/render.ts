@@ -352,20 +352,21 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
   ctx.fillStyle = "#7fa6bf";
   ctx.fill();
 
-  // The hopper, which is what you mostly see looking down on the real robot:
-  // a dark drum in the middle with the clear funnel walls around it.
-  const hop = ROBOT.hopper;
+  // The TRAY, which is what you mostly see looking down on the real robot: a
+  // half circle centred on the shooter, holding what the intake has brought
+  // back. Here x runs along the robot's length, so the tray opens forward
+  // from the turret.
+  const TRAY = ROBOT.tray;
+  const trayCx = -hw + ROBOT.turret.centreFromBack;
   ctx.beginPath();
-  ctx.ellipse(-0.4, 0, hop.bowlRadius, hh - 1.9, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(205,236,230,0.5)";
+  ctx.arc(trayCx, 0, TRAY.outerRadius, -Math.PI / 2, Math.PI / 2);
+  ctx.arc(trayCx, 0, TRAY.innerRadius, Math.PI / 2, -Math.PI / 2, true);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(205,236,230,0.55)";
   ctx.fill();
   ctx.strokeStyle = "rgba(143,150,159,0.9)";
   ctx.lineWidth = 0.3;
   ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(-0.4, 0, hop.bowlRadius * 0.6, (hh - 1.9) * 0.6, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#474d56";
-  ctx.fill();
 
   // mecanum wheels: dark tyre with the canted roller stripes that make them
   // read as mecanum rather than plain wheels
@@ -599,7 +600,7 @@ function drawRobot(ctx: CanvasRenderingContext2D, s: GameState) {
     }
     // the tray, which rides round with the turret
     ctx.fillStyle = "#8fb4ce";
-    roundRect(ctx, farX2 - ROBOT.tray.length, -ROBOT.tray.width / 2, ROBOT.tray.length, ROBOT.tray.width, 0.3);
+    roundRect(ctx, farX2 - ROBOT.feedTray.length, -ROBOT.feedTray.width / 2, ROBOT.feedTray.length, ROBOT.feedTray.width, 0.3);
     ctx.fill();
     // the belt between the two pulleys
     ctx.strokeStyle = "#16181c";

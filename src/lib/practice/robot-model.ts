@@ -106,23 +106,25 @@ export const ROBOT = {
    * the chassis between the plates, its lip just under the turret, funnelling
    * down to a throat that feeds the shooter.
    */
-  hopper: {
-    /**
-     * Not a funnel. The isometric has a big clear CYLINDER lying across the
-     * robot behind the intake, its axis parallel to the intake shafts, so an
-     * element swept in over the top drops into the bottom of the tube.
-     *
-     * `lip` is the tube's length across the robot, measured off the front
-     * elevation, where the clear span reads 11.06. `bowlRadius` is its
-     * radius, set by what it has to fit between: the intake wall in front of
-     * it and the shooter's arc hanging down behind it. At 3.2 the front face
-     * lands just inside the wall and the top at 7.46 passes under the arc,
-     * which is up at 8.16 by the time it reaches the back of the tube.
-     */
-    lip: 11.06,
-    bowlRadius: 3.2,
-    throatWidth: 2.94,
+  /**
+   * The TRAY. Not a funnel and not a tub: the true top view has a half circle
+   * centred on the shooter, which holds the elements the intake has brought
+   * back and which the shooter pulls from by gravity. Nothing powered moves
+   * them along it.
+   *
+   * Fitting that arc puts its centre 6.03 in from the back of the frame,
+   * against 5.83 for the turret axis, so it really is concentric with the
+   * shooter; that agreement is the evidence the reading is right.
+   */
+  tray: {
+    innerRadius: 3.71,
+    outerRadius: 6.5,
+    /** Where the floor sits at the outer wall, above the TILE. */
     floor: 1.06,
+    /** How much lower it is at the inner wall, so elements roll in. */
+    fall: 0.8,
+    wallHeight: 4.2,
+    thickness: 0.14,
   },
 
   /**
@@ -212,8 +214,12 @@ export const ROBOT = {
      * measured separately agreeing is the best evidence available for it.
      */
     axleHeight: 10.8,
-    /** Toward the muzzle from the turret axis. */
-    axleForward: 0.9,
+    /**
+     * Toward the muzzle from the turret axis. The true top view puts the
+     * flywheel shaft 5.41 in from the back of the frame against 5.83 for the
+     * axis, so it sits almost over it.
+     */
+    axleForward: 0.42,
 
     /**
      * The nip: how far the arc stands off the wheels where the element goes
@@ -249,7 +255,7 @@ export const ROBOT = {
    * off the transfer and carries it around to the nip under the flywheel, so
    * the feed follows the turret wherever it is aimed.
    */
-  tray: {
+  feedTray: {
     width: 4.0,
     length: 3.4,
     wallHeight: 1.5,
@@ -264,7 +270,12 @@ export const ROBOT = {
     /** How far in from the intake face the wall stands. */
     inset: 3.35,
     bottom: 1.1,
-    top: 14.4,
+    /**
+     * Low. It used to stand to 14.4, a wall right across the middle of the
+     * robot, which cannot be right now the TRAY behind it is what holds the
+     * elements: the intake has to throw them over this, not into it.
+     */
+    top: 6.0,
     /**
      * Only the middle of the span. It used to run 13.4, nearly the full
      * width, which walled the front of the robot off: on the isometric the
@@ -281,17 +292,20 @@ export const ROBOT = {
    */
   backPanel: {
     /**
-     * The pair of plates that close the back of the frame. Scanned row by row
-     * off the rear elevation: solid from 0.70 up to 4.79 and open above that,
-     * where the light blue deck and the turret take over. They used to run to
-     * 9.63, which walled off the whole back of the robot.
+     * The pair of plates that close the back of the frame, 11.6 across and
+     * running from 0.63 to 9.6 above the TILE.
+     *
+     * An earlier pass shrank these to 4.79 after scanning a rear view that
+     * showed the inside of the robot. That view simply has the plates hidden
+     * so you can see past them; the view that shows them measures the full
+     * height, and the team confirmed it.
      */
-    bottom: 0.7,
-    top: 4.79,
+    bottom: 0.63,
+    top: 9.6,
     /** Each panel. */
-    width: 5.48,
+    width: 5.8,
     /** Gap down the centre line between the pair. */
-    gap: 0.22,
+    gap: 0.05,
     thickness: 0.22,
   },
 
@@ -348,18 +362,6 @@ export const ROBOT = {
    * bare aluminium: the top view shows the Yellow Jackets bolted inside it.
    */
   rail: { h: 1.2, w: 0.9, color: 0x6a7280 },
-
-  /**
-   * The chute the elements run up to the shooter. The front elevation shows
-   * its face as two perforated goBILDA plates with a slot between them, so
-   * you can watch an element climb rather than it vanishing: each plate
-   * measures 0.96 in across, standing from 9.53 to 12.60 above the TILE.
-   *
-   * The channel behind them is not something the elevation gives directly,
-   * since the plates only cover its outer corners, but it has to pass a
-   * NECTAR, which is 3.6 in, so it cannot be narrower than that.
-   */
-  chute: { width: 3.74, face: 0.96, bottom: 9.53, top: 12.6, thickness: 0.14 },
 
   /**
    * REV Control Hub, bolted behind the big rectangular window in the side
