@@ -742,6 +742,13 @@ export class Renderer3D {
       roughness: 0.42,
       metalness: 0.45,
     });
+    // the pale green goBILDA compliant wheels, which the renders show as a
+    // distinctly tinted plastic rather than black rubber
+    const complyMat = new THREE.MeshStandardMaterial({
+      color: 0x86b3a8,
+      roughness: 0.66,
+      metalness: 0.05,
+    });
     const rubberMat = new THREE.MeshStandardMaterial({
       color: 0x15171b,
       roughness: 0.95,
@@ -969,10 +976,14 @@ export class Renderer3D {
       add(floor);
 
       // the clear outer wall that keeps elements in, and the inner kerb
+      // THREE measures a cylinder's theta from +z toward +x, not from +x the
+      // way the floor above is swept, so the walls take 0..PI to land on the
+      // same forward half. Taking the floor's own a0 put them round the
+      // robot's right instead, hanging 0.8 in out past the back of the frame.
       const outer = new THREE.Mesh(
         new THREE.CylinderGeometry(
           TRAY.outerRadius, TRAY.outerRadius, TRAY.wallHeight, 48, 1, true,
-          a0, a1 - a0,
+          0, Math.PI,
         ),
         clearMat,
       );
@@ -980,18 +991,16 @@ export class Renderer3D {
       g.add(outer);
       const kerb = new THREE.Mesh(
         new THREE.CylinderGeometry(
-          TRAY.innerRadius, TRAY.innerRadius, 0.9, 40, 1, true, a0, a1 - a0,
+          TRAY.innerRadius, TRAY.innerRadius, 0.9, 40, 1, true, 0, Math.PI,
         ),
         anodized,
       );
       kerb.position.set(trayCx, TRAY.floor - TRAY.fall + 0.45, 0);
       g.add(kerb);
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(TRAY.outerRadius, 0.1, 8, 48, a1 - a0),
-        anodized,
-      );
-      rim.rotation.x = Math.PI / 2;
-      rim.rotation.z = -a0;
+      const rimGeo = new THREE.TorusGeometry(TRAY.outerRadius, 0.1, 8, 48, Math.PI);
+      rimGeo.rotateZ(-Math.PI / 2);
+      rimGeo.rotateX(Math.PI / 2);
+      const rim = new THREE.Mesh(rimGeo, anodized);
       rim.position.set(trayCx, TRAY.floor + TRAY.wallHeight, 0);
       add(rim);
     }
@@ -1042,10 +1051,11 @@ export class Renderer3D {
     shaftGeo.rotateX(Math.PI / 2);
     const pulleyGeo = new THREE.CylinderGeometry(pr, pr, 0.5, 20);
     pulleyGeo.rotateX(Math.PI / 2);
-    const bandGeo = new THREE.TorusGeometry(pr + 0.05, 0.055, 6, 18);
     for (let i = 0; i < ROBOT.intake.tiers; i++) {
       const y = ROBOT.intake.firstHeight + i * ROBOT.intake.pitch;
-      const x = halfL - 1.35 - i * 0.55;
+      // the front tier's wheels have to finish flush with the nose, because
+      // the 17.47 in the robot measures is intake face to back
+      const x = halfL - ROBOT.intake.rollerDiameter / 2 - i * 0.55;
       const shaft = new THREE.Mesh(shaftGeo, steelMat);
       shaft.position.set(x, y, 0);
       add(shaft);
@@ -1054,32 +1064,46 @@ export class Renderer3D {
         pulley.position.set(x, y, side * (ROBOT.intake.span / 2 - 0.25));
         add(pulley);
       }
-      // the compliant wheels strung along it, which is what actually
-      // touches an element, with a band between each neighbouring pair
+      // The compliant wheels strung along it, which is what actually touches
+      // an element: big pale goBILDA discs, packed close enough to read as
+      // one roller from above, each with its ring of bolts. The isometric has
+      // them nearly as wide as the shaft pitch, so a wheel on one tier all
+      // but touches the tier above and hands the element up.
       const nr = ROBOT.intake.rollers;
       const rr = ROBOT.intake.rollerDiameter / 2;
+      const usable = ROBOT.intake.span - 1.4;
+      const ww = usable / nr - 0.08;
       for (let k = 0; k < nr; k++) {
-        const z = (k / (nr - 1) - 0.5) * (ROBOT.intake.span - 3.4);
+        const z = ((k + 0.5) / nr - 0.5) * usable;
         const roller = new THREE.Mesh(
-          new THREE.CylinderGeometry(rr, rr, 0.95, 18),
-          rubberMat,
+          new THREE.CylinderGeometry(rr, rr, ww, 22),
+          complyMat,
         );
         roller.rotation.x = Math.PI / 2;
         roller.position.set(x, y, z);
         add(roller);
+        // the bolt ring on the outward face of each wheel
+        for (let bI = 0; bI < 6; bI++) {
+          const ang = (bI / 6) * Math.PI * 2;
+          const bolt = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.075, 0.075, ww + 0.05, 8),
+            steelMat,
+          );
+          bolt.rotation.x = Math.PI / 2;
+          bolt.position.set(
+            x + Math.cos(ang) * rr * 0.55,
+            y + Math.sin(ang) * rr * 0.55,
+            z,
+          );
+          add(bolt, false);
+        }
         const hubR = new THREE.Mesh(
-          new THREE.CylinderGeometry(rr * 0.45, rr * 0.45, 1.0, 14),
+          new THREE.CylinderGeometry(rr * 0.3, rr * 0.3, ww + 0.1, 14),
           greyMat,
         );
         hubR.rotation.x = Math.PI / 2;
         hubR.position.set(x, y, z);
         add(hubR, false);
-      }
-      for (let k = 0; k < nr - 1; k++) {
-        const z = ((k + 0.5) / (nr - 1) - 0.5) * (ROBOT.intake.span - 3.4);
-        const band = new THREE.Mesh(bandGeo, rubberMat);
-        band.position.set(x, y, z);
-        add(band, false);
       }
     }
     // The bevel gear pairs that drive the shafts, which the front elevation
@@ -1087,7 +1111,7 @@ export class Renderer3D {
     // on the shaft with a pale hub, one at each end of the lower two tiers.
     for (let i = 0; i < 2; i++) {
       const y = ROBOT.intake.firstHeight + i * ROBOT.intake.pitch;
-      const x = halfL - 1.35 - i * 0.55;
+      const x = halfL - ROBOT.intake.rollerDiameter / 2 - i * 0.55;
       for (const side of [-1, 1]) {
         const gear = new THREE.Mesh(
           new THREE.CylinderGeometry(0.85, 0.85, 0.34, 30),

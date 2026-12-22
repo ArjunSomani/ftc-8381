@@ -95,17 +95,19 @@ export const ROBOT = {
     firstHeight: 4.0,
     pitch: 3.65,
     span: 15.0,
-    /** The compliant wheels strung along each shaft, between the bands. */
-    rollerDiameter: 2.6,
-    rollers: 4,
+    /**
+     * The compliant wheels strung along each shaft. The isometric shows them
+     * as big pale goBILDA discs with a bolt ring, close to the shaft pitch
+     * across, so neighbouring tiers all but touch and hand an element up; and
+     * the top view shows them packed tight enough along the shaft to read as
+     * one continuous roller. They used to be four slim black rollers with
+     * gaps, which is neither.
+     */
+    rollerDiameter: 3.4,
+    rollers: 9,
     color: 0x23262c,
   },
 
-  /**
-   * The hopper. The front and top views show a big clear bowl filling most of
-   * the chassis between the plates, its lip just under the turret, funnelling
-   * down to a throat that feeds the shooter.
-   */
   /**
    * The TRAY. Not a funnel and not a tub: the true top view has a half circle
    * centred on the shooter, which holds the elements the intake has brought
