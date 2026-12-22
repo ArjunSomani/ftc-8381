@@ -920,53 +920,43 @@ export class Renderer3D {
       }
     }
 
-    // ---- The hopper. The front elevation is mostly hopper: a clear funnel
-    // spanning the chassis between the plates, rim just under the turret deck,
-    // tapering down to the throat that feeds the shooter.
+    // ---- The hopper, rebuilt off the isometric. It is not a funnel bowl.
+    // The CAD has a big CLEAR CYLINDER lying across the robot behind the
+    // intake, its axis parallel to the intake shafts, so an element swept in
+    // over the top tumbles down into the bottom of the tube and rolls along
+    // it. The front elevation measures it at 11.06 across, which is the
+    // tube's length, and it sits on the chassis floor at 1.06.
     //
-    // It lives in the FRONT of the robot, not all the way through it: the top
-    // view puts the clear hopper at one end and the shooter at the other, so
-    // it is bounded behind by the turret, whose arc hangs down where the bowl
-    // used to reach. It stays full width across the chassis.
-    const br = ROBOT.hopper.bowlRadius;
-    const funnelH = ROBOT.hopper.lip - ROBOT.hopper.floor;
-    // from the ball channel at the front back to just clear of the shooter
-    const hopBack = -halfL + ROBOT.turret.centreFromBack + COWL_RADIUS - 0.4;
-    const hopFront = halfL - ROBOT.intakeWall.inset - 0.2;
-    const hopX = (hopBack + hopFront) / 2;
-    const hopScaleX = (hopFront - hopBack) / 2 / br;
-    const funnel = new THREE.Mesh(
-      new THREE.CylinderGeometry(br, br * 0.74, funnelH, 30, 1, true),
-      clearMat,
-    );
-    funnel.scale.set(hopScaleX, 1, 1);
-    funnel.position.set(hopX, ROBOT.hopper.floor + funnelH / 2, 0);
-    g.add(funnel);
-    // the lip ring round its mouth
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(br, 0.1, 8, 44), anodized);
-    lip.rotation.x = Math.PI / 2;
-    lip.scale.set(hopScaleX, 1, 1);
-    lip.position.set(hopX, ROBOT.hopper.lip, 0);
-    add(lip);
-    // the two perforated throat panels the funnel necks down into, which the
-    // front elevation shows standing proud in the middle of the opening
-    for (const side of [-1, 1]) {
-      const panel = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 4.4, 2.6),
-        new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.4 }),
+    // Its radius is set by what it has to fit between: the intake wall at the
+    // front, and the arc of the shooter hanging down behind it. At 3.2 the
+    // tube's front face lands just inside the intake wall and its top at 7.46
+    // passes under the arc, which is at 8.16 by the time it reaches the back
+    // of the tube.
+    const HR = ROBOT.hopper.bowlRadius;
+    const hopLen = ROBOT.hopper.lip;
+    const hopX = halfL - ROBOT.intakeWall.inset - HR;
+    const hopY = ROBOT.hopper.floor + HR;
+    {
+      const tube = new THREE.Mesh(
+        new THREE.CylinderGeometry(HR, HR, hopLen, 36, 1, true),
+        clearMat,
       );
-      panel.position.set(hopX + side * 1.5, ROBOT.hopper.floor + 4.6, 0);
-      add(panel);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(hopX, hopY, 0);
+      g.add(tube);
+      // the anodized rings that close each end of it
+      for (const side of [-1, 1]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(HR, 0.12, 8, 44), anodized);
+        ring.position.set(hopX, hopY, side * (hopLen / 2));
+        add(ring);
+      }
+      // and the stiffening ribs round it that the isometric shows
+      for (const at of [-0.28, 0, 0.28]) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(HR + 0.03, 0.07, 6, 40), clearMat);
+        rib.position.set(hopX, hopY, at * hopLen);
+        g.add(rib);
+      }
     }
-    // the trough underneath that the elements settle into
-    const trough = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.6, 2.6, br * 2 - 0.5, 24, 1, true, 0, Math.PI),
-      clearMat,
-    );
-    trough.rotation.z = Math.PI / 2;
-    trough.rotation.y = Math.PI / 2;
-    trough.position.set(hopX, ROBOT.hopper.floor + 2.6, 0);
-    g.add(trough);
 
     // ---- The chute face. The front elevation shows the element's path up
     // to the shooter closed by two perforated goBILDA plates with a slot

@@ -210,11 +210,17 @@ describe("the shared model of our robot", () => {
   });
 
   it("keeps the hopper and the chute inside the side plates", () => {
-    // the front elevation puts the clear hopper 11.06 in across, which has to
-    // leave room for the plates and the structure carrying them
-    expect(ROBOT.hopper.bowlRadius * 2).toBeCloseTo(11.06, 2);
-    expect(ROBOT.hopper.bowlRadius * 2).toBeLessThan(ROBOT.width - 2);
-    expect(ROBOT.hopper.lip).toBeLessThan(ROBOT.plate.top);
+    // the front elevation puts the clear hopper 11.06 in across, which is the
+    // length of the tube and has to leave room for the plates
+    expect(ROBOT.hopper.lip).toBeCloseTo(11.06, 2);
+    expect(ROBOT.hopper.lip).toBeLessThan(ROBOT.width - 2);
+    // and the tube has to pass under the shooter's arc rather than into it.
+    // Its back face is a radius behind the point where its front face meets
+    // the intake wall; the arc is higher than the tube's top by then.
+    const hopBack = ROBOT.length / 2 - ROBOT.intakeWall.inset - ROBOT.hopper.bowlRadius * 2;
+    const dx = hopBack - (-ROBOT.length / 2 + ROBOT.turret.centreFromBack - ROBOT.shooter.axleForward);
+    const arcHere = ROBOT.shooter.axleHeight - Math.sqrt(COWL_RADIUS ** 2 - dx ** 2);
+    expect(ROBOT.hopper.floor + ROBOT.hopper.bowlRadius * 2).toBeLessThan(arcHere);
     // the chute has to pass the biggest element there is, a 3.6 in NECTAR
     expect(ROBOT.chute.width).toBeGreaterThan(3.6);
     // its two perforated faces cover the corners, leaving a slot to see through

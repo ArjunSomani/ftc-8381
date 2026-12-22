@@ -108,12 +108,19 @@ export const ROBOT = {
    */
   hopper: {
     /**
-     * The front elevation is mostly hopper: a clear funnel the full width of
-     * the chassis, its rim just under the turret deck, tapering to the throat
-     * that feeds the shooter.
+     * Not a funnel. The isometric has a big clear CYLINDER lying across the
+     * robot behind the intake, its axis parallel to the intake shafts, so an
+     * element swept in over the top drops into the bottom of the tube.
+     *
+     * `lip` is the tube's length across the robot, measured off the front
+     * elevation, where the clear span reads 11.06. `bowlRadius` is its
+     * radius, set by what it has to fit between: the intake wall in front of
+     * it and the shooter's arc hanging down behind it. At 3.2 the front face
+     * lands just inside the wall and the top at 7.46 passes under the arc,
+     * which is up at 8.16 by the time it reaches the back of the tube.
      */
-    lip: 13.49,
-    bowlRadius: 5.53,
+    lip: 11.06,
+    bowlRadius: 3.2,
     throatWidth: 2.94,
     floor: 1.06,
   },
@@ -258,7 +265,13 @@ export const ROBOT = {
     inset: 3.35,
     bottom: 1.1,
     top: 14.4,
-    width: 13.4,
+    /**
+     * Only the middle of the span. It used to run 13.4, nearly the full
+     * width, which walled the front of the robot off: on the isometric the
+     * intake feeds over the top into the open clear tube, and the panel is
+     * just the backing the element is pressed against on its way up.
+     */
+    width: 5.2,
     thickness: 0.2,
   },
 
