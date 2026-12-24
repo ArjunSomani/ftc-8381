@@ -182,6 +182,12 @@ describe("the shared model of our robot", () => {
   it("keeps the wheels inside the chassis", () => {
     expect(ROBOT.wheel.track + ROBOT.wheel.width).toBeLessThanOrEqual(ROBOT.width);
     expect(ROBOT.wheel.base + ROBOT.wheel.diameter).toBeLessThanOrEqual(ROBOT.length);
+    // the wheelbase sits back in the frame, because the intake fills the nose
+    const front = ROBOT.wheel.offset + ROBOT.wheel.base / 2;
+    const rear = ROBOT.wheel.offset - ROBOT.wheel.base / 2;
+    expect(ROBOT.wheel.offset).toBeLessThan(0);
+    expect(front + ROBOT.wheel.diameter / 2).toBeLessThan(ROBOT.length / 2);
+    expect(rear - ROBOT.wheel.diameter / 2).toBeGreaterThan(-ROBOT.length / 2);
   });
 
   it("cuts the plate notch where the proboscis runs out", () => {
@@ -314,4 +320,36 @@ describe("the shared model of our robot", () => {
     // the bands sit inside the cage's stated outside diameter
     expect(I.rollerDiameter / 2 - I.bandThickness / 2).toBeGreaterThan(1);
   });
+  it("keeps the transfer deflectors above the tray and clear of the throat", () => {
+    const DF = ROBOT.deflector;
+    // they slope down and inward, so the low edge is the inner one
+    expect(DF.lowY).toBeLessThan(DF.highY);
+    expect(DF.innerLow).toBeLessThan(DF.outer);
+    // the throat between the pair has to pass a 3.6 in NECTAR
+    expect(DF.innerLow * 2).toBeGreaterThan(3.6);
+    // and they stand above the tray rather than being part of its wall,
+    // which is the reading that got them deleted once before
+    expect(DF.lowY).toBeGreaterThan(ROBOT.tray.floor + ROBOT.tray.wallHeight);
+    // they catch what leaves the top intake tier
+    const intakeTop = ROBOT.intake.firstHeight + 2 * ROBOT.intake.pitch;
+    expect(DF.highY).toBeGreaterThan(intakeTop);
+    expect(DF.outer * 2).toBeLessThan(ROBOT.width);
+  });
+
+  it("puts the drive motors and odometry pods inside the frame", () => {
+    const D = ROBOT.drive;
+    expect(D.centreZ + D.motorDiameter / 2).toBeLessThan(ROBOT.width / 2);
+    // a motor and its gearbox reach from the middle of the side toward a
+    // wheel without running past the frame
+    const reach = Math.abs(D.centreX) + D.gearboxLength / 2 + D.motorLength;
+    expect(reach).toBeLessThan(ROBOT.length / 2);
+    // both dead wheels sit between the drive pods
+    const front = ROBOT.wheel.offset + ROBOT.wheel.base / 2;
+    const rear = ROBOT.wheel.offset - ROBOT.wheel.base / 2;
+    for (const px of [ROBOT.odometry.alongX, ROBOT.odometry.acrossX]) {
+      expect(px).toBeLessThan(front);
+      expect(px).toBeGreaterThan(rear);
+    }
+  });
+
 

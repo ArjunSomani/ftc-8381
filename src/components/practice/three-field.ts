@@ -841,17 +841,6 @@ export class Renderer3D {
       const rail = new THREE.Mesh(railGeo, railMat);
       rail.position.set(0, ROBOT.plate.bodyTop + rh / 2, side * (halfW - 0.6));
       add(rail);
-      // the Yellow Jackets bolted to the inside of each channel, which the top
-      // view shows a pair of on either side
-      for (const fx of [-3.1, 2.2]) {
-        const can = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 2.5, 12), motorMat);
-        can.rotation.z = Math.PI / 2;
-        can.position.set(fx, ROBOT.plate.bodyTop - 1.0, side * (halfW - 1.5));
-        add(can);
-        const gb = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 1.2), darkMat);
-        gb.position.set(fx + 1.85, ROBOT.plate.bodyTop - 1.0, side * (halfW - 1.5));
-        add(gb);
-      }
       const inner = new THREE.Mesh(new THREE.BoxGeometry(L - 4.4, 1.5, 0.22), anodized);
       inner.position.set(-0.6, ROBOT.plate.bodyTop - 1.3, side * (halfW - 1.5));
       add(inner);
@@ -868,21 +857,6 @@ export class Renderer3D {
     const battery = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.9, 2.3), darkMat);
     battery.position.set(-halfL + 3.4, padY + 0.95, -2.9);
     add(battery);
-    for (const sz2 of [-1, 1]) {
-      for (const sx2 of [-1, 1]) {
-        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 3.2, 12), darkMat);
-        pod.rotation.x = Math.PI / 2;
-        pod.position.set(sx2 * 3.4, padY + 0.78, sz2 * (halfW - 2.6));
-        add(pod);
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.8, 12), motorMat);
-        band.rotation.x = Math.PI / 2;
-        band.position.set(sx2 * 3.4, padY + 0.78, sz2 * (halfW - 3.5));
-        add(band);
-        const gearbox = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 1.5), darkMat);
-        gearbox.position.set(sx2 * 3.4, padY + 0.8, sz2 * (halfW - 4.5));
-        add(gearbox);
-      }
-    }
     const tray = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 3.2), darkMat);
     tray.position.set(-halfL + 3.6, padY + 0.45, 2.6);
     add(tray);
@@ -906,7 +880,11 @@ export class Renderer3D {
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const wheel = new THREE.Group();
-        wheel.position.set((sx * ROBOT.wheel.base) / 2, wr, (sz * ROBOT.wheel.track) / 2);
+        wheel.position.set(
+          ROBOT.wheel.offset + (sx * ROBOT.wheel.base) / 2,
+          wr,
+          (sz * ROBOT.wheel.track) / 2,
+        );
         const whub = new THREE.Mesh(hubGeo, darkMat);
         whub.castShadow = true;
         wheel.add(whub);
@@ -934,6 +912,56 @@ export class Renderer3D {
           wheel.add(slot);
         }
         g.add(wheel);
+      }
+    }
+
+    // ---- The drive motors. One Yellow Jacket a side, lying along the frame
+    // between that side's two wheels, barrel outboard and gearbox inboard,
+    // where the bottom view shows them.
+    {
+      const D = ROBOT.drive;
+      const motorMat = new THREE.MeshStandardMaterial({
+        color: 0xe0ae1c,
+        roughness: 0.42,
+        metalness: 0.45,
+      });
+      const boxMat = new THREE.MeshStandardMaterial({
+        color: 0x25282d,
+        roughness: 0.5,
+        metalness: 0.35,
+      });
+      const mGeo = new THREE.CylinderGeometry(
+        D.motorDiameter / 2, D.motorDiameter / 2, D.motorLength, 18,
+      );
+      mGeo.rotateZ(Math.PI / 2);
+      // one for each wheel, so two a side, barrels pointing opposite ways
+      // out of a gearbox pair in the middle of the side
+      const my = D.motorDiameter / 2 + 0.55;
+      for (const sz of [-1, 1]) {
+        for (const dir of [-1, 1]) {
+          const mid = D.centreX + dir * (D.gearboxLength / 2);
+          const motor = new THREE.Mesh(mGeo, motorMat);
+          motor.position.set(mid + (dir * D.motorLength) / 2, my, sz * D.centreZ);
+          add(motor);
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(D.gearboxLength, D.gearboxSize, D.gearboxSize),
+            boxMat,
+          );
+          box.position.set(mid, my, sz * D.centreZ);
+          add(box);
+          // the output shaft running on to that corner's wheel
+          const out = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.17, 0.17, 2.0, 10),
+            steelMat,
+          );
+          out.rotation.z = Math.PI / 2;
+          out.position.set(
+            mid + dir * (D.motorLength + 1.0),
+            my,
+            sz * D.centreZ,
+          );
+          add(out, false);
+        }
       }
     }
 
@@ -1015,6 +1043,51 @@ export class Renderer3D {
       add(rim);
     }
 
+    // ---- The transfer deflectors. A pair of white sculpted sheets standing
+    // over the TRAY, sloping down and inward to a throat on the centre line.
+    // They catch what the intake throws back over its top tier, which leaves
+    // at about twelve inches, and funnel it down to the shooter.
+    //
+    // An earlier pass took these for the tray's own outer wall and deleted
+    // them. The top front view shows them plainly as a separate converging
+    // pair standing well above the tray, so they are back.
+    {
+      const DF = ROBOT.deflector;
+      const dfX = -halfL + ROBOT.turret.centreFromBack + 2.1;
+      const span = Math.hypot(DF.highY - DF.lowY, DF.outer - DF.innerHigh);
+      const tilt = Math.atan2(DF.highY - DF.lowY, DF.outer - DF.innerHigh);
+      for (const side of [-1, 1]) {
+        const sheet = new THREE.Mesh(
+          new THREE.BoxGeometry(DF.length, DF.thickness, span),
+          plasticMat,
+        );
+        sheet.position.set(
+          dfX,
+          (DF.lowY + DF.highY) / 2,
+          side * ((DF.innerHigh + DF.outer) / 2),
+        );
+        sheet.rotation.x = -side * tilt;
+        sheet.castShadow = true;
+        sheet.receiveShadow = true;
+        add(sheet);
+        // the lip that turns down at the inner edge, which is what actually
+        // drops an element into the throat
+        const lip = new THREE.Mesh(
+          new THREE.BoxGeometry(DF.length, 1.1, DF.thickness),
+          plasticMat,
+        );
+        lip.position.set(dfX, DF.lowY - 0.45, side * DF.innerLow);
+        add(lip);
+        // and the rib along the outer edge that stiffens the sheet
+        const rib = new THREE.Mesh(
+          new THREE.BoxGeometry(DF.length, 0.5, DF.thickness + 0.1),
+          anodized,
+        );
+        rib.position.set(dfX, DF.highY + 0.2, side * DF.outer);
+        add(rib, false);
+      }
+    }
+
     // ---- No transfer barrel and no funnel wings. Both were built to carry
     // an element up from a hopper floor into the shooter, and the robot does
     // not work that way: the TRAY feeds the shooter by gravity, with nothing
@@ -1036,17 +1109,36 @@ export class Renderer3D {
 
     // ---- Odometry pods: two sprung wheels riding the TILE, which is what the
     // turret actually aims from.
-    for (const [px, pz] of [
-      [-halfL + 4.6, -halfW + 2.2],
-      [-halfL + 4.6, halfW - 2.2],
-    ]) {
-      const podArm = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 0.5), greyMat);
-      podArm.position.set(px + 0.9, 1.5, pz);
-      add(podArm);
-      const podWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.3, 16), darkMat);
-      podWheel.rotation.x = Math.PI / 2;
-      podWheel.position.set(px, 0.72, pz);
-      add(podWheel);
+    {
+      const OD = ROBOT.odometry;
+      const pr2 = OD.diameter / 2;
+      // one reading along the robot and one across it, at the two places the
+      // side elevation's bottom profile has something touching the TILE
+      // between the drive pods
+      const pods: Array<[number, number, boolean]> = [
+        [OD.alongX, -halfW + 3.1, false],
+        [OD.acrossX, halfW - 3.1, true],
+      ];
+      for (const [px, pz, across] of pods) {
+        const podWheel = new THREE.Mesh(
+          new THREE.CylinderGeometry(pr2, pr2, 0.28, 18),
+          darkMat,
+        );
+        if (across) podWheel.rotation.z = Math.PI / 2;
+        else podWheel.rotation.x = Math.PI / 2;
+        podWheel.position.set(px, pr2, pz);
+        add(podWheel);
+        const arm = new THREE.Mesh(
+          new THREE.BoxGeometry(across ? 0.4 : 1.9, 0.3, across ? 1.9 : 0.4),
+          greyMat,
+        );
+        arm.position.set(
+          px + (across ? 0 : 1.0),
+          pr2 + 0.55,
+          pz + (across ? 1.0 : 0),
+        );
+        add(arm, false);
+      }
     }
 
     // ---- Front intake: three shafts across the nose on grey end pulleys,
@@ -1205,6 +1297,66 @@ export class Renderer3D {
     );
     redBlock.position.set(halfL - 3.0, ROBOT.plate.top + 0.75, -halfW + 1.35);
     add(redBlock);
+
+    // ---- The intake surrounds. A photo of the real robot shows a clear
+    // polycarbonate sheet standing either side of the band cages, closing the
+    // stack in so an element cannot squirt out sideways, with an aluminium
+    // channel capping the whole stack across the nose.
+    {
+      const topY = ROBOT.intake.firstHeight + 2 * ROBOT.intake.pitch
+        + ROBOT.intake.rollerDiameter / 2;
+      const botY = ROBOT.intake.firstHeight - ROBOT.intake.rollerDiameter / 2;
+      const deep = ROBOT.intake.rollerDiameter + 2 * 0.55 + 0.4;
+      const cx2 = halfL - deep / 2;
+      for (const side of [-1, 1]) {
+        const pane = new THREE.Mesh(
+          new THREE.BoxGeometry(deep, topY - botY, 0.14),
+          clearMat,
+        );
+        pane.position.set(cx2, (topY + botY) / 2, side * (ROBOT.intake.span / 2 + 0.08));
+        g.add(pane);
+        // the bearing blocks the shaft ends turn in, bolted to that pane
+        for (let i2 = 0; i2 < ROBOT.intake.tiers; i2++) {
+          const by = ROBOT.intake.firstHeight + i2 * ROBOT.intake.pitch;
+          const bx = halfL - ROBOT.intake.rollerDiameter / 2 - i2 * 0.55;
+          const blk = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 0.9, 0.42),
+            greyMat,
+          );
+          blk.position.set(bx, by, side * (ROBOT.intake.span / 2 - 0.45));
+          add(blk);
+          const bore = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.26, 0.26, 0.5, 14),
+            steelMat,
+          );
+          bore.rotation.x = Math.PI / 2;
+          bore.position.set(bx, by, side * (ROBOT.intake.span / 2 - 0.45));
+          add(bore, false);
+        }
+      }
+      // the light aluminium channel capping the top of the stack, which the
+      // photo shows as a slim extrusion across the nose rather than a roof
+      const capW = ROBOT.intake.span;
+      const capMat = new THREE.MeshStandardMaterial({
+        color: 0xc9ced5,
+        roughness: 0.38,
+        metalness: 0.78,
+        envMapIntensity: 0.7,
+      });
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 1.0, capW),
+        capMat,
+      );
+      cap.position.set(halfL - 0.7, topY + 0.55, 0);
+      add(cap);
+      // its open channel face, looking back into the robot
+      const slotA = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.3, capW - 0.1),
+        darkMat,
+      );
+      slotA.position.set(halfL - 1.35, topY + 0.55, 0);
+      add(slotA, false);
+    }
 
     // ---- The wall the balls run up. The bands on the intake tiers press each
     // element against this panel on the way into the hopper, so there is a

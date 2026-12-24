@@ -374,7 +374,7 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
   const ww = ROBOT.wheel.width;
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      const cx = (sx * ROBOT.wheel.base) / 2;
+      const cx = ROBOT.wheel.offset + (sx * ROBOT.wheel.base) / 2;
       const cy = (sy * ROBOT.wheel.track) / 2;
       ctx.save();
       ctx.translate(cx, cy);

@@ -71,9 +71,40 @@ export const ROBOT = {
     diameter: 4.094,
     width: 1.75,
     /** Centre to centre across the robot, off the bottom view. */
-    track: 13.36,
+    track: 13.0,
     /** Centre to centre along the robot, off the bottom view. */
-    base: 9.46,
+    base: 9.82,
+    /**
+     * The wheelbase is NOT centred in the frame. The intake stack fills the
+     * front five inches, so the pods sit at +3.36 and -6.46, which is 1.55
+     * behind the middle. Two views agree on it to a thirtieth of an inch:
+     * the bottom view's tyres, and the side elevation's contact patches.
+     */
+    offset: -1.55,
+  },
+
+  /**
+   * One Yellow Jacket a corner pair, lying along the frame between the two
+   * wheels of that side where the bottom view shows the barrels.
+   */
+  drive: {
+    motorLength: 4.4,
+    motorDiameter: 1.42,
+    gearboxLength: 2.1,
+    gearboxSize: 1.55,
+    centreX: -0.9,
+    centreZ: 6.95,
+  },
+
+  /**
+   * Two sprung dead wheels for the Pinpoint. The side elevation's bottom
+   * profile has them touching the TILE between the drive pods, one at +0.35
+   * and one at -1.98, which is where they are put.
+   */
+  odometry: {
+    diameter: 1.42,
+    alongX: 0.35,
+    acrossX: -1.98,
   },
 
   /**
@@ -111,6 +142,27 @@ export const ROBOT = {
     /** Hub discs at the ends, white spiders holding the bands out between. */
     spiders: 2,
     color: 0x23262c,
+  },
+
+  /**
+   * The white sculpted deflectors that stand over the TRAY, one each side,
+   * sloping down and inward to a throat on the centre line. The top front
+   * view shows them clearly as a converging pair; the rear elevation gives
+   * their heights, 7.7 at the low inner edge to 12.2 at the outer.
+   *
+   * They catch what the intake throws back over its top tier, which leaves at
+   * about 12 inches, and funnel it down to the shooter. An earlier pass took
+   * them for the tray's own outer wall and deleted them; they are separate
+   * parts standing well above it.
+   */
+  deflector: {
+    innerLow: 2.2,
+    innerHigh: 3.1,
+    outer: 6.1,
+    lowY: 7.7,
+    highY: 12.2,
+    length: 5.2,
+    thickness: 0.16,
   },
 
   /**
