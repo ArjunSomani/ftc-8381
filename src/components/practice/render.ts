@@ -434,28 +434,39 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
     }
   }
 
-  // The three intake shafts across the nose, each on its grey end pulleys,
-  // with the rubber bands spaced along it.
+  // The three intake cages across the nose. Each is a drum of rubber bands
+  // running the length of a shaft, so from above it reads as a band of
+  // blue with the white hubs and spiders holding it out.
   const span = ROBOT.intake.span;
-  const pr = ROBOT.intake.pulleyDiameter / 2;
+  const usable = span - 1.4;
+  const cw = ROBOT.intake.rollerDiameter;
   for (let i = 0; i < ROBOT.intake.tiers; i++) {
-    const x = hw - 1.0 - i * 0.35;
+    const x = hw - cw / 2 - i * 0.55;
+    ctx.fillStyle = "#3a7cc0";
+    ctx.fillRect(x - cw / 2, -usable / 2, cw, usable);
+    ctx.strokeStyle = "rgba(31,63,107,0.85)";
+    ctx.lineWidth = 0.08;
+    for (let k = 0; k < 7; k++) {
+      const zz = -cw / 2 + ((k + 0.5) / 7) * cw;
+      ctx.beginPath();
+      ctx.moveTo(x + zz, -usable / 2);
+      ctx.lineTo(x + zz, usable / 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#e4e7ea";
+    for (const side of [-1, 1]) {
+      ctx.fillRect(x - cw / 2, side * (usable / 2 - 0.3) - 0.15, cw, 0.3);
+    }
+    for (let k = 0; k < ROBOT.intake.spiders; k++) {
+      const z = ((k + 1) / (ROBOT.intake.spiders + 1) - 0.5) * usable;
+      ctx.fillRect(x - cw / 2, z - 0.11, cw, 0.22);
+    }
     ctx.strokeStyle = "#b8bec8";
     ctx.lineWidth = ROBOT.intake.shaftDiameter;
     ctx.beginPath();
     ctx.moveTo(x, -span / 2);
     ctx.lineTo(x, span / 2);
     ctx.stroke();
-    ctx.fillStyle = "#8f969f";
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(x, side * (span / 2 - 0.4), pr * 0.45, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = "#101216";
-    for (let k = -1; k <= 1; k++) {
-      ctx.fillRect(x - 0.3, k * 4.2 - 0.6, 0.6, 1.2);
-    }
   }
 
   // the turret ring the shooter swings on, over the back of the hopper

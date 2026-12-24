@@ -300,3 +300,18 @@ describe("the shared model of our robot", () => {
     expect(BP.top).toBeLessThan(ROBOT.shooter.cowl.wallTop);
   });
 });
+  it("builds each intake tier as a cage of rubber bands", () => {
+    const I = ROBOT.intake;
+    // the real robot has no wheels on these shafts at all: the drum an
+    // element meets is the bands themselves, held out by hubs and spiders
+    expect(I.bands).toBeGreaterThan(12);
+    expect(I.bandThickness).toBeLessThan(0.3);
+    expect(I.spiders).toBeGreaterThan(0);
+    // measured off the photo at about 0.86 of the shaft pitch, so a cage on
+    // one tier nearly touches the one above and hands the element up
+    expect(I.rollerDiameter / I.pitch).toBeGreaterThan(0.8);
+    expect(I.rollerDiameter).toBeLessThan(I.pitch);
+    // the bands sit inside the cage's stated outside diameter
+    expect(I.rollerDiameter / 2 - I.bandThickness / 2).toBeGreaterThan(1);
+  });
+

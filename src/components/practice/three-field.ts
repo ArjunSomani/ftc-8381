@@ -742,12 +742,22 @@ export class Renderer3D {
       roughness: 0.42,
       metalness: 0.45,
     });
-    // the pale green goBILDA compliant wheels, which the renders show as a
-    // distinctly tinted plastic rather than black rubber
-    const complyMat = new THREE.MeshStandardMaterial({
-      color: 0x86b3a8,
-      roughness: 0.66,
-      metalness: 0.05,
+    // the blue rubber bands of the intake cages, and the white plastic hubs
+    // and spiders that hold them out
+    const bandMat = new THREE.MeshStandardMaterial({
+      color: 0x3a7cc0,
+      roughness: 0.78,
+      metalness: 0.02,
+    });
+    const bandDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x1f3f6b,
+      roughness: 0.8,
+      metalness: 0.02,
+    });
+    const plasticMat = new THREE.MeshStandardMaterial({
+      color: 0xe4e7ea,
+      roughness: 0.52,
+      metalness: 0.03,
     });
     const rubberMat = new THREE.MeshStandardMaterial({
       color: 0x15171b,
@@ -1064,46 +1074,57 @@ export class Renderer3D {
         pulley.position.set(x, y, side * (ROBOT.intake.span / 2 - 0.25));
         add(pulley);
       }
-      // The compliant wheels strung along it, which is what actually touches
-      // an element: big pale goBILDA discs, packed close enough to read as
-      // one roller from above, each with its ring of bolts. The isometric has
-      // them nearly as wide as the shaft pitch, so a wheel on one tier all
-      // but touches the tier above and hands the element up.
-      const nr = ROBOT.intake.rollers;
-      const rr = ROBOT.intake.rollerDiameter / 2;
+      // Each tier is a CAGE OF RUBBER BANDS, which is what actually touches
+      // an element. A photo of the real robot settles it: the bands run the
+      // length of the shaft held out at the ends by hub discs and in the
+      // middle by white spiders, so the drum is the bands themselves. There
+      // are no compliant wheels on these shafts at all.
+      const bt = ROBOT.intake.bandThickness;
+      // the cage's 3.2 is its outside, so the bands ride on a circle half a
+      // band thinner than that: otherwise the front tier stands proud of the
+      // nose by half a band
+      const rr = ROBOT.intake.rollerDiameter / 2 - bt / 2;
       const usable = ROBOT.intake.span - 1.4;
-      const ww = usable / nr - 0.08;
-      for (let k = 0; k < nr; k++) {
-        const z = ((k + 0.5) / nr - 0.5) * usable;
-        const roller = new THREE.Mesh(
-          new THREE.CylinderGeometry(rr, rr, ww, 22),
-          complyMat,
+      const nb = ROBOT.intake.bands;
+      const bandGeo = new THREE.CylinderGeometry(bt / 2, bt / 2, usable, 7);
+      bandGeo.rotateX(Math.PI / 2);
+      for (let k = 0; k < nb; k++) {
+        const ang = (k / nb) * Math.PI * 2;
+        const band = new THREE.Mesh(
+          bandGeo,
+          k % 3 === 0 ? bandDarkMat : bandMat,
         );
-        roller.rotation.x = Math.PI / 2;
-        roller.position.set(x, y, z);
-        add(roller);
-        // the bolt ring on the outward face of each wheel
-        for (let bI = 0; bI < 6; bI++) {
-          const ang = (bI / 6) * Math.PI * 2;
-          const bolt = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.075, 0.075, ww + 0.05, 8),
-            steelMat,
+        band.position.set(x + Math.cos(ang) * rr, y + Math.sin(ang) * rr, 0);
+        add(band, false);
+      }
+      // the hub discs at each end, and the spiders between that stop the
+      // bands collapsing inward along the span
+      const hubGeo = new THREE.CylinderGeometry(rr - bt, rr - bt, 0.3, 26);
+      hubGeo.rotateX(Math.PI / 2);
+      for (const side of [-1, 1]) {
+        const hub = new THREE.Mesh(hubGeo, plasticMat);
+        hub.position.set(x, y, side * (usable / 2 - 0.15));
+        add(hub);
+      }
+      const ns = ROBOT.intake.spiders;
+      for (let k = 0; k < ns; k++) {
+        const z = ((k + 1) / (ns + 1) - 0.5) * usable;
+        for (const turn of [0, Math.PI / 2]) {
+          const arm = new THREE.Mesh(
+            new THREE.BoxGeometry(rr * 2 - bt * 2, 0.34, 0.22),
+            plasticMat,
           );
-          bolt.rotation.x = Math.PI / 2;
-          bolt.position.set(
-            x + Math.cos(ang) * rr * 0.55,
-            y + Math.sin(ang) * rr * 0.55,
-            z,
-          );
-          add(bolt, false);
+          arm.rotation.z = turn;
+          arm.position.set(x, y, z);
+          add(arm, false);
         }
-        const hubR = new THREE.Mesh(
-          new THREE.CylinderGeometry(rr * 0.3, rr * 0.3, ww + 0.1, 14),
-          greyMat,
+        const boss = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.34, 0.34, 0.5, 12),
+          plasticMat,
         );
-        hubR.rotation.x = Math.PI / 2;
-        hubR.position.set(x, y, z);
-        add(hubR, false);
+        boss.rotation.x = Math.PI / 2;
+        boss.position.set(x, y, z);
+        add(boss, false);
       }
     }
     // The bevel gear pairs that drive the shafts, which the front elevation

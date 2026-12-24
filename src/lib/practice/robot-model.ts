@@ -96,15 +96,20 @@ export const ROBOT = {
     pitch: 3.65,
     span: 15.0,
     /**
-     * The compliant wheels strung along each shaft. The isometric shows them
-     * as big pale goBILDA discs with a bolt ring, close to the shaft pitch
-     * across, so neighbouring tiers all but touch and hand an element up; and
-     * the top view shows them packed tight enough along the shaft to read as
-     * one continuous roller. They used to be four slim black rollers with
-     * gaps, which is neither.
+     * Each tier is a cage of RUBBER BANDS, not wheels of any kind. A photo of
+     * the real robot settles it: the bands run the length of the shaft, held
+     * out at the ends by hub discs and in the middle by white spiders, so the
+     * drum an element meets is the bands themselves.
+     *
+     * Measured off that photo against the 3.65 shaft pitch, the cage is about
+     * 0.86 of the pitch across, and the bands are spaced roughly a third of
+     * an inch apart round the circumference.
      */
-    rollerDiameter: 3.4,
-    rollers: 9,
+    rollerDiameter: 3.2,
+    bands: 28,
+    bandThickness: 0.14,
+    /** Hub discs at the ends, white spiders holding the bands out between. */
+    spiders: 2,
     color: 0x23262c,
   },
 
