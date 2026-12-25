@@ -93,7 +93,13 @@ export const ROBOT = {
     gearboxLength: 2.1,
     gearboxSize: 1.55,
     centreX: -0.9,
-    centreZ: 6.95,
+    /**
+     * Inboard of the wheels, not in line with them. Two 4.4 inch motors and
+     * their gearboxes make 13 inches and the wheels are 9.82 apart, so a pair
+     * cannot lie end to end between them: they have to clear the tyres
+     * sideways instead. The wheel's inner face is at 5.63.
+     */
+    centreZ: 4.6,
   },
 
   /**
@@ -178,8 +184,13 @@ export const ROBOT = {
   tray: {
     innerRadius: 3.71,
     outerRadius: 6.5,
-    /** Where the floor sits at the outer wall, above the TILE. */
-    floor: 1.06,
+    /**
+     * Where the floor sits at the outer wall, above the TILE. The tray stands
+     * on the chassis, above the drivetrain and the base plate, not down at
+     * the floor; an earlier reading put it at 1.06, which ran it through the
+     * base plate, the drive motors and the wheels at once.
+     */
+    floor: 3.0,
     /** How much lower it is at the inner wall, so elements roll in. */
     fall: 0.8,
     wallHeight: 4.2,
@@ -410,7 +421,11 @@ export const ROBOT = {
    * with it (the turret works off the odometry pods), but it is the highest
    * thing on the robot, so it is what sets the measured 17.48" height.
    */
-  camera: { w: 1.25, h: 1.7, d: 1.2, fromFront: 2.4, color: 0x1b1e24 },
+  /**
+   * The camera. On the centre line, and lower than it was: it used to stand
+   * on a long mast hard against one side plate, which read as a spike.
+   */
+  camera: { w: 1.25, h: 1.7, d: 1.2, fromFront: 2.4, top: 16.4, color: 0x1b1e24 },
 
   /**
    * The dark goBILDA rail that caps each side plate, running the length of

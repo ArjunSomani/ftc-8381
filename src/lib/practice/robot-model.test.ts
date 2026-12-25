@@ -351,5 +351,29 @@ describe("the shared model of our robot", () => {
       expect(px).toBeGreaterThan(rear);
     }
   });
+  it("stacks the chassis without parts running through each other", () => {
+    // the tray stands above the base plate and clear of the wheels
+    const baseTop = ROBOT.structure.baseHeight + ROBOT.structure.baseThickness / 2;
+    const trayInner = ROBOT.tray.floor - ROBOT.tray.fall;
+    expect(trayInner).toBeGreaterThan(baseTop - 0.25);
+    // the drive motors clear the tyres sideways, because a pair of them is
+    // far too long to lie end to end between the wheels
+    const wheelInner = ROBOT.wheel.track / 2 - ROBOT.wheel.width / 2;
+    expect(ROBOT.drive.centreZ + ROBOT.drive.motorDiameter / 2).toBeLessThan(wheelInner);
+    expect(2 * (ROBOT.drive.motorLength + ROBOT.drive.gearboxLength))
+      .toBeGreaterThan(ROBOT.wheel.base);
+    // and they pass under the tray rather than into it
+    expect(ROBOT.drive.motorDiameter + 0.55).toBeLessThan(trayInner);
+  });
+
+  it("puts the camera on the centre line, under the stated height", () => {
+    const C = ROBOT.camera;
+    expect(C.top).toBeLessThan(ROBOT.height);
+    // clear of the top intake tier it looks over
+    const intakeTop = ROBOT.intake.firstHeight + 2 * ROBOT.intake.pitch
+      + ROBOT.intake.rollerDiameter / 2;
+    expect(C.top - C.h).toBeGreaterThan(intakeTop);
+  });
+
 
 

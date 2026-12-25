@@ -846,13 +846,42 @@ export class Renderer3D {
       add(inner);
     }
 
-    // ---- Base plate the whole thing stands on.
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(L - 1.2, ROBOT.structure.baseThickness, W - 2 * pt - 1.0),
-      chassisMat,
-    );
-    base.position.y = ROBOT.structure.baseHeight;
-    add(base);
+    // ---- Base plate the whole thing stands on. It is open under the tray:
+    // the tray drops through a cutout rather than the plate running straight
+    // through its wall, which is what it used to do.
+    {
+      const trayBack = -halfL + ROBOT.turret.centreFromBack;
+      const trayFront = trayBack + ROBOT.tray.outerRadius;
+      const bw = W - 2 * pt - 1.0;
+      const rearLen = trayBack - (-halfL + 0.6);
+      const rear = new THREE.Mesh(
+        new THREE.BoxGeometry(rearLen, ROBOT.structure.baseThickness, bw),
+        chassisMat,
+      );
+      rear.position.set(-halfL + 0.6 + rearLen / 2, ROBOT.structure.baseHeight, 0);
+      add(rear);
+      const frontLen = halfL - 0.6 - trayFront;
+      const front = new THREE.Mesh(
+        new THREE.BoxGeometry(frontLen, ROBOT.structure.baseThickness, bw),
+        chassisMat,
+      );
+      front.position.set(trayFront + frontLen / 2, ROBOT.structure.baseHeight, 0);
+      add(front);
+      // and a rail each side, outboard of the tray's rim, tying the two
+      const railLen = trayFront - trayBack;
+      for (const sz of [-1, 1]) {
+        const sr = new THREE.Mesh(
+          new THREE.BoxGeometry(railLen, ROBOT.structure.baseThickness, 0.9),
+          chassisMat,
+        );
+        sr.position.set(
+          trayBack + railLen / 2,
+          ROBOT.structure.baseHeight,
+          sz * (bw / 2 - 0.45),
+        );
+        add(sr, false);
+      }
+    }
     const padY = ROBOT.structure.baseHeight + 0.2;
     const battery = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.9, 2.3), darkMat);
     battery.position.set(-halfL + 3.4, padY + 0.95, -2.9);
@@ -941,7 +970,11 @@ export class Renderer3D {
         for (const dir of [-1, 1]) {
           const mid = D.centreX + dir * (D.gearboxLength / 2);
           const motor = new THREE.Mesh(mGeo, motorMat);
-          motor.position.set(mid + (dir * D.motorLength) / 2, my, sz * D.centreZ);
+          motor.position.set(
+            mid + dir * (D.gearboxLength / 2 + D.motorLength / 2),
+            my,
+            sz * D.centreZ,
+          );
           add(motor);
           const box = new THREE.Mesh(
             new THREE.BoxGeometry(D.gearboxLength, D.gearboxSize, D.gearboxSize),
@@ -956,7 +989,7 @@ export class Renderer3D {
           );
           out.rotation.z = Math.PI / 2;
           out.position.set(
-            mid + dir * (D.motorLength + 1.0),
+            mid + dir * (D.gearboxLength / 2 + 1.0),
             my,
             sz * D.centreZ,
           );
@@ -1261,12 +1294,16 @@ export class Renderer3D {
     hub2.position.set(-halfL + ROBOT.hub.fromBack, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2 + 0.1);
     add(hub2);
 
-    // ---- The camera on its mast over the intake. Unused for aiming, but the
-    // tallest thing on the robot, so it sets the measured height.
-    const mastTop = ROBOT.height - ROBOT.camera.h;
-    const mastH = mastTop - (ROBOT.plate.top - 1.2);
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.45, mastH, 1.0), anodized);
-    mast.position.set(halfL - ROBOT.camera.fromFront, mastTop - mastH / 2, -halfW + 1.35);
+    // ---- The camera over the intake. On the centre line, on a short
+    // bracket off the back of the intake cap, rather than the long mast hard
+    // against one side plate it used to stand on.
+    const camTop = ROBOT.camera.top;
+    const camY = camTop - ROBOT.camera.h / 2;
+    const camX = halfL - ROBOT.camera.fromFront;
+    const mastBot = ROBOT.plate.bodyTop;
+    const mastH = camY - ROBOT.camera.h / 2 - mastBot;
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.5, mastH, 1.2), anodized);
+    mast.position.set(camX, mastBot + mastH / 2, 0);
     add(mast);
     const cam = new THREE.Mesh(
       new THREE.BoxGeometry(ROBOT.camera.d, ROBOT.camera.h, ROBOT.camera.w),
@@ -1276,26 +1313,20 @@ export class Renderer3D {
         metalness: 0.3,
       }),
     );
-    cam.position.set(
-      halfL - ROBOT.camera.fromFront,
-      ROBOT.height - ROBOT.camera.h / 2,
-      -halfW + 1.35,
-    );
+    cam.position.set(camX, camY, 0);
     add(cam);
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.25, 14), darkMat);
     lens.rotation.z = Math.PI / 2;
-    lens.position.set(
-      halfL - ROBOT.camera.fromFront + ROBOT.camera.d / 2,
-      ROBOT.height - ROBOT.camera.h / 2,
-      -halfW + 1.35,
-    );
+    lens.position.set(camX + ROBOT.camera.d / 2, camY, 0);
     add(lens);
-    // the red block and perforated bracket beside it, as in the renders
+    // the red block on the plate's front tower. It used to stand beside the
+    // camera's old mast, so when the camera moved to the centre line it was
+    // left floating in mid air an inch inboard of the plate.
     const redBlock = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 1.5, 1.1),
+      new THREE.BoxGeometry(0.7, 1.5, 0.6),
       new THREE.MeshStandardMaterial({ color: 0xb4252a, roughness: 0.45, metalness: 0.2 }),
     );
-    redBlock.position.set(halfL - 3.0, ROBOT.plate.top + 0.75, -halfW + 1.35);
+    redBlock.position.set(halfL - 3.0, ROBOT.plate.top + 0.75, -(halfW - pt - 0.3));
     add(redBlock);
 
     // ---- The intake surrounds. A photo of the real robot shows a clear
@@ -1354,7 +1385,7 @@ export class Renderer3D {
         new THREE.BoxGeometry(0.9, 0.3, capW - 0.1),
         darkMat,
       );
-      slotA.position.set(halfL - 1.35, topY + 0.55, 0);
+      slotA.position.set(halfL - 1.85, topY + 0.55, 0);
       add(slotA, false);
     }
 
@@ -1461,13 +1492,15 @@ export class Renderer3D {
     // other way round from how this was built before.
     const crossBot = ROBOT.tray.floor;
     const crossH = ROBOT.turret.ringHeight - crossBot;
-    const cross = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.3, W - 2 * pt - 1.2), greyMat);
-    cross.position.set(tc, ROBOT.turret.ringHeight - 0.15, 0);
+    // kept behind the turret axis, because the tray fills the half circle in
+    // front of it and the plate used to run straight through the tray's wall
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.3, W - 2 * pt - 1.2), greyMat);
+    cross.position.set(tc - 1.5, ROBOT.turret.ringHeight - 0.15, 0);
     cross.castShadow = true;
     add(cross);
     for (const sz of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(1.1, crossH, 1.1), greyMat);
-      leg.position.set(tc, crossBot + crossH / 2, sz * (halfW - pt - 1.4));
+      leg.position.set(tc - 1.5, crossBot + crossH / 2, sz * (halfW - pt - 1.4));
       add(leg);
     }
 
@@ -1503,17 +1536,28 @@ export class Renderer3D {
     // the group yaws to the aim angle the muzzle points at the CELL.
     // A solid plate again: the whole shooter stands on top of the bearing,
     // so nothing has to pass through it.
-    const deck = new THREE.Mesh(
-      new THREE.CylinderGeometry(ringR - 0.15, ringR - 0.15, 0.5, 28),
+    // There is no deck plate. The arc is 5.16 across and the ring is 5.48, so
+    // a disc between them would have to pass through one or the other: the
+    // arc's low point is 6.78 and the ring is at 6.70. The shooter is carried
+    // from its sides by the brace below instead, which is how it has to be.
+    const hub = new THREE.Mesh(
+      new THREE.TorusGeometry(ringR - 0.3, 0.16, 8, 32),
       greyMat,
     );
-    deck.castShadow = true;
-    turret.add(deck);
+    hub.rotation.x = Math.PI / 2;
+    hub.castShadow = true;
+    turret.add(hub);
     // The bracket that carries the shooter up off that plate. The rear
     // elevation shows it as a pale blue U straddling the housing, its
     // uprights 1.32 across at 4.85 out from the centre line and its crossbar
     // up at 14.94, above the wall line, where it picks up the motor shaft.
-    const braceZ = 4.85;
+    // 2.8, not the 4.85 this once was. The rear elevation measures the tub
+    // 5.17 across, so a brace at 4.85 out would stand a full inch proud of
+    // the thing it carries, and it swept straight through the transfer
+    // deflectors every time the turret came round. 2.8 puts the uprights just
+    // outside the arc's walls, which sit at 2.58, so they carry it rather
+    // than passing through it.
+    const braceZ = 2.8;
     const braceTop = 14.94 - ROBOT.turret.ringHeight;
     for (const sz of [-1, 1]) {
       const post = new THREE.Mesh(
@@ -1820,10 +1864,10 @@ export class Renderer3D {
 
     // and the neck that carries the motor shaft up above the wall line
     const neck = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, motY - wallTopY + 0.6, cowlSpan - 0.2),
+      new THREE.BoxGeometry(1.6, motY - wallTopY - 0.67, cowlSpan - 0.2),
       greyMat,
     );
-    neck.position.set(motX, (motY + wallTopY) / 2 + 0.3, 0);
+    neck.position.set(motX, (motY - 0.67 + wallTopY) / 2, 0);
     turret.add(neck);
 
     // ---- The TRAY and the TRANSFER AREA, which ride with the turret. The
@@ -1843,7 +1887,7 @@ export class Renderer3D {
     // it sits INBOARD of the arc's open lip, reaching back over the chassis
     // barrel: the handoff happens at the turret axis, which is the whole point
     // of a turret, so nothing here swings out through the hopper.
-    const trayX = farX - TR.length / 2 - 0.1;
+    const trayX = farX - TR.length / 2 - 0.1 + 1.7;
     trayFloor.position.set(trayX, farY - 0.1, 0);
     trayFloor.rotation.z = 0.14;
     trayFloor.castShadow = true;
