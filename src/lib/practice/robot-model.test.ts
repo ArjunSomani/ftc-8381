@@ -123,7 +123,7 @@ describe("the shared model of our robot", () => {
   it("keeps the ring a real bearing, fitted off the top view", () => {
     // it reads as a true circle from above: 5.5 in across, and the arc of the
     // shooter overhangs it rather than passing through it
-    expect(ROBOT.turret.ringDiameter).toBeCloseTo(5.48, 2);
+    expect(ROBOT.turret.ringDiameter).toBeCloseTo(5.67, 2);
     expect(ROBOT.turret.ringDiameter).toBeLessThan(ROBOT.width);
     expect(ROBOT.turret.centreFromBack).toBeLessThan(ROBOT.length / 2);
   });
@@ -168,7 +168,9 @@ describe("the shared model of our robot", () => {
     expect(ROBOT.feedTray.width).toBeGreaterThan(3.6);
     expect(ROBOT.feedTray.width).toBeLessThan(ROBOT.width / 2);
     expect(ROBOT.feedTray.length).toBeLessThan(ROBOT.length / 2);
-    expect(ROBOT.tray.wallHeight).toBeGreaterThan(1);
+    // the bowl's own wall is short, but the wedges flaring off its rim carry
+    // it high enough that a 3.6 in NECTAR cannot roll back out
+    expect(ROBOT.deflector.highY - ROBOT.tray.floor).toBeGreaterThan(3.6);
   });
 
   it("gives the plate the stepped profile of the CAD", () => {
@@ -207,7 +209,7 @@ describe("the shared model of our robot", () => {
   it("climbs the intake shafts up the front face, off the front elevation", () => {
     const I = ROBOT.intake;
     const heights = [0, 1, 2].map((i) => I.firstHeight + i * I.pitch);
-    expect(heights).toEqual([4, 7.65, 11.3]);
+    expect(heights).toEqual([3.96, 7.705, 11.45]);
     // the stack lives inside the plate tower, under its top edge
     expect(heights[2] + I.rollerDiameter / 2).toBeLessThan(ROBOT.plate.top);
     // and the lowest shaft is clear of the TILE: the proboscis is what
@@ -227,8 +229,11 @@ describe("the shared model of our robot", () => {
     // the floor falls inward, so an element rolls toward the shooter rather
     // than needing anything powered to move it
     expect(T.fall).toBeGreaterThan(0);
-    // and the trough is wide enough to hold a 3.6 in NECTAR
-    expect(T.outerRadius - T.innerRadius).toBeGreaterThan(3.6 / 2);
+    // the bore clears the shooter's scoop, which hangs down through it, and
+    // what is left is a ring an element can rest in: it sits across the ring
+    // rather than down inside it, so the ring need not be a diameter wide
+    expect(T.innerRadius).toBeGreaterThan(4.82);
+    expect(T.outerRadius - T.innerRadius).toBeGreaterThan(1);
   });
 
   it("puts the shooter motor on the centreline with the stack outboard", () => {
@@ -327,9 +332,10 @@ describe("the shared model of our robot", () => {
     expect(DF.innerLow).toBeLessThan(DF.outer);
     // the throat between the pair has to pass a 3.6 in NECTAR
     expect(DF.innerLow * 2).toBeGreaterThan(3.6);
-    // and they stand above the tray rather than being part of its wall,
-    // which is the reading that got them deleted once before
-    expect(DF.lowY).toBeGreaterThan(ROBOT.tray.floor + ROBOT.tray.wallHeight);
+    // they stand on the tray's rim and flare above it
+    expect(DF.highY).toBeGreaterThan(ROBOT.tray.floor + ROBOT.tray.wallHeight);
+    expect(DF.lowY).toBeGreaterThan(ROBOT.tray.floor);
+    expect(DF.outer).toBeLessThanOrEqual(ROBOT.tray.outerRadius + 0.05);
     // they catch what leaves the top intake tier
     const intakeTop = ROBOT.intake.firstHeight + 2 * ROBOT.intake.pitch;
     expect(DF.highY).toBeGreaterThan(intakeTop);
@@ -356,14 +362,20 @@ describe("the shared model of our robot", () => {
     const baseTop = ROBOT.structure.baseHeight + ROBOT.structure.baseThickness / 2;
     const trayInner = ROBOT.tray.floor - ROBOT.tray.fall;
     expect(trayInner).toBeGreaterThan(baseTop - 0.25);
-    // the drive motors clear the tyres sideways, because a pair of them is
-    // far too long to lie end to end between the wheels
-    const wheelInner = ROBOT.wheel.track / 2 - ROBOT.wheel.width / 2;
-    expect(ROBOT.drive.centreZ + ROBOT.drive.motorDiameter / 2).toBeLessThan(wheelInner);
+    // the drive motors ride high on the plates, clear over the tyres, which
+    // is how four of them fit at all: a pair is far too long to lie end to
+    // end between the wheels
     expect(2 * (ROBOT.drive.motorLength + ROBOT.drive.gearboxLength))
       .toBeGreaterThan(ROBOT.wheel.base);
-    // and they pass under the tray rather than into it
-    expect(ROBOT.drive.motorDiameter + 0.55).toBeLessThan(trayInner);
+    expect(ROBOT.drive.centreY - ROBOT.drive.motorDiameter / 2)
+      .toBeGreaterThan(ROBOT.wheel.diameter);
+    expect(ROBOT.drive.centreZ + ROBOT.drive.motorDiameter / 2)
+      .toBeLessThan(ROBOT.width / 2);
+    // and they sit outboard of the tray's bowl rather than inside it
+    expect(ROBOT.drive.centreZ)
+      .toBeGreaterThan(ROBOT.tray.outerRadius - ROBOT.drive.motorDiameter / 2);
+    // the tray clears the base plate, which is the thing that forced it up
+    expect(trayInner).toBeGreaterThan(baseTop);
   });
 
   it("puts the camera on the centre line, under the stated height", () => {

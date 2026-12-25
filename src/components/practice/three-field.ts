@@ -965,7 +965,7 @@ export class Renderer3D {
       mGeo.rotateZ(Math.PI / 2);
       // one for each wheel, so two a side, barrels pointing opposite ways
       // out of a gearbox pair in the middle of the side
-      const my = D.motorDiameter / 2 + 0.55;
+      const my = D.centreY;
       for (const sz of [-1, 1]) {
         for (const dir of [-1, 1]) {
           const mid = D.centreX + dir * (D.gearboxLength / 2);
@@ -1086,7 +1086,7 @@ export class Renderer3D {
     // pair standing well above the tray, so they are back.
     {
       const DF = ROBOT.deflector;
-      const dfX = -halfL + ROBOT.turret.centreFromBack + 2.1;
+      const dfX = -halfL + ROBOT.turret.centreFromBack + 1.9;
       const span = Math.hypot(DF.highY - DF.lowY, DF.outer - DF.innerHigh);
       const tilt = Math.atan2(DF.highY - DF.lowY, DF.outer - DF.innerHigh);
       for (const side of [-1, 1]) {
@@ -1209,7 +1209,7 @@ export class Renderer3D {
       // band thinner than that: otherwise the front tier stands proud of the
       // nose by half a band
       const rr = ROBOT.intake.rollerDiameter / 2 - bt / 2;
-      const usable = ROBOT.intake.span - 1.4;
+      const usable = (i === 0 ? ROBOT.intake.span : ROBOT.intake.spanUpper) - 1.4;
       const nb = ROBOT.intake.bands;
       const bandGeo = new THREE.CylinderGeometry(bt / 2, bt / 2, usable, 7);
       bandGeo.rotateX(Math.PI / 2);
@@ -1345,6 +1345,7 @@ export class Renderer3D {
           clearMat,
         );
         pane.position.set(cx2, (topY + botY) / 2, side * (ROBOT.intake.span / 2 + 0.08));
+        pane.castShadow = false;
         g.add(pane);
         // the bearing blocks the shaft ends turn in, bolted to that pane
         for (let i2 = 0; i2 < ROBOT.intake.tiers; i2++) {
@@ -1354,20 +1355,21 @@ export class Renderer3D {
             new THREE.BoxGeometry(0.9, 0.9, 0.42),
             greyMat,
           );
-          blk.position.set(bx, by, side * (ROBOT.intake.span / 2 - 0.45));
+          const half = (i2 === 0 ? ROBOT.intake.span : ROBOT.intake.spanUpper) / 2;
+          blk.position.set(bx, by, side * (half + 0.25));
           add(blk);
           const bore = new THREE.Mesh(
             new THREE.CylinderGeometry(0.26, 0.26, 0.5, 14),
             steelMat,
           );
           bore.rotation.x = Math.PI / 2;
-          bore.position.set(bx, by, side * (ROBOT.intake.span / 2 - 0.45));
+          bore.position.set(bx, by, side * (half + 0.25));
           add(bore, false);
         }
       }
       // the light aluminium channel capping the top of the stack, which the
       // photo shows as a slim extrusion across the nose rather than a roof
-      const capW = ROBOT.intake.span;
+      const capW = ROBOT.intake.spanUpper;
       const capMat = new THREE.MeshStandardMaterial({
         color: 0xc9ced5,
         roughness: 0.38,

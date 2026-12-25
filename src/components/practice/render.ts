@@ -437,10 +437,11 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
   // The three intake cages across the nose. Each is a drum of rubber bands
   // running the length of a shaft, so from above it reads as a band of
   // blue with the white hubs and spiders holding it out.
-  const span = ROBOT.intake.span;
-  const usable = span - 1.4;
   const cw = ROBOT.intake.rollerDiameter;
   for (let i = 0; i < ROBOT.intake.tiers; i++) {
+    // the bottom cage is the long one and the two above it are shorter
+    const span = i === 0 ? ROBOT.intake.span : ROBOT.intake.spanUpper;
+    const usable = span - 1.4;
     const x = hw - cw / 2 - i * 0.55;
     ctx.fillStyle = "#3a7cc0";
     ctx.fillRect(x - cw / 2, -usable / 2, cw, usable);

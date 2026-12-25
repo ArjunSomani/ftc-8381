@@ -45,7 +45,13 @@ export const ROBOT = {
 
   /** The red side plates, with their organic lightening pockets. */
   plate: {
-    thickness: 0.25,
+    /**
+     * Measured in the CAD. The plates are 2 mm sheet, and there are four of
+     * them: an Outer Plate each side with its outer face at 7.95, and an
+     * Inner Plate each side at 5.71. The sim draws the outer pair.
+     */
+    thickness: 0.08,
+    innerAt: 5.71,
     /**
      * Measured off the CAD side elevation, which is 1310 px from the tile to
      * the top of the camera for the 17.483 in we measured, so 0.01335 in/px.
@@ -53,9 +59,9 @@ export const ROBOT = {
      * carries the three roller tiers, stepping down over the rest of the
      * chassis, and it stops an inch clear of the tile so the tyres show.
      */
-    bottom: 1.07,
+    bottom: 0.58,
     /** Top of the front tower. */
-    top: 14.17,
+    top: 14.33,
     /** Top of the plate behind the tower. */
     bodyTop: 11.44,
     /** How far back from the intake face the tower runs. */
@@ -65,7 +71,8 @@ export const ROBOT = {
      * proboscis slide, measured off the side elevation.
      */
     notchLength: 2.22,
-    notchHeight: 0.47,
+    /** Grown from 0.47: the plate's bottom edge measures 0.58, not 1.07. */
+    notchHeight: 0.9,
     color: 0xa81f24,
   },
 
@@ -98,14 +105,21 @@ export const ROBOT = {
     motorDiameter: 1.42,
     gearboxLength: 2.1,
     gearboxSize: 1.55,
+    /**
+     * Measured in the CAD, where the four 5103 Yellow Jackets sit high on the
+     * plates between 3.9 and 8.7 up, not down on the chassis floor. That is
+     * what leaves the room under the tray.
+     */
+    centreY: 6.3,
     centreX: -0.9,
     /**
      * Inboard of the wheels, not in line with them. Two 4.4 inch motors and
      * their gearboxes make 13 inches and the wheels are 9.82 apart, so a pair
      * cannot lie end to end between them: they have to clear the tyres
-     * sideways instead. The wheel's inner face is at 5.63.
+     * sideways instead. The CAD has them hard against the plates at 6.7,
+     * which they can be because they are up above the wheels.
      */
-    centreZ: 4.6,
+    centreZ: 6.7,
   },
 
   /**
@@ -126,6 +140,11 @@ export const ROBOT = {
    */
   intake: {
     tiers: 3,
+    /**
+     * Measured in the CAD. The three Spinner cages sit at 3.96, 7.72 and
+     * 11.45, so the pitch is 3.745 and not the 3.65 traced off a render, and
+     * each cage is 3.25 across rather than 3.2.
+     */
     /** The end pulleys the bands run on. */
     pulleyDiameter: 2.2,
     shaftDiameter: 0.4,
@@ -135,9 +154,15 @@ export const ROBOT = {
      * and 11.30 inches, so they climb the front face rather than sweeping
      * the TILE (the proboscis is what reaches the floor).
      */
-    firstHeight: 4.0,
-    pitch: 3.65,
-    span: 15.0,
+    firstHeight: 3.96,
+    pitch: 3.745,
+    /**
+     * The bottom cage is a Spinner Long at 13.91 and the two above it are
+     * Spinner Shorts at 10.3. They were all 15.0 before, which is wider than
+     * the gap between the plates.
+     */
+    span: 13.91,
+    spanUpper: 10.3,
     /**
      * Each tier is a cage of RUBBER BANDS, not wheels of any kind. A photo of
      * the real robot settles it: the bands run the length of the shaft, held
@@ -148,7 +173,7 @@ export const ROBOT = {
      * 0.86 of the pitch across, and the bands are spaced roughly a third of
      * an inch apart round the circumference.
      */
-    rollerDiameter: 3.2,
+    rollerDiameter: 3.25,
     bands: 28,
     bandThickness: 0.14,
     /** Hub discs at the ends, white spiders holding the bands out between. */
@@ -168,12 +193,22 @@ export const ROBOT = {
    * parts standing well above it.
    */
   deflector: {
-    innerLow: 2.2,
-    innerHigh: 3.1,
-    outer: 6.1,
-    lowY: 7.7,
-    highY: 12.2,
-    length: 5.2,
+    /**
+     * Measured in the CAD, where each side carries a TrayWedge from 4.19 to
+     * 6.06 out and a Wedge beyond it to 6.15, standing between 8.38 and
+     * 13.88. They are lips flaring up and out from the tray's rim, catching
+     * what the intake throws back over its top cage at 11.45 and turning it
+     * down into the bowl.
+     *
+     * An earlier pass had them as wide sheets converging from 3.1 across the
+     * middle of the robot, which put them through the tray itself.
+     */
+    innerLow: 4.19,
+    innerHigh: 4.19,
+    outer: 6.15,
+    lowY: 8.38,
+    highY: 13.88,
+    length: 3.93,
     thickness: 0.16,
   },
 
@@ -188,18 +223,33 @@ export const ROBOT = {
    * shooter; that agreement is the evidence the reading is right.
    */
   tray: {
-    innerRadius: 3.71,
-    outerRadius: 6.5,
     /**
-     * Where the floor sits at the outer wall, above the TILE. The tray stands
-     * on the chassis, above the drivetrain and the base plate, not down at
-     * the floor; an earlier reading put it at 1.06, which ran it through the
-     * base plate, the drive motors and the wheels at once.
+     * Measured in the CAD, where the basket is the Tray with a TrayWedge each
+     * side and a Wedge beyond that. Together they reach 6.15 from the centre
+     * line and stand between 7.37 and 13.88, well above the turret bearing at
+     * 6.57, not down on the chassis.
      */
-    floor: 3.0,
+    /**
+     * The bore has to clear the shooter's scoop, which hangs down through it
+     * and reaches 4.82 from the turret axis at its forward corner.
+     */
+    innerRadius: 4.9,
+    outerRadius: 6.15,
+    /**
+     * Where the floor sits at the outer wall, above the TILE. Two earlier
+     * readings put it at 1.06 and then 3.0; both were too low to be a bowl
+     * the shooter can draw from, and the first ran through the base plate,
+     * the drive motors and the wheels at once.
+     */
+    floor: 7.37,
     /** How much lower it is at the inner wall, so elements roll in. */
     fall: 0.8,
-    wallHeight: 4.2,
+    /**
+     * Short, because the bowl's wall is really the flared wedges above it.
+     * The Tray's own wall stops where the TrayWedges start at 8.38, and they
+     * carry on up to 13.88. A full height wall here would stand through them.
+     */
+    wallHeight: 1.0,
     thickness: 0.14,
   },
 
@@ -215,7 +265,12 @@ export const ROBOT = {
      * circle: 5.5 in across, centred within a quarter inch of the robot's own
      * centreline and 5.9 in back from the front of the frame.
      */
-    ringDiameter: 5.48,
+    /**
+     * The 1628-0105-0001 bearing, measured in the CAD: the outer race is 5.67
+     * across, centred 5.70 from the back of the frame, and its top face is at
+     * 6.57. These were 5.48, 5.83 and 6.70, traced off a render.
+     */
+    ringDiameter: 5.67,
     /** The pinion that drives it. */
     pinionDiameter: 1.03,
     /**
@@ -224,8 +279,8 @@ export const ROBOT = {
      * the red plates' top edge at 11.4, with the whole shooter standing on
      * it: no part of the undershooter hangs below the bearing.
      */
-    ringHeight: 6.7,
-    centreFromBack: 5.83,
+    ringHeight: 6.57,
+    centreFromBack: 5.70,
     /** Total swing, 45 degrees either side of straight back. */
     arcDeg: 90,
   },
@@ -431,7 +486,21 @@ export const ROBOT = {
    * The camera. On the centre line, and lower than it was: it used to stand
    * on a long mast hard against one side plate, which read as a spike.
    */
-  camera: { w: 1.25, h: 1.7, d: 1.2, fromFront: 2.4, top: 16.4, color: 0x1b1e24 },
+  camera: {
+    /**
+     * The 3122-0004-0001 case, measured in the CAD: 1.6 deep sitting 0.7 back
+     * from the intake face, 2.36 across the centre line, its case top at
+     * 16.99 with a servo and bracket reaching 17.60 above it. That is what
+     * sets the robot's 17.48, and it is drawn low at the team's direction.
+     */
+    w: 2.36,
+    h: 1.65,
+    d: 1.6,
+    fromFront: 1.5,
+    top: 16.4,
+    caseTop: 16.99,
+    color: 0x1b1e24,
+  },
 
   /**
    * The dark goBILDA rail that caps each side plate, running the length of
