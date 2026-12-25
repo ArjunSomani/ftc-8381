@@ -34,7 +34,13 @@ export const ROBOT = {
   length: 17.472244,
   /** Across the side plates, measured on the robot. */
   width: 15.910551,
-  /** Floor to the top of the camera, measured; inside the 18" cube. */
+  /**
+   * Floor to the top of the camera, measured on the robot; inside the 18"
+   * cube. This is the robot's real height, and the figure the sim checks
+   * against, but it is NOT what the 3D model draws to: the camera is drawn
+   * low, at 16.4, so the tallest drawn part is the shooter's inertia stack
+   * at 16.85.
+   */
   height: 17.483482,
 
   /** The red side plates, with their organic lightening pockets. */
