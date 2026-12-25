@@ -192,16 +192,31 @@ describe("the shared model of our robot", () => {
     expect(rear - ROBOT.wheel.diameter / 2).toBeGreaterThan(-ROBOT.length / 2);
   });
 
-  it("cuts the plate notch where the proboscis runs out", () => {
+  it("runs the proboscis from the back of the chassis out the front", () => {
     const P = ROBOT.proboscis;
-    // The notch is cut UP from the bottom edge of the plate, so the gap it
-    // leaves runs from the plate's bottom to the notch floor. The slide has
-    // to fit inside that gap: its top must clear the floor of the notch.
-    const notchFloor = ROBOT.plate.bottom + ROBOT.plate.notchHeight;
-    expect(P.z + P.height / 2).toBeLessThanOrEqual(notchFloor);
-    // and it is the notch it goes through, not a hole higher up the plate
-    expect(P.z).toBeLessThan(notchFloor);
-    // and it only runs along the front of the plate, not its whole length
+    const SR = ROBOT.slideRail;
+    // the carriage sits at the back and the head reaches past the nose
+    expect(P.carriage.x).toBeLessThan(0);
+    expect(proboscisOut(0)).toBeLessThan(0);
+    expect(proboscisOut(1)).toBeGreaterThan(0);
+    // it goes out under the intake between the plates, so it clears the
+    // lowest cage and stays inside the width
+    expect(P.z + P.height / 2).toBeLessThan(
+      ROBOT.intake.firstHeight - ROBOT.intake.rollerDiameter / 2,
+    );
+    expect(P.width).toBeLessThan(ROBOT.width);
+    // the slides run fore and aft inboard of the plates, not across the nose
+    expect(SR.centreZ + SR.width / 2).toBeLessThan(ROBOT.width / 2);
+    expect(SR.length).toBeGreaterThan(P.carriage.length);
+    // and the carriage rides on them
+    expect(P.carriage.x).toBeLessThan(SR.centreX + SR.length / 2);
+  });
+
+  it("cuts a notch in the bottom edge of the plate", () => {
+    // it is cut up from the bottom edge, and only along the front of the
+    // plate. It is not where the proboscis goes: that leaves between the
+    // plates, under the intake, where the frame is open.
+    expect(ROBOT.plate.notchHeight).toBeGreaterThan(0);
     expect(ROBOT.plate.notchLength).toBeGreaterThan(1);
     expect(ROBOT.plate.notchLength).toBeLessThan(ROBOT.length / 4);
   });
@@ -260,15 +275,16 @@ describe("the shared model of our robot", () => {
     expect(proboscisOut(1)).toBeGreaterThan(2.5);
     expect(proboscisOut(1)).toBeLessThan(4);
     // stowed it does not stick out at all, so the robot still measures 17.47
-    expect(proboscisOut(0)).toBe(0);
+    // stowed, the head's front edge sits behind the intake face
+    expect(proboscisOut(0)).toBeLessThan(0);
   });
 
   it("stows and extends the proboscis between known limits", () => {
     expect(proboscisOut(0)).toBeCloseTo(ROBOT.proboscis.stowed, 6);
-    expect(proboscisOut(1)).toBeCloseTo(ROBOT.proboscis.stowed + ROBOT.proboscis.reach, 6);
+    expect(proboscisOut(1)).toBeCloseTo(ROBOT.proboscis.reach, 6);
     // out of range values are clamped rather than throwing the arm off
     expect(proboscisOut(-3)).toBeCloseTo(ROBOT.proboscis.stowed, 6);
-    expect(proboscisOut(9)).toBeCloseTo(ROBOT.proboscis.stowed + ROBOT.proboscis.reach, 6);
+    expect(proboscisOut(9)).toBeCloseTo(ROBOT.proboscis.reach, 6);
     expect(proboscisOut(0.5)).toBeGreaterThan(proboscisOut(0.25));
   });
 

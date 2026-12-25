@@ -20,7 +20,7 @@
  *     with 40A rollers.
  *   - A front-floor intake: three tiers of rubber bands on a gear and chain
  *     off another Yellow Jacket, which takes POLLEN and NECTAR alike.
- *   - A lead-screw slide, the "proboscis", that reaches out of the front to
+ *   - A rear mounted slide, the "proboscis", that comes out the front to
  *     pull POLLEN out of a FLOWER.
  *   - A clear hopper that feeds by gravity into curved trays, with a shutter
  *     metering one element at a time into the shooter.
@@ -67,8 +67,9 @@ export const ROBOT = {
     /** How far back from the intake face the tower runs. */
     towerLength: 3.0,
     /**
-     * The bottom edge is cut up over the front of the plate to clear the
-     * proboscis slide, measured off the side elevation.
+     * The bottom edge is cut up over the front of the plate, measured off
+     * the side elevation. Not for the proboscis: that leaves between the
+     * plates, under the intake, where the frame is open anyway.
      */
     notchLength: 2.22,
     /** Grown from 0.47: the plate's bottom edge measures 0.58, not 1.07. */
@@ -441,39 +442,53 @@ export const ROBOT = {
   },
 
   /**
-   * The rail the proboscis rides, across the bottom of the nose: a pale blue
-   * bar 9.76 in across on two end blocks, an inch and a bit off the TILE,
-   * measured off the front elevation.
+   * The two Slide mounts the proboscis carriage rides, measured in the CAD.
+   * They run fore and aft along the chassis floor, one inboard of each
+   * plate, not across the nose: x -2.63 to 2.12, 1.81 to 3.61 up, centred
+   * 4.97 out.
    */
-  slideRail: { width: 9.76, height: 0.41, z: 1.2, thickness: 0.5 },
+  slideRail: {
+    length: 4.75,
+    centreX: -0.26,
+    bottom: 1.81,
+    top: 3.61,
+    centreZ: 4.97,
+    width: 1.4,
+  },
 
-  /** The lead-screw slide that reaches into a FLOWER for its POLLEN. */
+  /**
+   * The POLLEN extractor. The team's word on it: rear mounted, comes out the
+   * front. The CAD agrees and fills in the detail, because its saved pose has
+   * the whole thing parked at the back of its travel.
+   *
+   * The Proboscis slider carriage sits at x -5.60 to -3.90 and 1.18 to 2.10
+   * up, with the Extension Arm on it. Both ride the two Slide mounts forward
+   * along the chassis floor and push the Updated CURVED Extraction Extension
+   * out under the intake, between the plates. There is no notch to go
+   * through: the front of the frame is open down there.
+   */
   proboscis: {
     /**
-     * Measured off the side elevation with the slide fully out: a thin dark
-     * rail that leaves the chassis through the notch in the bottom of the
-     * front plate, just above the TILE, carrying a shallow pale blue scoop at
-     * its tip. It runs along the floor, not across the nose at intake height.
+     * The curved head is 9.82 across, which is the width I had earlier
+     * written off. A FLOWER's opening is 4 in, so I reasoned nothing wider
+     * could reach into one and called this a static rail. Wrong twice over:
+     * it is the moving part, and it is a wide scoop that sweeps POLLEN along
+     * the floor rather than a probe that goes into anything.
      */
-    stowed: 0,
+    width: 9.82,
+    /** Front edge of the head when stowed, behind the intake face at 8.74. */
+    stowed: -2.47,
     /** How far past the intake face it reaches, fully out. */
     reach: 3.0,
-    /**
-     * Across the robot. The front elevation has a wide pale blue bar down
-     * there, 9.76 in across on two black end blocks, but that is the rail
-     * the slide rides on, not the slide: a FLOWER's opening is only 4 in,
-     * so nothing wider than that can reach into one. The slide itself is
-     * the narrow blade that does.
-     */
-    width: 2.2,
-    /** Thickness of the blade itself. */
-    height: 0.41,
-    /** How deep the scoop at the tip hangs below the rail. */
-    scoopDepth: 0.45,
-    /** Length of the scoop at the tip. */
-    scoopLength: 1.65,
+    /** The head: 1.6 fore and aft, 0.5 thick, sitting 0.95 to 1.45 up. */
+    headLength: 1.6,
+    height: 0.5,
+    /** How much the curved lip turns down at the leading edge. */
+    scoopDepth: 0.3,
     /** Rail height above the TILE: it rides just clear of the floor. */
     z: 1.2,
+    /** The carriage that drives it, parked at the back of the slides. */
+    carriage: { length: 1.7, height: 0.92, width: 5.8, x: -4.75, y: 1.64 },
     color: 0x9dc3dd,
   },
 
@@ -530,9 +545,13 @@ export function proboscisTarget(extracting: boolean): number {
 }
 
 /** Inches the proboscis tip stands ahead of the intake face at extension `t`. */
+/**
+ * How far the head's front edge stands past the intake face, from stowed
+ * (behind it, so negative) to fully out.
+ */
 export function proboscisOut(t: number): number {
   const { stowed, reach } = ROBOT.proboscis;
-  return stowed + reach * Math.max(0, Math.min(1, t));
+  return stowed + (reach - stowed) * Math.max(0, Math.min(1, t));
 }
 
 /**

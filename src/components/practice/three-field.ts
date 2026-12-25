@@ -1439,24 +1439,25 @@ export class Renderer3D {
     ramp.rotation.z = 0.32;
     add(ramp);
 
-    // The rail the proboscis rides on, across the bottom of the nose, with a
-    // black end block at each end: the pale blue bar the front elevation
-    // shows just over an inch off the TILE.
+    // The two Slide mounts the proboscis carriage rides, running fore and
+    // aft along the chassis floor, one inboard of each plate. An earlier
+    // pass had a single bar across the bottom of the nose, which is not a
+    // thing the CAD has: the wide part down there moves, and is the head.
     {
       const SR = ROBOT.slideRail;
-      const rail3 = new THREE.Mesh(
-        new THREE.BoxGeometry(SR.thickness, SR.height, SR.width),
-        anodized,
-      );
-      rail3.position.set(halfL - 0.9, SR.z, 0);
-      add(rail3);
       for (const side of [-1, 1]) {
-        const block = new THREE.Mesh(
-          new THREE.BoxGeometry(SR.thickness + 0.5, SR.height + 0.7, 0.9),
+        const rail3 = new THREE.Mesh(
+          new THREE.BoxGeometry(SR.length, SR.top - SR.bottom, SR.width),
+          anodized,
+        );
+        rail3.position.set(SR.centreX, (SR.top + SR.bottom) / 2, side * SR.centreZ);
+        add(rail3);
+        const cap = new THREE.Mesh(
+          new THREE.BoxGeometry(SR.length - 0.3, 0.16, SR.width - 0.5),
           darkMat,
         );
-        block.position.set(halfL - 0.9, SR.z + 0.2, side * (SR.width / 2 + 0.4));
-        add(block);
+        cap.position.set(SR.centreX, SR.top + 0.08, side * SR.centreZ);
+        add(cap);
       }
     }
 
@@ -1946,55 +1947,55 @@ export class Renderer3D {
     g.add(turret);
     this.turret = turret;
 
-    // ---- The proboscis: the lead-screw slide that reaches into a FLOWER.
+    // ---- The proboscis: rear mounted, comes out the front. The carriage
+    // and its arm live at the back of the chassis and ride the slide mounts
+    // forward, pushing the wide curved head out under the intake.
     const prob = new THREE.Group();
     prob.name = "proboscis";
     const P = ROBOT.proboscis;
-    // The rail: a thin dark bar running out along the TILE, long enough that
-    // it is still carried by the chassis when the slide is fully out.
-    const probArm = new THREE.Mesh(
-      new THREE.BoxGeometry(P.reach + 3.2, P.height, P.width * 0.55),
-      new THREE.MeshStandardMaterial({ color: 0x1d2025, roughness: 0.6, metalness: 0.35 }),
-    );
-    probArm.name = "probArm";
-    probArm.position.set(halfL - (P.reach + 3.2) / 2 + P.reach, P.z, 0);
-    prob.add(probArm);
-    // The pale blue scoop on the end: a shallow trough, open upward, with the
-    // lip turned up at the very tip.
+    const probSteel = new THREE.MeshStandardMaterial({
+      color: 0x1d2025,
+      roughness: 0.6,
+      metalness: 0.35,
+    });
     const scoopMat = new THREE.MeshStandardMaterial({
       color: P.color,
-      roughness: 0.5,
-      metalness: 0.4,
+      roughness: 0.45,
+      metalness: 0.45,
       side: THREE.DoubleSide,
     });
-    const probScoop = new THREE.Mesh(
-      new THREE.CylinderGeometry(
-        P.scoopDepth,
-        P.scoopDepth,
-        P.scoopLength,
-        16,
-        1,
-        true,
-        Math.PI,
-        Math.PI,
-      ),
+    // The carriage at the back, on the slides.
+    const car = new THREE.Mesh(
+      new THREE.BoxGeometry(P.carriage.length, P.carriage.height, P.carriage.width),
+      probSteel,
+    );
+    car.position.set(P.carriage.x, P.carriage.y, 0);
+    prob.add(car);
+    // The arm running forward from it to the head. Built to reach the head
+    // in its stowed place; the whole group slides forward from there.
+    const headFront = halfL + P.stowed;
+    const armBack = P.carriage.x + P.carriage.length / 2;
+    const armLen = headFront - P.headLength - armBack;
+    const arm = new THREE.Mesh(
+      new THREE.BoxGeometry(armLen, 0.45, 2.4),
+      probSteel,
+    );
+    arm.position.set(armBack + armLen / 2, P.z, 0);
+    prob.add(arm);
+    // The curved head: a wide shallow scoop that sweeps POLLEN along the
+    // floor, with its leading lip turned down.
+    const head = new THREE.Mesh(
+      new THREE.BoxGeometry(P.headLength, P.height, P.width),
       scoopMat,
     );
-    probScoop.name = "probScoop";
-    probScoop.rotation.z = Math.PI / 2;
-    probScoop.scale.set(1, 1, (P.width / 2) / P.scoopDepth);
-    probScoop.position.set(
-      halfL + P.reach - P.scoopLength / 2,
-      P.z - P.height / 2 - P.scoopDepth * 0.2,
-      0,
-    );
-    prob.add(probScoop);
-    const probLip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, P.scoopDepth * 1.1, P.width),
+    head.position.set(headFront - P.headLength / 2, P.z, 0);
+    prob.add(head);
+    const lip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, P.height + P.scoopDepth, P.width),
       scoopMat,
     );
-    probLip.position.set(halfL + P.reach - 0.09, P.z - P.height / 2, 0);
-    prob.add(probLip);
+    lip.position.set(headFront - 0.09, P.z - P.scoopDepth / 2, 0);
+    prob.add(lip);
     g.add(prob);
 
     return g;
@@ -2033,10 +2034,8 @@ export class Renderer3D {
     // FLOWER and runs back in the moment we pull away.
     const prob = this.robot.getObjectByName("proboscis");
     if (prob) {
-      const out = proboscisOut(s.proboscis);
-      // The whole slide rides out as one piece; it is built at full
-      // extension, so back it off by what is still stowed.
-      prob.position.x = out - ROBOT.proboscis.reach;
+      // The whole slide rides out as one piece, built in its stowed place.
+      prob.position.x = proboscisOut(s.proboscis) - ROBOT.proboscis.stowed;
     }
 
     // hives: tilt so the up cell rises; animate on tip
