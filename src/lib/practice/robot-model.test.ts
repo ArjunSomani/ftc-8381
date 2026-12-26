@@ -192,6 +192,33 @@ describe("the shared model of our robot", () => {
     expect(rear - ROBOT.wheel.diameter / 2).toBeGreaterThan(-ROBOT.length / 2);
   });
 
+  it("carries the ball path from the intake up to the tray", () => {
+    const st = ROBOT.chute.stages;
+    // the three stages hand straight over to one another, with no gap an
+    // element could fall through
+    for (let i = 1; i < st.length; i++) {
+      expect(st[i].bottom).toBeLessThanOrEqual(st[i - 1].top);
+      expect(st[i].top).toBeGreaterThan(st[i - 1].top);
+    }
+    // it gathers across the full width and narrows as it climbs
+    for (let i = 1; i < st.length; i++) {
+      expect(st[i].left - st[i].right).toBeLessThan(st[i - 1].left - st[i - 1].right);
+    }
+    expect(st[0].left - st[0].right).toBeGreaterThan(ROBOT.width - 0.5);
+    // it starts at the floor behind the intake and tops out over the bowl,
+    // so an element drops in rather than needing anything powered
+    expect(st[0].bottom).toBeLessThan(ROBOT.intake.firstHeight);
+    const top = st[st.length - 1];
+    expect(top.top).toBeGreaterThan(ROBOT.tray.floor);
+    expect(top.backX).toBeGreaterThan(-ROBOT.length / 2 + ROBOT.turret.centreFromBack);
+    // and the whole shaft sits inside the frame, behind the intake face
+    for (const s2 of st) {
+      expect(s2.frontX).toBeLessThan(ROBOT.length / 2);
+      expect(s2.left).toBeLessThanOrEqual(ROBOT.width / 2);
+      expect(s2.right).toBeGreaterThanOrEqual(-ROBOT.width / 2);
+    }
+  });
+
   it("runs the proboscis from the back of the chassis out the front", () => {
     const P = ROBOT.proboscis;
     const SR = ROBOT.slideRail;

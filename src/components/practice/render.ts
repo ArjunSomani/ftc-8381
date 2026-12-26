@@ -484,7 +484,7 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
 
   // REV Control Hub, behind its window in the right-hand plate
   ctx.fillStyle = "#4a515c";
-  roundRect(ctx, -hw + ROBOT.hub.fromBack - ROBOT.hub.w / 2, hh - pt - 1.1, ROBOT.hub.w, 1.0, 0.3);
+  roundRect(ctx, ROBOT.hub.x - ROBOT.hub.w / 2, ROBOT.hub.z - ROBOT.hub.d, ROBOT.hub.w, ROBOT.hub.d, 0.2);
   ctx.fill();
 
   // proboscis: rear mounted, coming out the front. From above the arm is a

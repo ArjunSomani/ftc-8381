@@ -532,7 +532,41 @@ export const ROBOT = {
    * plate. The traced outline puts that window at x -4.75 to -0.91 and 8.09
    * to 11.32 above the TILE, so the hub is sized and placed to fill it.
    */
-  hub: { w: 3.84, h: 3.23, d: 0.9, z: 9.7, fromBack: 5.91, color: 0x4a515c },
+  /**
+   * The ball path up through the robot. The CAD names its three stages
+   * Entrance, Middle and Exit_Loader, and their heights run straight into
+   * one another: 0.58 to 4.45, then 3.95 to 9.68, then 9.68 to 14.20. It
+   * gathers across the full width behind the intake and narrows as it
+   * climbs, dropping out of the top into the tray, which is why nothing
+   * powered is needed to move an element once the intake has it.
+   *
+   * An earlier pass concluded there was no chute at all, having mistaken
+   * the dimpled GRIP WHEELS seen through the robot for its two faces. These
+   * five parts settle it.
+   */
+  chute: {
+    stages: [
+      { backX: 2.34, frontX: 6.36, bottom: 0.58, top: 4.45, left: 7.87, right: -7.88 },
+      { backX: 2.34, frontX: 5.7, bottom: 3.95, top: 9.68, left: 5.57, right: -5.57 },
+      { backX: 2.74, frontX: 5.7, bottom: 9.68, top: 14.2, left: 5.67, right: -4.42 },
+    ],
+    thickness: 0.12,
+  },
+
+  /**
+   * The REV Control Hub, measured in the CAD: standing on edge against the
+   * right-hand plate, 3.57 fore and aft and 5.79 tall, its face 7.35 out.
+   * It had been half that tall and on the wrong side of the robot's centre.
+   * Its face is pulled in half an inch from the CAD's 7.35, to clear the
+   * rail that runs along the top of the plate.
+   */
+  hub: { w: 3.57, h: 5.79, d: 0.91, x: 1.84, y: 10.21, z: 6.85, color: 0x4a515c },
+
+  /**
+   * The funnel wedges in the two front corners, inboard of the plates, that
+   * turn an element coming off the end of the intake in toward the chute.
+   */
+  frontWedge: { backX: 6.11, frontX: 8.41, bottom: 1.08, top: 2.68, inner: 6.21, outer: 7.88 },
 } as const;
 
 /**

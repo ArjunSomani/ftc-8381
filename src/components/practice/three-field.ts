@@ -1282,6 +1282,67 @@ export class Renderer3D {
     inMotor.position.set(halfL - 3.4, 7.2, -halfW + 1.9);
     add(inMotor);
 
+    // ---- The chute: the ball path from the intake up to the tray. Three
+    // stages whose heights run straight into one another, gathering across
+    // the full width low down and narrowing as they climb, so an element
+    // rides up behind the intake and drops out of the top into the bowl.
+    {
+      const CH = ROBOT.chute;
+      const sheet = new THREE.MeshPhysicalMaterial({
+        color: 0xb9c6d2,
+        roughness: 0.3,
+        metalness: 0.1,
+        transmission: 0.55,
+        thickness: 0.3,
+        transparent: true,
+        opacity: 0.75,
+        side: THREE.DoubleSide,
+      });
+      for (const st of CH.stages) {
+        const len = st.frontX - st.backX;
+        const high = st.top - st.bottom;
+        const midX = (st.backX + st.frontX) / 2;
+        const midY = (st.bottom + st.top) / 2;
+        // a wall each side, converging as the stages climb
+        for (const z of [st.left, st.right]) {
+          const w = new THREE.Mesh(
+            new THREE.BoxGeometry(len, high, CH.thickness),
+            sheet,
+          );
+          w.position.set(midX, midY, z - Math.sign(z) * CH.thickness / 2);
+          add(w, false);
+        }
+        // and a back wall closing the shaft behind it
+        const back = new THREE.Mesh(
+          new THREE.BoxGeometry(CH.thickness, high, st.left - st.right),
+          sheet,
+        );
+        back.position.set(st.backX + CH.thickness / 2, midY, (st.left + st.right) / 2);
+        add(back, false);
+      }
+    }
+
+    // ---- The funnel wedges in the front corners, turning an element off the
+    // end of the intake in toward the chute.
+    {
+      const FW = ROBOT.frontWedge;
+      for (const side of [-1, 1]) {
+        const shp = new THREE.Shape();
+        shp.moveTo(FW.backX, side * FW.inner);
+        shp.lineTo(FW.frontX, side * FW.outer);
+        shp.lineTo(FW.backX, side * FW.outer);
+        shp.closePath();
+        const geo = new THREE.ExtrudeGeometry(shp, {
+          depth: FW.top - FW.bottom,
+          bevelEnabled: false,
+        });
+        geo.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, anodized);
+        m.position.y = FW.bottom;
+        add(m);
+      }
+    }
+
     // ---- REV Control Hub, bolted behind the window in the right-hand plate.
     const hub2 = new THREE.Mesh(
       new THREE.BoxGeometry(ROBOT.hub.w, ROBOT.hub.h, ROBOT.hub.d),
@@ -1291,7 +1352,7 @@ export class Renderer3D {
         metalness: 0.3,
       }),
     );
-    hub2.position.set(-halfL + ROBOT.hub.fromBack, ROBOT.hub.z, halfW - pt - ROBOT.hub.d / 2 + 0.1);
+    hub2.position.set(ROBOT.hub.x, ROBOT.hub.y, ROBOT.hub.z - ROBOT.hub.d / 2);
     add(hub2);
 
     // ---- The camera over the intake. On the centre line, on a short
@@ -1433,11 +1494,9 @@ export class Renderer3D {
       cheek.position.set(halfL - IW.inset / 2 - 0.2, IW.bottom + wallH / 2, side * (IW.width / 2));
       add(cheek);
     }
-    // the ramp at the foot of the channel that lifts an element off the TILE
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, IW.width - 0.6), greyMat);
-    ramp.position.set(halfL - 2.0, 1.25, 0);
-    ramp.rotation.z = 0.32;
-    add(ramp);
+    // There is no ramp at the foot of the channel. I had invented one to
+    // lift an element off the TILE; the chute's Entrance stage is the real
+    // part there, and the ramp stood in the proboscis head's path.
 
     // The two Slide mounts the proboscis carriage rides, running fore and
     // aft along the chassis floor, one inboard of each plate. An earlier
