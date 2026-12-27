@@ -192,6 +192,24 @@ describe("the shared model of our robot", () => {
     expect(rear - ROBOT.wheel.diameter / 2).toBeGreaterThan(-ROBOT.length / 2);
   });
 
+  it("runs the proboscis on telescoping rails, not a bar down the middle", () => {
+    const PC = ROBOT.probConnector;
+    // the connector is a wide thin sheet, not a narrow bar
+    expect(PC.width).toBeGreaterThan(8);
+    expect(PC.thickness).toBeLessThan(0.2);
+    expect(PC.width).toBeLessThan(ROBOT.width);
+    // two stages of rail, the inner reaching forward of the outer, which is
+    // what lets a carriage at the back carry a head parked at the nose
+    const [inner, outer] = ROBOT.probRails;
+    expect(outer.frontX).toBeGreaterThan(inner.frontX);
+    expect(inner.backX).toBeLessThan(outer.backX);
+    // they overlap, so the stages stay engaged
+    expect(inner.frontX).toBeGreaterThan(outer.backX);
+    // and the head rides at the front of the forward stage
+    const headBack = ROBOT.length / 2 + ROBOT.proboscis.stowed - ROBOT.proboscis.headLength;
+    expect(outer.frontX).toBeGreaterThan(headBack);
+  });
+
   it("puts the electronics where the CAD has them, inside the frame", () => {
     const half = ROBOT.width / 2;
     for (const part of [ROBOT.hubShield, ROBOT.switchGuard]) {

@@ -832,34 +832,11 @@ export class Renderer3D {
       }
     }
 
-    // ---- The dark rail capping each plate, and the pale blue inner plates.
-    for (const side of [-1, 1]) {
-      const chan = new THREE.Shape();
-      const rh = ROBOT.rail.h;
-      const rw = ROBOT.rail.w;
-      const wall = 0.16;
-      chan.moveTo(-rw / 2, -rh / 2);
-      chan.lineTo(rw / 2, -rh / 2);
-      chan.lineTo(rw / 2, -rh / 2 + wall);
-      chan.lineTo(-rw / 2 + wall, -rh / 2 + wall);
-      chan.lineTo(-rw / 2 + wall, rh / 2 - wall);
-      chan.lineTo(rw / 2, rh / 2 - wall);
-      chan.lineTo(rw / 2, rh / 2);
-      chan.lineTo(-rw / 2, rh / 2);
-      chan.closePath();
-      const railGeo = new THREE.ExtrudeGeometry(chan, {
-        depth: L - 0.6,
-        bevelEnabled: false,
-      });
-      railGeo.rotateY(Math.PI / 2);
-      railGeo.translate(-(L - 0.6) / 2, 0, 0);
-      const rail = new THREE.Mesh(railGeo, railMat);
-      rail.position.set(0, ROBOT.plate.bodyTop + rh / 2, side * (halfW - 0.6));
-      add(rail);
-      const inner = new THREE.Mesh(new THREE.BoxGeometry(L - 4.4, 1.5, 0.22), anodized);
-      inner.position.set(-0.6, ROBOT.plate.bodyTop - 1.3, side * (halfW - 1.5));
-      add(inner);
-    }
+    // There is no rail capping each plate, and no pale blue inner panel
+    // below it. Both were read off renders, and the CAD has nothing within
+    // half an inch of either. The rail mattered: it ran along the inner
+    // face at the height of the Control Hub, which is why the Hub had been
+    // pushed half an inch off its measured place to clear it.
 
     // ---- Base plate the whole thing stands on. It is open under the tray:
     // the tray drops through a cutout rather than the plate running straight
@@ -882,20 +859,8 @@ export class Renderer3D {
       );
       front.position.set(trayFront + frontLen / 2, ROBOT.structure.baseHeight, 0);
       add(front);
-      // and a rail each side, outboard of the tray's rim, tying the two
-      const railLen = trayFront - trayBack;
-      for (const sz of [-1, 1]) {
-        const sr = new THREE.Mesh(
-          new THREE.BoxGeometry(railLen, ROBOT.structure.baseThickness, 0.9),
-          chassisMat,
-        );
-        sr.position.set(
-          trayBack + railLen / 2,
-          ROBOT.structure.baseHeight,
-          sz * (bw / 2 - 0.45),
-        );
-        add(sr, false);
-      }
+      // There is no rail each side tying the two sections: the CAD has
+      // nothing within 0.9 of where they ran.
     }
     // The battery in its holder on the right-hand side, under the Control
     // Hub, where the CAD has it. It had been invented, down on the chassis
@@ -1153,16 +1118,10 @@ export class Renderer3D {
     // out against the 6.5 the top view fits.
     const drumX = -halfL + ROBOT.turret.centreFromBack + 1.4;
 
-    // The two slim pale blue posts either side of it. The rear elevation has
-    // them at 3.92 out from the centre line, a third of an inch across, and
-    // running the whole way from just off the TILE at 0.93 up to 7.81, which
-    // is well past the turret bearing rather than stopping at the deck.
-    for (const side of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 6.88, 12), anodized);
-      post.position.set(-halfL + ROBOT.turret.centreFromBack + 3.4, 4.37, side * 3.92);
-      post.castShadow = true;
-      add(post);
-    }
+    // The two slim pale blue posts that used to stand either side of it have
+    // gone. They were read off the rear elevation, and the CAD has nothing
+    // within 0.8 of either. What is down there at that height is the pair of
+    // linear rails the proboscis slides on, which are modelled separately.
 
     // ---- Odometry pods: two sprung wheels riding the TILE, which is what the
     // turret actually aims from.
@@ -1353,7 +1312,9 @@ export class Renderer3D {
       const deck = new THREE.Mesh(geo, greyMat);
       deck.position.y = TH.bottom + 0.22;
       add(deck);
-      // the posts under it, carrying it off the chassis
+      // The posts under it, carrying it off the chassis. These are mine: the
+      // CAD has the Turret Holder as a solid starting at 5.72 with nothing
+      // modelled below its back half, and a deck has to stand on something.
       for (const sz of [-1, 1]) {
         for (const px of [TH.backX + 0.8, TH.frontX - 0.8]) {
           const post = new THREE.Mesh(
@@ -1475,15 +1436,8 @@ export class Renderer3D {
     lens.rotation.z = Math.PI / 2;
     lens.position.set(camX + ROBOT.camera.d / 2, camY, 0);
     add(lens);
-    // the red block on the plate's front tower. It used to stand beside the
-    // camera's old mast, so when the camera moved to the centre line it was
-    // left floating in mid air an inch inboard of the plate.
-    const redBlock = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 1.5, 0.6),
-      new THREE.MeshStandardMaterial({ color: 0xb4252a, roughness: 0.45, metalness: 0.2 }),
-    );
-    redBlock.position.set(halfL - 3.0, ROBOT.plate.top + 0.75, -(halfW - pt - 0.3));
-    add(redBlock);
+    // There is no red block above the plate's front tower. It stood beside
+    // the camera's old mast, and the CAD has nothing within 0.8 of it.
 
     // ---- The intake surrounds. A photo of the real robot shows a clear
     // polycarbonate sheet standing either side of the band cages, closing the
@@ -1655,11 +1609,8 @@ export class Renderer3D {
     cross.position.set(tc - 1.5, ROBOT.turret.ringHeight - 0.15, 0);
     cross.castShadow = true;
     add(cross);
-    for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.1, crossH, 1.1), greyMat);
-      leg.position.set(tc - 1.5, crossBot + crossH / 2, sz * (halfW - pt - 1.4));
-      add(leg);
-    }
+    // Its legs are gone: the Turret Holder's own posts carry it, and the
+    // CAD has nothing where the legs stood.
 
     // ---- The turret: a toothed ring driven by a pinion.
     const ringR = ROBOT.turret.ringDiameter / 2;
@@ -1836,12 +1787,15 @@ export class Renderer3D {
     const mGear = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.25, 1.5), darkMat);
     mGear.position.set(motX, motY, SH.motorOffset + 2.1);
     turret.add(mGear);
+    // It stops just past the inertia stack. It used to run on to 6.3, two
+    // and a half inches past the outermost disc, with nothing on the end.
+    const shaftEnd = SH.inertia.offset + SH.inertia.stackWidth / 2 + 0.25;
     const motorShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.19, 0.19, 7.4, 12),
+      new THREE.CylinderGeometry(0.19, 0.19, shaftEnd + 1.1, 12),
       steelMat,
     );
     motorShaft.rotation.x = Math.PI / 2;
-    motorShaft.position.set(motX, motY, SH.motorOffset + 2.6);
+    motorShaft.position.set(motX, motY, SH.motorOffset + (shaftEnd - 1.1) / 2);
     turret.add(motorShaft);
     const drivePulley = new THREE.Mesh(
       new THREE.CylinderGeometry(
@@ -2125,17 +2079,34 @@ export class Renderer3D {
     );
     car.position.set(P.carriage.x, P.carriage.y, 0);
     prob.add(car);
-    // The arm running forward from it to the head. Built to reach the head
-    // in its stowed place; the whole group slides forward from there.
+    // The wide thin connector the carriage pushes, measured in the CAD. It
+    // had been a bar 2.4 across down the middle of the robot, which nothing
+    // in the CAD stands within an inch of.
     const headFront = halfL + P.stowed;
-    const armBack = P.carriage.x + P.carriage.length / 2;
-    const armLen = headFront - P.headLength - armBack;
-    const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(armLen, 0.45, 2.4),
-      probSteel,
-    );
-    arm.position.set(armBack + armLen / 2, P.z, 0);
-    prob.add(arm);
+    {
+      const PC = ROBOT.probConnector;
+      const con = new THREE.Mesh(
+        new THREE.BoxGeometry(PC.frontX - PC.backX, PC.thickness, PC.width),
+        probSteel,
+      );
+      con.position.set((PC.backX + PC.frontX) / 2, PC.y, 0);
+      prob.add(con);
+      // and the two telescoping stages of rail that carry the head forward
+      for (const R of ROBOT.probRails) {
+        for (const side of [-1, 1]) {
+          const rail = new THREE.Mesh(
+            new THREE.BoxGeometry(R.frontX - R.backX, R.top - R.bottom, 0.4),
+            probSteel,
+          );
+          rail.position.set(
+            (R.backX + R.frontX) / 2,
+            (R.bottom + R.top) / 2,
+            side * R.z,
+          );
+          prob.add(rail);
+        }
+      }
+    }
     // The curved head: a wide shallow scoop that sweeps POLLEN along the
     // floor, with its leading lip turned down.
     const head = new THREE.Mesh(

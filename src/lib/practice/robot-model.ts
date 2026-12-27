@@ -134,6 +134,18 @@ export const ROBOT = {
    * chassis above the carriage, and the shaft braced across the front
    * between the inner plates. Both measured in the CAD.
    */
+  /**
+   * The wide thin connector the carriage pushes, and the two stages of
+   * linear rail it runs on. The slide telescopes: the inner stage reaches
+   * forward of the outer one, which is how a head parked at the nose is
+   * carried by a carriage at the back. An earlier pass linked them with a
+   * single bar down the middle, 2.4 across, which the CAD has nothing for.
+   */
+  probConnector: { backX: -5.32, frontX: -0.84, y: 1.14, thickness: 0.08, width: 9.74 },
+  probRails: [
+    { backX: -5.53, frontX: 2.35, bottom: 1.52, top: 1.81, z: 4.67 },
+    { backX: -1.83, frontX: 6.05, bottom: 1.2, top: 1.49, z: 4.67 },
+  ],
   probServo: { x: -3.63, y: 3.14, z: 3.27, length: 1.06, size: 0.68 },
   probBracket: { backX: -4.46, frontX: -2.8, bottom: 2.3, top: 3.57, inner: 2.52, outer: 5.67 },
   frontBrace: { x: 7.86, y: 5.83, diameter: 0.31 },
@@ -611,10 +623,11 @@ export const ROBOT = {
    * The REV Control Hub, measured in the CAD: standing on edge against the
    * right-hand plate, 3.57 fore and aft and 5.79 tall, its face 7.35 out.
    * It had been half that tall and on the wrong side of the robot's centre.
-   * Its face is pulled in half an inch from the CAD's 7.35, to clear the
-   * rail that runs along the top of the plate.
+   * It sits exactly where the CAD has it. It had been pulled in half an
+   * inch to clear a rail along the top of the plate, until the rail turned
+   * out not to exist.
    */
-  hub: { w: 3.57, h: 5.79, d: 0.91, x: 1.84, y: 10.21, z: 6.85, color: 0x4a515c },
+  hub: { w: 3.57, h: 5.79, d: 0.91, x: 1.84, y: 10.21, z: 7.8, color: 0x4a515c },
 
   /**
    * The funnel wedges in the two front corners, inboard of the plates, that

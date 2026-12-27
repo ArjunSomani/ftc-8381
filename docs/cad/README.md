@@ -63,3 +63,26 @@ Fasteners and stickers are left out. Named parts worth knowing:
 | `Tray`, `TrayWedge*`, `Wedge*` | the transfer |
 | `3122-0004-0001-*-Case` | the camera |
 | `Proboscis slider`, `Extension Arm`, `Pollen Ex Connector z` | the proboscis |
+
+## Auditing the model against this file
+
+Two directions, both worth running:
+
+1. **Gaps.** For each CAD box, the distance from its centre to the nearest
+   mesh. Anything over about 0.4 in is a part with nothing modelled near it.
+   Do not use volumetric coverage: a CAD part's box is solid but the model
+   draws walls, so a shell scores badly while being right.
+2. **Invented geometry.** The same measure the other way round: a mesh whose
+   centre has no CAD box within half an inch. This is the direction that
+   found the rail along the top of the plate, which did not exist and had
+   pushed the Control Hub half an inch off its measured place.
+
+Measure in the robot's own frame, with both the robot's heading and the
+turret's rotation zeroed. With the turret left where a running match put it,
+every part the turret carries reads as invented.
+
+Of the 233 distinct solid names in the file, 74 did not place. Nearly all of
+those are `CAGE:1__Body*`, the individual rubber bands of the intake cages,
+which is why the bands in the model have no CAD solid to sit near and should
+be skipped in direction 2. Outside the intake, absence from this file is
+good evidence that a part is not on the robot.
