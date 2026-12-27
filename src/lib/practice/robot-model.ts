@@ -128,11 +128,42 @@ export const ROBOT = {
    * profile has them touching the TILE between the drive pods, one at +0.35
    * and one at -1.98, which is where they are put.
    */
+  /**
+   * The two 3110-0001-0002 pods, measured in the CAD: both hard against the
+   * plates at 6.91 out, 2.11 behind centre, their wheels 0.30 to 2.31 up.
+   * An earlier pass had them on the centre line at two places the side
+   * elevation showed something touching the TILE.
+   */
   odometry: {
     diameter: 1.42,
-    alongX: 0.35,
-    acrossX: -1.98,
+    x: -2.11,
+    z: 6.91,
   },
+
+  /**
+   * The Turret Holder: the deck the turret bearing stands on, measured in
+   * the CAD. A plate across almost the full width with a bore through the
+   * middle for the shooter to reach down through.
+   */
+  turretHolder: { backX: -6.22, frontX: 0.09, bottom: 5.72, top: 7.92, halfWidth: 5.65 },
+
+  /**
+   * The Control Hub Shielding: a thin sheet on the inner face of the
+   * right-hand plate, behind the robot's centre.
+   */
+  hubShield: { backX: -6.22, frontX: -0.22, bottom: 7.35, top: 12.35, z: 7.81 },
+
+  /**
+   * The battery, in its holder on the right-hand side under the Control
+   * Hub, measured in the CAD. It had been invented, down on the chassis
+   * floor on the other side of the robot. It is pushed out against the
+   * plate, in the outer part of the holder's box: in the CAD that box
+   * encloses the Control Hub's mount, so the two overlap there.
+   */
+  battery: { backX: -0.24, frontX: 3.91, bottom: 6.86, top: 8.4, z: 7.87, width: 1.0 },
+
+  /** The guard over the power switch, high on the right-hand plate. */
+  switchGuard: { backX: 3.86, frontX: 7.36, bottom: 12.58, top: 14.58, z: 7.81 },
 
   /**
    * Three tiers across the front. The isometric shows each tier as a long

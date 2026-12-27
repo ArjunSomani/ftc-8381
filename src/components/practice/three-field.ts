@@ -816,6 +816,21 @@ export class Renderer3D {
       plate.position.set(0, 0, side < 0 ? -halfW : halfW - pt);
       add(plate);
     }
+    // The CAD has four plates, not two: an Inner Plate each side at 5.71,
+    // the same length and height as the outer pair and cut the same way.
+    // They show through the outer plates' pockets, which is most of them.
+    {
+      const innerMat = new THREE.MeshStandardMaterial({
+        color: 0x8d1b20,
+        roughness: 0.42,
+        metalness: 0.2,
+      });
+      for (const side of [-1, 1]) {
+        const plate = new THREE.Mesh(plateGeo, innerMat);
+        plate.position.set(0, 0, side * ROBOT.plate.innerAt - (side > 0 ? pt : 0));
+        add(plate, false);
+      }
+    }
 
     // ---- The dark rail capping each plate, and the pale blue inner plates.
     for (const side of [-1, 1]) {
@@ -882,13 +897,25 @@ export class Renderer3D {
         add(sr, false);
       }
     }
-    const padY = ROBOT.structure.baseHeight + 0.2;
-    const battery = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.9, 2.3), darkMat);
-    battery.position.set(-halfL + 3.4, padY + 0.95, -2.9);
-    add(battery);
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 3.2), darkMat);
-    tray.position.set(-halfL + 3.6, padY + 0.45, 2.6);
-    add(tray);
+    // The battery in its holder on the right-hand side, under the Control
+    // Hub, where the CAD has it. It had been invented, down on the chassis
+    // floor on the other side of the robot.
+    {
+      const BT = ROBOT.battery;
+      const bat = new THREE.Mesh(
+        new THREE.BoxGeometry(BT.frontX - BT.backX, BT.top - BT.bottom, BT.width),
+        darkMat,
+      );
+      bat.position.set((BT.backX + BT.frontX) / 2, (BT.bottom + BT.top) / 2, BT.z - BT.width / 2);
+      add(bat, false);
+      const SG = ROBOT.switchGuard;
+      const gd = new THREE.Mesh(
+        new THREE.BoxGeometry(SG.frontX - SG.backX, SG.top - SG.bottom, 0.11),
+        greyMat,
+      );
+      gd.position.set((SG.backX + SG.frontX) / 2, (SG.bottom + SG.top) / 2, SG.z - 0.06);
+      add(gd, false);
+    }
 
     // ---- Mecanum wheels: GripForce 104 mm with 40A rollers. The rollers are
     // what reads as mecanum from the driver station, so they are modelled as
@@ -1148,9 +1175,11 @@ export class Renderer3D {
       // one reading along the robot and one across it, at the two places the
       // side elevation's bottom profile has something touching the TILE
       // between the drive pods
+      // both are hard against the plates where the CAD has them, one
+      // reading along the robot and one across it
       const pods: Array<[number, number, boolean]> = [
-        [OD.alongX, -halfW + 3.1, false],
-        [OD.acrossX, halfW - 3.1, true],
+        [OD.x, -OD.z, false],
+        [OD.x, OD.z, true],
       ];
       for (const [px, pz, across] of pods) {
         const podWheel = new THREE.Mesh(
@@ -1165,10 +1194,11 @@ export class Renderer3D {
           new THREE.BoxGeometry(across ? 0.4 : 1.9, 0.3, across ? 1.9 : 0.4),
           greyMat,
         );
+        // both pods are hard against a plate, so the arm reaches inboard
         arm.position.set(
           px + (across ? 0 : 1.0),
           pr2 + 0.55,
-          pz + (across ? 1.0 : 0),
+          pz - Math.sign(pz) * (across ? 1.0 : 0),
         );
         add(arm, false);
       }
@@ -1180,7 +1210,7 @@ export class Renderer3D {
     const shaftGeo = new THREE.CylinderGeometry(
       ROBOT.intake.shaftDiameter / 2,
       ROBOT.intake.shaftDiameter / 2,
-      ROBOT.intake.span,
+      ROBOT.width,
       10,
     );
     shaftGeo.rotateX(Math.PI / 2);
@@ -1281,6 +1311,51 @@ export class Renderer3D {
     inMotor.rotation.x = Math.PI / 2;
     inMotor.position.set(halfL - 3.4, 7.2, -halfW + 1.9);
     add(inMotor);
+
+    // ---- The Turret Holder: the deck the bearing stands on. A plate most
+    // of the width of the robot with a bore through it for the shooter to
+    // reach down through, which is the only way a scoop that deep fits.
+    {
+      const TH = ROBOT.turretHolder;
+      const shp = new THREE.Shape();
+      shp.moveTo(TH.backX, -TH.halfWidth);
+      shp.lineTo(TH.frontX, -TH.halfWidth);
+      shp.lineTo(TH.frontX, TH.halfWidth);
+      shp.lineTo(TH.backX, TH.halfWidth);
+      shp.closePath();
+      const bore = new THREE.Path();
+      const br = ROBOT.turret.ringDiameter / 2 + 0.2;
+      const bx = -halfL + ROBOT.turret.centreFromBack;
+      bore.absarc(bx, 0, br, 0, Math.PI * 2, true);
+      shp.holes.push(bore);
+      const geo = new THREE.ExtrudeGeometry(shp, { depth: 0.22, bevelEnabled: false });
+      geo.rotateX(Math.PI / 2);
+      const deck = new THREE.Mesh(geo, greyMat);
+      deck.position.y = TH.bottom + 0.22;
+      add(deck);
+      // the posts under it, carrying it off the chassis
+      for (const sz of [-1, 1]) {
+        for (const px of [TH.backX + 0.8, TH.frontX - 0.8]) {
+          const post = new THREE.Mesh(
+            new THREE.BoxGeometry(0.5, TH.bottom - ROBOT.structure.baseHeight, 0.5),
+            greyMat,
+          );
+          post.position.set(px, (TH.bottom + ROBOT.structure.baseHeight) / 2, sz * (TH.halfWidth - 0.6));
+          add(post);
+        }
+      }
+    }
+
+    // ---- The Control Hub shielding on the inner face of the right plate.
+    {
+      const HS = ROBOT.hubShield;
+      const sh = new THREE.Mesh(
+        new THREE.BoxGeometry(HS.frontX - HS.backX, HS.top - HS.bottom, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.7, metalness: 0.2 }),
+      );
+      sh.position.set((HS.backX + HS.frontX) / 2, (HS.bottom + HS.top) / 2, HS.z - 0.06);
+      add(sh, false);
+    }
 
     // ---- The chute: the ball path from the intake up to the tray. Three
     // stages whose heights run straight into one another, gathering across

@@ -192,6 +192,38 @@ describe("the shared model of our robot", () => {
     expect(rear - ROBOT.wheel.diameter / 2).toBeGreaterThan(-ROBOT.length / 2);
   });
 
+  it("puts the electronics where the CAD has them, inside the frame", () => {
+    const half = ROBOT.width / 2;
+    for (const part of [ROBOT.hubShield, ROBOT.switchGuard]) {
+      expect(part.z).toBeLessThanOrEqual(half);
+      expect(part.frontX).toBeLessThan(ROBOT.length / 2);
+      expect(part.backX).toBeGreaterThan(-ROBOT.length / 2);
+      expect(part.top).toBeGreaterThan(part.bottom);
+    }
+    // the Control Hub stands on edge against the right-hand plate, well
+    // clear of the top of it
+    expect(ROBOT.hub.h).toBeGreaterThan(ROBOT.hub.w);
+    expect(ROBOT.hub.y + ROBOT.hub.h / 2).toBeLessThan(ROBOT.plate.top);
+    expect(ROBOT.hub.z).toBeLessThanOrEqual(half);
+    // and the battery sits under it, not on the chassis floor
+    expect(ROBOT.battery.bottom).toBeGreaterThan(ROBOT.structure.baseHeight);
+    expect(ROBOT.battery.z).toBeLessThanOrEqual(half);
+  });
+
+  it("carries the turret on a deck with a bore for the shooter", () => {
+    const TH = ROBOT.turretHolder;
+    // the bearing stands on it
+    expect(TH.top).toBeGreaterThanOrEqual(ROBOT.turret.ringHeight - 0.5);
+    expect(TH.bottom).toBeLessThan(ROBOT.turret.ringHeight);
+    // the bore is wide enough for the shooter's scoop to reach through
+    expect(TH.halfWidth * 2).toBeGreaterThan(ROBOT.turret.ringDiameter);
+    expect(TH.halfWidth).toBeLessThan(ROBOT.width / 2);
+    // and it spans the turret axis
+    const axis = -ROBOT.length / 2 + ROBOT.turret.centreFromBack;
+    expect(TH.backX).toBeLessThan(axis);
+    expect(TH.frontX).toBeGreaterThan(axis);
+  });
+
   it("carries the ball path from the intake up to the tray", () => {
     const st = ROBOT.chute.stages;
     // the three stages hand straight over to one another, with no gap an
@@ -395,10 +427,11 @@ describe("the shared model of our robot", () => {
     // both dead wheels sit between the drive pods
     const front = ROBOT.wheel.offset + ROBOT.wheel.base / 2;
     const rear = ROBOT.wheel.offset - ROBOT.wheel.base / 2;
-    for (const px of [ROBOT.odometry.alongX, ROBOT.odometry.acrossX]) {
-      expect(px).toBeLessThan(front);
-      expect(px).toBeGreaterThan(rear);
-    }
+    expect(ROBOT.odometry.x).toBeLessThan(front);
+    expect(ROBOT.odometry.x).toBeGreaterThan(rear);
+    // and both are hard against the plates, inside the width
+    expect(ROBOT.odometry.z + ROBOT.odometry.diameter / 2)
+      .toBeLessThan(ROBOT.width / 2);
   });
   it("stacks the chassis without parts running through each other", () => {
     // the tray stands above the base plate and clear of the wheels
