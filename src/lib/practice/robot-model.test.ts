@@ -419,11 +419,17 @@ describe("the shared model of our robot", () => {
 
   it("puts the drive motors and odometry pods inside the frame", () => {
     const D = ROBOT.drive;
-    expect(D.centreZ + D.motorDiameter / 2).toBeLessThan(ROBOT.width / 2);
-    // a motor and its gearbox reach from the middle of the side toward a
-    // wheel without running past the frame
-    const reach = Math.abs(D.centreX) + D.gearboxLength / 2 + D.motorLength;
-    expect(reach).toBeLessThan(ROBOT.length / 2);
+    // four drive motors and the intake's, each inside the frame, and the
+    // rear pair standing on end rather than lying along it
+    expect(D.motors).toHaveLength(4);
+    for (const M of [...D.motors, { ...D.intakeMotor, upright: false }]) {
+      expect(Math.abs(M.z) + D.motorDiameter / 2).toBeLessThan(ROBOT.width / 2);
+      const reach = M.upright
+        ? Math.abs(M.x) + D.motorDiameter / 2
+        : Math.abs(M.x) + D.motorLength / 2 + D.gearboxLength;
+      expect(reach).toBeLessThan(ROBOT.length / 2);
+    }
+    expect(D.motors.filter((m) => m.upright)).toHaveLength(2);
     // both dead wheels sit between the drive pods
     const front = ROBOT.wheel.offset + ROBOT.wheel.base / 2;
     const rear = ROBOT.wheel.offset - ROBOT.wheel.base / 2;
@@ -438,18 +444,16 @@ describe("the shared model of our robot", () => {
     const baseTop = ROBOT.structure.baseHeight + ROBOT.structure.baseThickness / 2;
     const trayInner = ROBOT.tray.floor - ROBOT.tray.fall;
     expect(trayInner).toBeGreaterThan(baseTop - 0.25);
-    // the drive motors ride high on the plates, clear over the tyres, which
-    // is how four of them fit at all: a pair is far too long to lie end to
-    // end between the wheels
-    expect(2 * (ROBOT.drive.motorLength + ROBOT.drive.gearboxLength))
-      .toBeGreaterThan(ROBOT.wheel.base);
-    expect(ROBOT.drive.centreY - ROBOT.drive.motorDiameter / 2)
-      .toBeGreaterThan(ROBOT.wheel.diameter);
-    expect(ROBOT.drive.centreZ + ROBOT.drive.motorDiameter / 2)
-      .toBeLessThan(ROBOT.width / 2);
-    // and they sit outboard of the tray's bowl rather than inside it
-    expect(ROBOT.drive.centreZ)
-      .toBeGreaterThan(ROBOT.tray.outerRadius - ROBOT.drive.motorDiameter / 2);
+    // the drive motors ride high on the plates, clear over the tyres
+    for (const M of ROBOT.drive.motors) {
+      const low = M.upright
+        ? M.y - ROBOT.drive.motorLength / 2 - ROBOT.drive.gearboxLength
+        : M.y - ROBOT.drive.motorDiameter / 2;
+      expect(low).toBeGreaterThan(ROBOT.wheel.diameter / 2);
+      // and they sit outboard of the tray's bowl rather than inside it
+      expect(Math.abs(M.z))
+        .toBeGreaterThan(ROBOT.tray.outerRadius - ROBOT.drive.motorDiameter / 2);
+    }
     // the tray clears the base plate, which is the thing that forced it up
     expect(trayInner).toBeGreaterThan(baseTop);
   });

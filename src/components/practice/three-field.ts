@@ -992,36 +992,33 @@ export class Renderer3D {
       mGeo.rotateZ(Math.PI / 2);
       // one for each wheel, so two a side, barrels pointing opposite ways
       // out of a gearbox pair in the middle of the side
-      const my = D.centreY;
-      for (const sz of [-1, 1]) {
-        for (const dir of [-1, 1]) {
-          const mid = D.centreX + dir * (D.gearboxLength / 2);
-          const motor = new THREE.Mesh(mGeo, motorMat);
-          motor.position.set(
-            mid + dir * (D.gearboxLength / 2 + D.motorLength / 2),
-            my,
-            sz * D.centreZ,
-          );
-          add(motor);
-          const box = new THREE.Mesh(
-            new THREE.BoxGeometry(D.gearboxLength, D.gearboxSize, D.gearboxSize),
-            boxMat,
-          );
-          box.position.set(mid, my, sz * D.centreZ);
-          add(box);
-          // the output shaft running on to that corner's wheel
-          const out = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.17, 0.17, 2.0, 10),
-            steelMat,
-          );
+      // Each motor where the CAD puts it: the rear pair standing on end
+      // over the rear wheels, the middle pair lying along the frame.
+      for (const M of D.motors) {
+        const motor = new THREE.Mesh(mGeo, motorMat);
+        if (M.upright) motor.rotation.z = Math.PI / 2;
+        motor.position.set(M.x, M.y, M.z);
+        add(motor);
+        const gx = M.upright ? M.x : M.x + D.motorLength / 2 + D.gearboxLength / 2;
+        const gy = M.upright ? M.y - D.motorLength / 2 - D.gearboxLength / 2 : M.y;
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(
+            M.upright ? D.gearboxSize : D.gearboxLength,
+            M.upright ? D.gearboxLength : D.gearboxSize,
+            D.gearboxSize,
+          ),
+          boxMat,
+        );
+        box.position.set(gx, gy, M.z);
+        add(box);
+        // the output shaft running on to the wheel it drives
+        const out = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.6, 10), steelMat);
+        if (M.upright) out.position.set(gx, gy - D.gearboxLength / 2 - 0.8, M.z);
+        else {
           out.rotation.z = Math.PI / 2;
-          out.position.set(
-            mid + dir * (D.gearboxLength / 2 + 1.0),
-            my,
-            sz * D.centreZ,
-          );
-          add(out, false);
+          out.position.set(gx + D.gearboxLength / 2 + 0.8, gy, M.z);
         }
+        add(out, false);
       }
     }
 
@@ -1218,9 +1215,10 @@ export class Renderer3D {
     pulleyGeo.rotateX(Math.PI / 2);
     for (let i = 0; i < ROBOT.intake.tiers; i++) {
       const y = ROBOT.intake.firstHeight + i * ROBOT.intake.pitch;
-      // the front tier's wheels have to finish flush with the nose, because
-      // the 17.47 in the robot measures is intake face to back
-      const x = halfL - ROBOT.intake.rollerDiameter / 2 - i * 0.55;
+      // measured in the CAD: the lower two cages are level and the top one
+      // is drawn back. They stop a quarter inch inside the plates, which are
+      // what set the robot's 17.47.
+      const x = ROBOT.intake.shaftX[i];
       const shaft = new THREE.Mesh(shaftGeo, steelMat);
       shaft.position.set(x, y, 0);
       add(shaft);
@@ -1287,7 +1285,7 @@ export class Renderer3D {
     // on the shaft with a pale hub, one at each end of the lower two tiers.
     for (let i = 0; i < 2; i++) {
       const y = ROBOT.intake.firstHeight + i * ROBOT.intake.pitch;
-      const x = halfL - ROBOT.intake.rollerDiameter / 2 - i * 0.55;
+      const x = ROBOT.intake.shaftX[i];
       for (const side of [-1, 1]) {
         const gear = new THREE.Mesh(
           new THREE.CylinderGeometry(0.85, 0.85, 0.34, 30),
@@ -1307,10 +1305,32 @@ export class Renderer3D {
     }
 
     // the Yellow Jacket and its chain run, inboard on the left plate
-    const inMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 3.2, 12), motorMat);
-    inMotor.rotation.x = Math.PI / 2;
-    inMotor.position.set(halfL - 3.4, 7.2, -halfW + 1.9);
+    // the intake's own Yellow Jacket, up at the front on the left where the
+    // CAD has it, belt driving the cages
+    const IM = ROBOT.drive.intakeMotor;
+    const inMotor = new THREE.Mesh(
+      new THREE.CylinderGeometry(
+        ROBOT.drive.motorDiameter / 2,
+        ROBOT.drive.motorDiameter / 2,
+        ROBOT.drive.motorLength,
+        12,
+      ),
+      motorMat,
+    );
+    inMotor.rotation.z = Math.PI / 2;
+    inMotor.position.set(IM.x, IM.y, IM.z);
     add(inMotor);
+
+    // ---- The two cut spacers across the gutter between each pair of
+    // plates at the front, high up, measured in the CAD.
+    for (const side of [-1, 1]) {
+      const sp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.32, ROBOT.width / 2 - ROBOT.plate.innerAt),
+        greyMat,
+      );
+      sp.position.set(8.39, 9.58, side * 6.81);
+      add(sp, false);
+    }
 
     // ---- The Turret Holder: the deck the bearing stands on. A plate most
     // of the width of the robot with a bore through it for the shooter to
@@ -1486,7 +1506,7 @@ export class Renderer3D {
         // the bearing blocks the shaft ends turn in, bolted to that pane
         for (let i2 = 0; i2 < ROBOT.intake.tiers; i2++) {
           const by = ROBOT.intake.firstHeight + i2 * ROBOT.intake.pitch;
-          const bx = halfL - ROBOT.intake.rollerDiameter / 2 - i2 * 0.55;
+          const bx = ROBOT.intake.shaftX[i2];
           const blk = new THREE.Mesh(
             new THREE.BoxGeometry(0.9, 0.9, 0.42),
             greyMat,
@@ -2130,7 +2150,40 @@ export class Renderer3D {
     );
     lip.position.set(headFront - 0.09, P.z - P.scoopDepth / 2, 0);
     prob.add(lip);
+    // the servo that drives it, on its bracket at the back of the chassis
+    {
+      const PS = ROBOT.probServo;
+      const PB = ROBOT.probBracket;
+      const brk = new THREE.Mesh(
+        new THREE.BoxGeometry(PB.frontX - PB.backX, PB.top - PB.bottom, PB.outer - PB.inner),
+        anodized,
+      );
+      brk.position.set(
+        (PB.backX + PB.frontX) / 2,
+        (PB.bottom + PB.top) / 2,
+        (PB.inner + PB.outer) / 2,
+      );
+      g.add(brk);
+      const sv = new THREE.Mesh(
+        new THREE.BoxGeometry(PS.size, PS.size, PS.length),
+        probSteel,
+      );
+      sv.position.set(PS.x, PS.y, PS.z);
+      g.add(sv);
+    }
     g.add(prob);
+
+    // the shaft braced across the front between the inner plates
+    {
+      const FB = ROBOT.frontBrace;
+      const br = new THREE.Mesh(
+        new THREE.CylinderGeometry(FB.diameter / 2, FB.diameter / 2, ROBOT.plate.innerAt * 2, 10),
+        steelMat,
+      );
+      br.rotation.x = Math.PI / 2;
+      br.position.set(FB.x, FB.y, 0);
+      g.add(br);
+    }
 
     return g;
   }

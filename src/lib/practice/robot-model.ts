@@ -102,26 +102,41 @@ export const ROBOT = {
    * wheels of that side where the bottom view shows the barrels.
    */
   drive: {
-    motorLength: 4.4,
+    /**
+     * The five 5103 Yellow Jackets below the shooter's own, each placed as
+     * the CAD has it. They are not four of a kind on one line: the rear pair
+     * stand on end over the rear wheels, the middle pair lie along the frame
+     * driving the front pair, and the fifth, up at the front on the left, is
+     * the intake's. All of them ride high on the plates, clear over the
+     * tyres.
+     *
+     * An earlier pass had them as four of a kind on one line, and justified
+     * the height by saying a pair could not lie end to end between the
+     * wheels. With the real sizes that does not hold: a motor and its
+     * gearbox are 4.39, so a pair is 8.78 against a 9.82 wheelbase. They
+     * ride high anyway, and the CAD is the reason, not that argument.
+     */
+    motorLength: 2.42,
     motorDiameter: 1.42,
-    gearboxLength: 2.1,
-    gearboxSize: 1.55,
-    /**
-     * Measured in the CAD, where the four 5103 Yellow Jackets sit high on the
-     * plates between 3.9 and 8.7 up, not down on the chassis floor. That is
-     * what leaves the room under the tray.
-     */
-    centreY: 6.3,
-    centreX: -0.9,
-    /**
-     * Inboard of the wheels, not in line with them. Two 4.4 inch motors and
-     * their gearboxes make 13 inches and the wheels are 9.82 apart, so a pair
-     * cannot lie end to end between them: they have to clear the tyres
-     * sideways instead. The CAD has them hard against the plates at 6.7,
-     * which they can be because they are up above the wheels.
-     */
-    centreZ: 6.7,
+    gearboxLength: 1.97,
+    gearboxSize: 1.18,
+    motors: [
+      { x: -6.94, y: 8.56, z: 6.69, upright: true },
+      { x: -6.94, y: 8.55, z: -6.7, upright: true },
+      { x: -1.0, y: 4.88, z: 6.69, upright: false },
+      { x: -1.01, y: 4.88, z: -6.7, upright: false },
+    ],
+    intakeMotor: { x: 3.26, y: 7.71, z: -6.7 },
   },
+
+  /**
+   * The servo that drives the proboscis, on its bracket at the back of the
+   * chassis above the carriage, and the shaft braced across the front
+   * between the inner plates. Both measured in the CAD.
+   */
+  probServo: { x: -3.63, y: 3.14, z: 3.27, length: 1.06, size: 0.68 },
+  probBracket: { backX: -4.46, frontX: -2.8, bottom: 2.3, top: 3.57, inner: 2.52, outer: 5.67 },
+  frontBrace: { x: 7.86, y: 5.83, diameter: 0.31 },
 
   /**
    * Two sprung dead wheels for the Pinpoint. The side elevation's bottom
@@ -195,6 +210,14 @@ export const ROBOT = {
      */
     span: 13.91,
     spanUpper: 10.3,
+    /**
+     * How far forward each cage's shaft sits, measured in the CAD: the lower
+     * two are level at 6.86 and the top one is drawn back to 6.56. They had
+     * been stepped evenly from the nose, on the belief that the front cage
+     * set the robot's 17.47. It does not: the plates do, and the cages stop
+     * a quarter inch inside them.
+     */
+    shaftX: [6.86, 6.86, 6.56],
     /**
      * Each tier is a cage of RUBBER BANDS, not wheels of any kind. A photo of
      * the real robot settles it: the bands run the length of the shaft, held

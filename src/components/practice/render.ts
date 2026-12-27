@@ -442,7 +442,7 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
     // the bottom cage is the long one and the two above it are shorter
     const span = i === 0 ? ROBOT.intake.span : ROBOT.intake.spanUpper;
     const usable = span - 1.4;
-    const x = hw - cw / 2 - i * 0.55;
+    const x = ROBOT.intake.shaftX[i];
     ctx.fillStyle = "#3a7cc0";
     ctx.fillRect(x - cw / 2, -usable / 2, cw, usable);
     ctx.strokeStyle = "rgba(31,63,107,0.85)";
