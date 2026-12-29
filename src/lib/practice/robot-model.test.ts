@@ -192,6 +192,29 @@ describe("the shared model of our robot", () => {
     expect(rear - ROBOT.wheel.diameter / 2).toBeGreaterThan(-ROBOT.length / 2);
   });
 
+  it("ties the frame with U-channels rather than a floor plate", () => {
+    expect(ROBOT.crossChannels).toHaveLength(4);
+    for (const C of ROBOT.crossChannels) {
+      // each runs between the inner plates, inside the frame
+      expect(ROBOT.channelHalfWidth).toBeLessThan(ROBOT.plate.innerAt);
+      expect(Math.abs(C.x) + ROBOT.channelSize / 2).toBeLessThan(ROBOT.length / 2);
+      expect(C.y - ROBOT.channelSize / 2).toBeGreaterThan(0);
+      expect(C.y + ROBOT.channelSize / 2).toBeLessThan(ROBOT.plate.top);
+    }
+    // the rear channel carries the Turret Holder, which is why the deck
+    // needs nothing under it
+    const under = ROBOT.crossChannels.find(
+      (C) => C.x > ROBOT.turretHolder.backX && C.x < ROBOT.turretHolder.frontX,
+    );
+    expect(under).toBeDefined();
+    expect(under!.y + ROBOT.channelSize / 2)
+      .toBeGreaterThanOrEqual(ROBOT.turretHolder.bottom);
+    // and the bowl's inner edge stays above the mid channel it used to cut
+    const mid = ROBOT.crossChannels[0];
+    expect(ROBOT.tray.floor - ROBOT.tray.fall)
+      .toBeGreaterThan(mid.y + ROBOT.channelSize / 2);
+  });
+
   it("runs the proboscis on telescoping rails, not a bar down the middle", () => {
     const PC = ROBOT.probConnector;
     // the connector is a wide thin sheet, not a narrow bar

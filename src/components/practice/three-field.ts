@@ -838,30 +838,12 @@ export class Renderer3D {
     // face at the height of the Control Hub, which is why the Hub had been
     // pushed half an inch off its measured place to clear it.
 
-    // ---- Base plate the whole thing stands on. It is open under the tray:
-    // the tray drops through a cutout rather than the plate running straight
-    // through its wall, which is what it used to do.
-    {
-      const trayBack = -halfL + ROBOT.turret.centreFromBack;
-      const trayFront = trayBack + ROBOT.tray.outerRadius;
-      const bw = W - 2 * pt - 1.0;
-      const rearLen = trayBack - (-halfL + 0.6);
-      const rear = new THREE.Mesh(
-        new THREE.BoxGeometry(rearLen, ROBOT.structure.baseThickness, bw),
-        chassisMat,
-      );
-      rear.position.set(-halfL + 0.6 + rearLen / 2, ROBOT.structure.baseHeight, 0);
-      add(rear);
-      const frontLen = halfL - 0.6 - trayFront;
-      const front = new THREE.Mesh(
-        new THREE.BoxGeometry(frontLen, ROBOT.structure.baseThickness, bw),
-        chassisMat,
-      );
-      front.position.set(trayFront + frontLen / 2, ROBOT.structure.baseHeight, 0);
-      add(front);
-      // There is no rail each side tying the two sections: the CAD has
-      // nothing within 0.9 of where they ran.
-    }
+    // ---- There is no base plate. The CAD has no wide flat part anywhere
+    // low in the chassis: the structure is the four side plates and the four
+    // U-channels across them, which is how a goBILDA chassis goes together.
+    // A floor had been drawn in two sections with a cutout for the tray, and
+    // it survived an earlier audit only because a plate that size has
+    // something near its centre whatever else is true.
     // The battery in its holder on the right-hand side, under the Control
     // Hub, where the CAD has it. It had been invented, down on the chassis
     // floor on the other side of the robot.
@@ -1312,18 +1294,35 @@ export class Renderer3D {
       const deck = new THREE.Mesh(geo, greyMat);
       deck.position.y = TH.bottom + 0.22;
       add(deck);
-      // The posts under it, carrying it off the chassis. These are mine: the
-      // CAD has the Turret Holder as a solid starting at 5.72 with nothing
-      // modelled below its back half, and a deck has to stand on something.
-      for (const sz of [-1, 1]) {
-        for (const px of [TH.backX + 0.8, TH.frontX - 0.8]) {
-          const post = new THREE.Mesh(
-            new THREE.BoxGeometry(0.5, TH.bottom - ROBOT.structure.baseHeight, 0.5),
-            greyMat,
-          );
-          post.position.set(px, (TH.bottom + ROBOT.structure.baseHeight) / 2, sz * (TH.halfWidth - 0.6));
-          add(post);
-        }
+      // Nothing stands under it: the U-channel at -4.9 runs right beneath
+      // the Turret Holder's back half, with its top at 5.87 against the
+      // deck's 5.72, so the channel is what carries it.
+    }
+
+    // ---- The four U-channels tying the inner plates together. A goBILDA
+    // channel is a C section, not a bar, so it is drawn as one.
+    {
+      const CS = ROBOT.channelSize;
+      const wall = 0.12;
+      const prof = new THREE.Shape();
+      prof.moveTo(-CS / 2, -CS / 2);
+      prof.lineTo(CS / 2, -CS / 2);
+      prof.lineTo(CS / 2, -CS / 2 + wall);
+      prof.lineTo(-CS / 2 + wall, -CS / 2 + wall);
+      prof.lineTo(-CS / 2 + wall, CS / 2 - wall);
+      prof.lineTo(CS / 2, CS / 2 - wall);
+      prof.lineTo(CS / 2, CS / 2);
+      prof.lineTo(-CS / 2, CS / 2);
+      prof.closePath();
+      const chGeo = new THREE.ExtrudeGeometry(prof, {
+        depth: ROBOT.channelHalfWidth * 2,
+        bevelEnabled: false,
+      });
+      chGeo.translate(0, 0, -ROBOT.channelHalfWidth);
+      for (const C of ROBOT.crossChannels) {
+        const ch = new THREE.Mesh(chGeo, greyMat);
+        ch.position.set(C.x, C.y, 0);
+        add(ch);
       }
     }
 
@@ -1477,28 +1476,10 @@ export class Renderer3D {
           add(bore, false);
         }
       }
-      // the light aluminium channel capping the top of the stack, which the
-      // photo shows as a slim extrusion across the nose rather than a roof
-      const capW = ROBOT.intake.spanUpper;
-      const capMat = new THREE.MeshStandardMaterial({
-        color: 0xc9ced5,
-        roughness: 0.38,
-        metalness: 0.78,
-        envMapIntensity: 0.7,
-      });
-      const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(1.4, 1.0, capW),
-        capMat,
-      );
-      cap.position.set(halfL - 0.7, topY + 0.55, 0);
-      add(cap);
-      // its open channel face, looking back into the robot
-      const slotA = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.3, capW - 0.1),
-        darkMat,
-      );
-      slotA.position.set(halfL - 1.85, topY + 0.55, 0);
-      add(slotA, false);
+      // The channel capping the stack is one of the four real U-channels,
+      // drawn with the rest of them. It used to be invented here as a slim
+      // extrusion across the nose, an inch forward of where the CAD has it,
+      // so the two overlapped once the real one went in.
     }
 
     // ---- The wall the balls run up. The bands on the intake tiers press each
@@ -2141,6 +2122,18 @@ export class Renderer3D {
       );
       sv.position.set(PS.x, PS.y, PS.z);
       g.add(sv);
+      // and the arm reaching out from it toward the plate
+      const PE = ROBOT.probExtension;
+      const ext = new THREE.Mesh(
+        new THREE.BoxGeometry(PE.frontX - PE.backX, PE.top - PE.bottom, PE.outer - PE.inner),
+        probSteel,
+      );
+      ext.position.set(
+        (PE.backX + PE.frontX) / 2,
+        (PE.bottom + PE.top) / 2,
+        (PE.inner + PE.outer) / 2,
+      );
+      g.add(ext);
     }
     g.add(prob);
 

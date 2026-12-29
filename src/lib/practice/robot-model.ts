@@ -141,6 +141,25 @@ export const ROBOT = {
    * carried by a carriage at the back. An earlier pass linked them with a
    * single bar down the middle, 2.4 across, which the CAD has nothing for.
    */
+  /**
+   * The four goBILDA 1109-0016-0288 U-channels that tie the inner plates
+   * together: the chassis's main cross members, one low at the very back,
+   * one above it, one mid frame and one high at the front over the intake.
+   * They had been missed because the audit only asked whether anything was
+   * near each part, and a chute wall happened to pass close to one of them.
+   */
+  crossChannels: [
+    { x: 2.52, y: 6.39 },
+    { x: 7.42, y: 13.76 },
+    { x: -8.19, y: 4.15 },
+    { x: -4.9, y: 5.4 },
+  ],
+  channelSize: 0.94,
+  channelHalfWidth: 5.67,
+
+  /** The arm reaching out from the proboscis carriage to the slide's servo. */
+  probExtension: { backX: -5.57, frontX: -3.14, bottom: 1.46, top: 2.59, inner: 3.03, outer: 7.9 },
+
   probConnector: { backX: -5.32, frontX: -0.84, y: 1.14, thickness: 0.08, width: 9.74 },
   probRails: [
     { backX: -5.53, frontX: 2.35, bottom: 1.52, top: 1.81, z: 4.67 },
@@ -310,7 +329,10 @@ export const ROBOT = {
      */
     floor: 7.37,
     /** How much lower it is at the inner wall, so elements roll in. */
-    fall: 0.8,
+    // The real Tray starts at 7.37 and the mid U-channel's top is 6.86, so
+    // the bowl's inner edge may not drop the 0.8 it used to: it ran through
+    // the channel.
+    fall: 0.4,
     /**
      * Short, because the bowl's wall is really the flared wedges above it.
      * The Tray's own wall stops where the TrayWedges start at 8.38, and they
