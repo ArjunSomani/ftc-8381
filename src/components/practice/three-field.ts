@@ -1025,12 +1025,26 @@ export class Renderer3D {
       const outer = new THREE.Mesh(
         new THREE.CylinderGeometry(
           TRAY.outerRadius, TRAY.outerRadius, TRAY.wallHeight, 48, 1, true,
-          0, Math.PI,
+          (Math.PI - TRAY.tallArc) / 2, TRAY.tallArc,
         ),
         clearMat,
       );
       outer.position.set(trayCx, TRAY.floor + TRAY.wallHeight / 2, 0);
       g.add(outer);
+      // Beyond that arc the wall is a stub. The CAD's Tray reaches only to
+      // x 2.69, and the shooter stands on the two ends of the half circle,
+      // so a full height wall all the way round runs through it.
+      for (const a0 of [0, (Math.PI + TRAY.tallArc) / 2]) {
+        const stub = new THREE.Mesh(
+          new THREE.CylinderGeometry(
+            TRAY.outerRadius, TRAY.outerRadius, 1.0, 16, 1, true,
+            a0, (Math.PI - TRAY.tallArc) / 2,
+          ),
+          clearMat,
+        );
+        stub.position.set(trayCx, TRAY.floor + 0.5, 0);
+        g.add(stub);
+      }
       const kerb = new THREE.Mesh(
         new THREE.CylinderGeometry(
           TRAY.innerRadius, TRAY.innerRadius, 0.9, 40, 1, true, 0, Math.PI,
@@ -1289,10 +1303,32 @@ export class Renderer3D {
       const bx = -halfL + ROBOT.turret.centreFromBack;
       bore.absarc(bx, 0, br, 0, Math.PI * 2, true);
       shp.holes.push(bore);
-      const geo = new THREE.ExtrudeGeometry(shp, { depth: 0.22, bevelEnabled: false });
+      // Its top face is the deck. The part is 2.2 deep, so the walls below
+      // it are drawn too, rather than a sheet floating at its top edge.
+      const geo = new THREE.ExtrudeGeometry(shp, { depth: TH.deck, bevelEnabled: false });
       geo.rotateX(Math.PI / 2);
       const deck = new THREE.Mesh(geo, greyMat);
-      deck.position.y = TH.bottom + 0.22;
+      deck.position.y = TH.top;
+      {
+        // Its walls run down the two long sides only. An extrusion of the
+        // whole outline, bore and all, is not enough: the shooter's arc
+        // reaches 3.35 either side of the turret axis and dips to 6.78,
+        // below the deck, so it passes through where the front and back of
+        // such a ring would be.
+        const hgt = TH.top - TH.bottom - TH.deck;
+        for (const sz of [-1, 1]) {
+          const wall = new THREE.Mesh(
+            new THREE.BoxGeometry(TH.frontX - TH.backX, hgt, 0.3),
+            greyMat,
+          );
+          wall.position.set(
+            (TH.backX + TH.frontX) / 2,
+            TH.bottom + hgt / 2,
+            sz * (TH.halfWidth - 0.15),
+          );
+          add(wall);
+        }
+      }
       add(deck);
       // Nothing stands under it: the U-channel at -4.9 runs right beneath
       // the Turret Holder's back half, with its top at 5.87 against the
@@ -1323,6 +1359,34 @@ export class Renderer3D {
         const ch = new THREE.Mesh(chGeo, greyMat);
         ch.position.set(C.x, C.y, 0);
         add(ch);
+      }
+    }
+
+    // ---- The RubberHolder plates the cages' bands run between, and the
+    // pair of panels standing inboard of the plates behind the turret.
+    {
+      for (const H of ROBOT.bandHolders) {
+        for (const side of [-1, 1]) {
+          const hp = new THREE.Mesh(
+            new THREE.BoxGeometry(H.frontX - H.backX, H.top - H.bottom, 0.13),
+            anodized,
+          );
+          hp.position.set((H.backX + H.frontX) / 2, (H.bottom + H.top) / 2, side * H.z);
+          add(hp, false);
+        }
+      }
+      const RW = ROBOT.rearWedge;
+      for (const side of [-1, 1]) {
+        const w = new THREE.Mesh(
+          new THREE.BoxGeometry(RW.frontX - RW.backX, RW.top - RW.bottom, RW.outer - RW.inner),
+          anodized,
+        );
+        w.position.set(
+          (RW.backX + RW.frontX) / 2,
+          (RW.bottom + RW.top) / 2,
+          side * (RW.inner + RW.outer) / 2,
+        );
+        add(w);
       }
     }
 

@@ -191,7 +191,24 @@ export const ROBOT = {
    * the CAD. A plate across almost the full width with a bore through the
    * middle for the shooter to reach down through.
    */
-  turretHolder: { backX: -6.22, frontX: 0.09, bottom: 5.72, top: 7.92, halfWidth: 5.65 },
+  /** 2.2 tall, not a sheet: the deck is its top face and it stands on the
+   *  rear U-channel. */
+  turretHolder: { backX: -6.22, frontX: 0.09, bottom: 5.72, top: 7.92, halfWidth: 5.65, deck: 0.22 },
+
+  /**
+   * The RubberHolder plates the cages' bands run between. The bottom cage
+   * is held at 7.2 out and the upper two at 5.2, which is why the lower
+   * cage is the long one.
+   */
+  bandHolders: [
+    { backX: 5.25, frontX: 8.48, bottom: 2.36, top: 5.54, z: 7.2 },
+    { backX: 5.25, frontX: 8.48, bottom: 6.12, top: 9.3, z: 5.24 },
+    { backX: 4.95, frontX: 8.18, bottom: 9.86, top: 13.04, z: 5.2 },
+  ],
+
+  /** The pair of panels standing inboard of the plates behind the turret,
+   *  keeping what the bowl holds off the back corners. */
+  rearWedge: { backX: -6.03, frontX: 0.1, bottom: 9.58, top: 13.78, inner: 5.56, outer: 6.15 },
 
   /**
    * The Control Hub Shielding: a thin sheet on the inner face of the
@@ -206,7 +223,7 @@ export const ROBOT = {
    * plate, in the outer part of the holder's box: in the CAD that box
    * encloses the Control Hub's mount, so the two overlap there.
    */
-  battery: { backX: -0.24, frontX: 3.91, bottom: 6.86, top: 8.4, z: 7.87, width: 1.0 },
+  battery: { backX: -0.24, frontX: 3.91, bottom: 6.86, top: 10.0, z: 7.87, width: 1.28 },
 
   /** The guard over the power switch, high on the right-hand plate. */
   switchGuard: { backX: 3.86, frontX: 7.36, bottom: 12.58, top: 14.58, z: 7.81 },
@@ -338,7 +355,19 @@ export const ROBOT = {
      * The Tray's own wall stops where the TrayWedges start at 8.38, and they
      * carry on up to 13.88. A full height wall here would stand through them.
      */
-    wallHeight: 1.0,
+    /**
+     * The CAD's Tray part runs from the floor at 7.37 up to 12.09, so the
+     * bowl's wall is nearly five inches, not the one inch it had. A short
+     * wall had been justified by saying the wedges above the rim were the
+     * real upper wall; they are a separate pair of parts, and both exist.
+     */
+    wallHeight: 4.72,
+    /**
+     * How much of the half circle carries that full height. The CAD's Tray
+     * reaches x 2.69, which at this radius is 71 degrees either side of
+     * straight ahead; past that the shooter occupies the ends of the arc.
+     */
+    tallArc: (142 * Math.PI) / 180,
     thickness: 0.14,
   },
 
