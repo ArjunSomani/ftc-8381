@@ -165,6 +165,17 @@ export const ROBOT = {
     { backX: -5.53, frontX: 2.35, bottom: 1.52, top: 1.81, z: 4.67 },
     { backX: -1.83, frontX: 6.05, bottom: 1.2, top: 1.49, z: 4.67 },
   ],
+  /**
+   * Parts the audit missed until it looked at every placement rather than
+   * the first of each: two 1113-0001-0048 blocks, one on the left plate and
+   * one high at the nose, and the servo high on the right.
+   */
+  blocks: [
+    { x: 1.97, y: 9.57, z: -6.7, size: 1.89 },
+    { x: 6.8, y: 15.18, z: -2.52, size: 1.89 },
+  ],
+  sideServo: { backX: 2.98, frontX: 4.55, bottom: 12.23, top: 13.9, inner: 5.98, outer: 6.57 },
+
   probServo: { x: -3.63, y: 3.14, z: 3.27, length: 1.06, size: 0.68 },
   probBracket: { backX: -4.46, frontX: -2.8, bottom: 2.3, top: 3.57, inner: 2.52, outer: 5.67 },
   frontBrace: { x: 7.86, y: 5.83, diameter: 0.31 },
@@ -180,10 +191,18 @@ export const ROBOT = {
    * An earlier pass had them on the centre line at two places the side
    * elevation showed something touching the TILE.
    */
+  /**
+   * The two Pinpoint pods. They are not a mirrored pair: the CAD puts both
+   * on the left of the robot, at 6.91 and 6.46 out, one reading forward and
+   * one reading across, which is all a two pod setup needs. They had been
+   * drawn one each side at the same x.
+   */
   odometry: {
     diameter: 1.42,
-    x: -2.11,
-    z: 6.91,
+    pods: [
+      { x: -2.11, z: -6.91, across: true },
+      { x: -0.52, z: -6.46, across: false },
+    ],
   },
 
   /**

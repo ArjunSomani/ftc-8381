@@ -1124,16 +1124,10 @@ export class Renderer3D {
     {
       const OD = ROBOT.odometry;
       const pr2 = OD.diameter / 2;
-      // one reading along the robot and one across it, at the two places the
-      // side elevation's bottom profile has something touching the TILE
-      // between the drive pods
-      // both are hard against the plates where the CAD has them, one
-      // reading along the robot and one across it
-      const pods: Array<[number, number, boolean]> = [
-        [OD.x, -OD.z, false],
-        [OD.x, OD.z, true],
-      ];
-      for (const [px, pz, across] of pods) {
+      // Both sit on the left of the robot, at different x, one reading
+      // forward and one across. They had been drawn one each side at the
+      // same x, which is a mirrored pair and not what the CAD has.
+      for (const { x: px, z: pz, across } of OD.pods) {
         const podWheel = new THREE.Mesh(
           new THREE.CylinderGeometry(pr2, pr2, 0.28, 18),
           darkMat,
@@ -1388,6 +1382,29 @@ export class Renderer3D {
         );
         add(w);
       }
+    }
+
+    // ---- Two blocks and a servo the CAD places that nothing covered.
+    {
+      for (const B of ROBOT.blocks) {
+        const blk = new THREE.Mesh(
+          new THREE.BoxGeometry(B.size, B.size, B.size),
+          darkMat,
+        );
+        blk.position.set(B.x, B.y, B.z);
+        add(blk);
+      }
+      const SS = ROBOT.sideServo;
+      const sv = new THREE.Mesh(
+        new THREE.BoxGeometry(SS.frontX - SS.backX, SS.top - SS.bottom, SS.outer - SS.inner),
+        darkMat,
+      );
+      sv.position.set(
+        (SS.backX + SS.frontX) / 2,
+        (SS.bottom + SS.top) / 2,
+        (SS.inner + SS.outer) / 2,
+      );
+      add(sv);
     }
 
     // ---- The Control Hub shielding on the inner face of the right plate.

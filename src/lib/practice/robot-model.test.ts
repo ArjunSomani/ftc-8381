@@ -471,14 +471,22 @@ describe("the shared model of our robot", () => {
       expect(reach).toBeLessThan(ROBOT.length / 2);
     }
     expect(D.motors.filter((m) => m.upright)).toHaveLength(2);
-    // both dead wheels sit between the drive pods
+    // both dead wheels sit between the drive pods, inside the width
     const front = ROBOT.wheel.offset + ROBOT.wheel.base / 2;
     const rear = ROBOT.wheel.offset - ROBOT.wheel.base / 2;
-    expect(ROBOT.odometry.x).toBeLessThan(front);
-    expect(ROBOT.odometry.x).toBeGreaterThan(rear);
-    // and both are hard against the plates, inside the width
-    expect(ROBOT.odometry.z + ROBOT.odometry.diameter / 2)
-      .toBeLessThan(ROBOT.width / 2);
+    expect(ROBOT.odometry.pods).toHaveLength(2);
+    for (const pod of ROBOT.odometry.pods) {
+      expect(pod.x).toBeLessThan(front);
+      expect(pod.x).toBeGreaterThan(rear);
+      expect(Math.abs(pod.z) + ROBOT.odometry.diameter / 2)
+        .toBeLessThan(ROBOT.width / 2);
+    }
+    // they are on the same side of the robot, at different x, one reading
+    // forward and one across: a two pod setup, not a mirrored pair
+    const [a, b2] = ROBOT.odometry.pods;
+    expect(Math.sign(a.z)).toBe(Math.sign(b2.z));
+    expect(a.x).not.toBeCloseTo(b2.x, 1);
+    expect(a.across).not.toBe(b2.across);
   });
   it("stacks the chassis without parts running through each other", () => {
     // the tray stands above the base plate and clear of the wheels

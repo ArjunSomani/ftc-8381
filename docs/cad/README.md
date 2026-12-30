@@ -86,3 +86,9 @@ those are `CAGE:1__Body*`, the individual rubber bands of the intake cages,
 which is why the bands in the model have no CAD solid to sit near and should
 be skipped in direction 2. Outside the intake, absence from this file is
 good evidence that a part is not on the robot.
+
+Audit every placement, not the first of each part. The file holds 586 of
+them against 159 named parts, and a part placed four times, such as the
+U-channels, can be right in one place and missing in three. Checking only
+`boxes[0]` hid the second odometry pod entirely, which is on the same side
+as the first rather than mirrored.
