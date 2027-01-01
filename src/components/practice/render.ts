@@ -345,12 +345,28 @@ export function draw(ctx: CanvasRenderingContext2D, s: GameState, px: number) {
 function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, hh: number) {
   const pt = ROBOT.plate.thickness;
 
-  // Looking straight down on the CAD: pale blue anodized structure between
-  // the plates, a big clear hopper bowl filling the middle, the turret ring
-  // over the back of it, and the three intake shafts across the nose.
+  // Looking straight down on the CAD. There is no floor plate: the chassis
+  // is four side plates tied by four U-channels. A faint wash keeps the
+  // silhouette readable at minimap size, and the structure is drawn on it.
   roundRect(ctx, -hw + 0.6, -hh + pt, hw * 2 - 1.2, hh * 2 - pt * 2, 1.6);
-  ctx.fillStyle = "#7fa6bf";
+  ctx.fillStyle = "rgba(127,166,191,0.3)";
   ctx.fill();
+
+  // the inner pair of plates
+  ctx.fillStyle = "#8d1b20";
+  for (const side of [-1, 1]) {
+    ctx.fillRect(-hw + 0.6, side * ROBOT.plate.innerAt - pt / 2, hw * 2 - 1.2, pt);
+  }
+  // and the four cross channels
+  ctx.fillStyle = "#7fa6bf";
+  for (const C of ROBOT.crossChannels) {
+    ctx.fillRect(
+      C.x - ROBOT.channelSize / 2,
+      -ROBOT.channelHalfWidth,
+      ROBOT.channelSize,
+      ROBOT.channelHalfWidth * 2,
+    );
+  }
 
   // The TRAY, which is what you mostly see looking down on the real robot: a
   // half circle centred on the shooter, holding what the intake has brought
@@ -503,20 +519,23 @@ function drawRobotBody(ctx: CanvasRenderingContext2D, s: GameState, hw: number, 
     ctx.stroke();
   }
 
-  // outline last, so the plates read as the edge of the robot
+  // The outer plates last, as the edge of the robot. They are 2 mm sheet,
+  // so this is already several times their real thickness; any more and the
+  // robot reads as a red brick rather than a frame.
   roundRect(ctx, -hw, -hh, hw * 2, hh * 2, 1.4);
   ctx.strokeStyle = "#7c1418";
-  ctx.lineWidth = 0.7;
+  ctx.lineWidth = 0.34;
   ctx.stroke();
 }
 
 /**
- * Team 8381's robot, from above, to the measurements in robot-model.ts: red
- * side plates with their lightening pockets, the light blue anodized base
- * between them, four GripForce mecanum wheels with their 45-degree rollers,
- * the three intake tiers across the nose, the clear hopper, and the turret
- * ring over the back carrying the dual-flywheel under-shooter. The proboscis
- * slides out of the nose whenever it is working a FLOWER.
+ * Team 8381's robot, from above, to the measurements in robot-model.ts:
+ * four red side plates with their lightening pockets, tied by four U-channels
+ * with no floor between them, four GripForce mecanum wheels with their
+ * 45-degree rollers, the three intake tiers across the nose, the tray that
+ * holds what the intake brings back, and the turret ring over the back
+ * carrying the dual-flywheel under-shooter. The proboscis slides out of the
+ * nose whenever it is working a FLOWER.
  *
  * +x is the robot's forward in this frame, +y its right.
  */
